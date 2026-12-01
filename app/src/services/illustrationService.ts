@@ -1,3 +1,4 @@
+import { buildImagePrompt, generateImage, loadImageModel, storeGeneratedImage } from './aiImage';
 import { resolveChatEndpoint } from '../ai/chatCompletion';
 
 export type IllustrationDensity = 'minimal' | 'balanced' | 'rich';
@@ -55,12 +56,16 @@ export interface IllustrationJobRequest {
   markdown: string;
   plan: IllustrationPlan;
   selectedIds: string[];
+  /** 当前主题色，用于让 AI 生图的配色和文章协调 */
+  accentColor?: string;
 }
 
 export interface IllustrationJobItem extends IllustrationPlanItem {
   imageKey?: string;
   imageUrl: string;
   status: 'completed';
+  /** 实际生成方式：AI 生图，或本机信息图（含 AI 生图失败后的回退） */
+  source: 'ai' | 'infographic';
 }
 
 export interface IllustrationJob {
@@ -71,6 +76,8 @@ export interface IllustrationJob {
   resultMarkdown: string;
   items: IllustrationJobItem[];
   createdAt: string;
+  /** AI 生图失败、改用信息图等需要告诉用户的情况 */
+  warnings: string[];
 }
 
 interface IllustrationHighlight {
@@ -1550,17 +1557,33 @@ async function createLocalIllustrationJob(request: IllustrationJobRequest): Prom
   }
 
 
-  const items: IllustrationJobItem[] = await Promise.all(selectedItems.map(async (item) => {
+  const imageModel = loadImageModel();
+  const config = getLocalAiConfig();
+  const warnings: string[] = [];
+
+  const renderInfographic = async (item: IllustrationPlanItem): Promise<IllustrationJobItem> => {
     const structuredSpec = item.engine === 'html_infographic'
       ? await buildStructuredSpecWithLocalModel(item, request.markdown)
       : undefined;
     const svg = buildInfographicSvg(item, request.markdown, structuredSpec);
+    return { ...item, imageUrl: await rasterizeSvgToPngDataUrl(svg), status: 'completed', source: 'infographic' };
+  };
 
-    return {
-      ...item,
-      imageUrl: await rasterizeSvgToPngDataUrl(svg),
-      status: 'completed' as const,
-    };
+  const items: IllustrationJobItem[] = await Promise.all(selectedItems.map(async (item) => {
+    if (item.engine !== 'http_image' || !imageModel || !config.apiKey) return renderInfographic(item);
+    try {
+      const blob = await generateImage({
+        apiKey: config.apiKey,
+        baseUrl: config.baseUrl,
+        model: imageModel,
+        prompt: buildImagePrompt(item, request.accentColor),
+      });
+      const stored = await storeGeneratedImage(blob);
+      return { ...item, imageUrl: stored.src, status: 'completed' as const, source: 'ai' as const };
+    } catch (error) {
+      warnings.push(`「${item.anchorLabel}」的 AI 生图失败，已改用信息图：${error instanceof Error ? error.message : String(error)}`);
+      return renderInfographic(item);
+    }
   }));
 
 
@@ -1571,6 +1594,7 @@ async function createLocalIllustrationJob(request: IllustrationJobRequest): Prom
     resultMarkdown: insertIllustrationsIntoMarkdown(request.markdown, items),
     items,
     createdAt: new Date().toISOString(),
+    warnings,
   };
 }
 

@@ -7,7 +7,11 @@ import {
   FileText,
   ImageDown,
   ImagePlus,
+  Heading,
   MessageSquareQuote,
+  PenLine,
+  Puzzle,
+  Quote,
   Share2,
   Undo2,
   Wand2,
@@ -42,6 +46,11 @@ import { HeaderMenu } from '../components/ui/HeaderMenu';
 import { IllustrationJobPanel } from '../components/ui/IllustrationJobPanel';
 import { IllustrationPlanModal } from '../components/ui/IllustrationPlanModal';
 import { useIllustration } from '../features/illustration/useIllustration';
+import { useSkills } from '../features/skills/useSkills';
+import { IMAGE_MODEL_KEY, loadImageModel } from '../services/aiImage';
+import { SkillCenterModal } from '../components/ui/SkillCenterModal';
+import { SkillResultModal } from '../components/ui/SkillResultModal';
+import { BUILTIN_SKILL_IDS, importSkillFile, removeImportedSkill, setImportedSkillOutput } from '../skills/registry';
 import { PlatformExportPanel } from '../components/ui/PlatformExportPanel';
 import { ImageExportPanel } from '../components/ui/ImageExportPanel';
 import { ToastStack, type ToastItem, type ToastTone } from '../components/ui/ToastStack';
@@ -189,7 +198,10 @@ function TypesetterView() {
   const [pendingAiResult, setPendingAiResult] = useState<{
     original: string;
     analysis: AiOutputAnalysis;
+    /** 结果来源，用于标题、撤销记录和提示；缺省为 AI 排版 */
+    label?: string;
   } | null>(null);
+  const [showSkillCenter, setShowSkillCenter] = useState(false);
   const [isTypesetting, setIsTypesetting] = useState(false);
   const [showFormatPreferences, setShowFormatPreferences] = useState(false);
   const [formatPreferences, setFormatPreferences] = useState<FormatPreferences>(() => {
@@ -209,6 +221,7 @@ function TypesetterView() {
   const [apiKey, setApiKey] = useState(localStorage.getItem('openai_api_key') || '');
   const [apiBaseUrl, setApiBaseUrl] = useState(localStorage.getItem('openai_api_base') || '');
   const [apiModel, setApiModel] = useState(localStorage.getItem('openai_model') || '');
+  const [imageModel, setImageModel] = useState(() => loadImageModel());
   const [showSettings, setShowSettings] = useState(() => new URLSearchParams(location.search).get('settings') === '1');
   const [showCheatsheet, setShowCheatsheet] = useState(false);
   const [activeTheme, setActiveTheme] = useState<Theme>(DEFAULT_THEME);
@@ -312,9 +325,31 @@ function TypesetterView() {
     getLatestMarkdown: () => latestMarkdown.current,
     layoutStyleId: activeLayoutStyle.id,
     themeId: activeTheme.id,
+    accentColor: activeTheme.primary,
     replaceMarkdown: replaceMarkdownWithUndo,
     notify: pushToast,
   });
+
+  const skillRunner = useSkills({
+    markdown,
+    apiKey,
+    apiBaseUrl,
+    apiModel,
+    notify: pushToast,
+    onMissingApiKey: () => setShowSettings(true),
+    onRewriteResult: (result) => setPendingAiResult(result),
+  });
+  const runBuiltinSkill = (id: string) => {
+    const entry = skillRunner.skills.find((item) => item.id === id);
+    if (entry) void skillRunner.runSkill(entry);
+  };
+  const skillMenuLabel = (id: string, label: string) => (skillRunner.runningId === id ? `${label}中...` : label);
+  const handleInsertSkillSnippet = (text: string, position: 'start' | 'end') => {
+    const current = latestMarkdown.current.trim();
+    const next = position === 'start' ? `${text.trim()}\n\n${current}` : `${current}\n\n${text.trim()}`;
+    replaceMarkdownWithUndo(next, '插入 Skill 内容');
+    pushToast('success', position === 'start' ? '已插到正文开头' : '已插到正文末尾', '如需恢复，可在「AI 工具」菜单中撤销。');
+  };
 
   const handleUndoReplace = () => {
     if (!undoSnapshot) return;
@@ -539,9 +574,10 @@ function TypesetterView() {
 
   const handleAcceptAiResult = () => {
     if (!pendingAiResult) return;
-    replaceMarkdownWithUndo(pendingAiResult.analysis.cleaned, 'AI 排版');
+    const label = pendingAiResult.label || 'AI 排版';
+    replaceMarkdownWithUndo(pendingAiResult.analysis.cleaned, label);
     setPendingAiResult(null);
-    pushToast('success', 'AI 排版已采用', '如需恢复原文，可在「AI 工具」菜单中撤销。');
+    pushToast('success', `${label}结果已采用`, '如需恢复原文，可在「AI 工具」菜单中撤销。');
   };
 
   const handleThemeSelect = (theme: Theme) => {
@@ -686,6 +722,7 @@ function TypesetterView() {
     localStorage.setItem('openai_api_key', apiKey.trim());
     localStorage.setItem('openai_api_base', apiBaseUrl);
     localStorage.setItem('openai_model', apiModel);
+    localStorage.setItem(IMAGE_MODEL_KEY, imageModel.trim());
 
     saveUploadMode(uploadMode);
     saveCdnConfig({
@@ -792,6 +829,33 @@ function TypesetterView() {
                 icon: <ImagePlus className={`mr-2 h-4 w-4 text-sky-600 ${illustration.isPlanning ? 'animate-pulse' : ''}`} />,
                 disabled: illustration.isPlanning,
                 onSelect: () => void illustration.requestPlan(),
+              },
+              {
+                key: 'skill-humanize',
+                label: skillMenuLabel(BUILTIN_SKILL_IDS.humanize, '去 AI 味改写'),
+                icon: <PenLine className={`mr-2 h-4 w-4 text-rose-600 ${skillRunner.runningId === BUILTIN_SKILL_IDS.humanize ? 'animate-pulse' : ''}`} />,
+                disabled: skillRunner.runningId !== null,
+                onSelect: () => runBuiltinSkill(BUILTIN_SKILL_IDS.humanize),
+              },
+              {
+                key: 'skill-headline',
+                label: skillMenuLabel(BUILTIN_SKILL_IDS.headline, '标题与导语'),
+                icon: <Heading className={`mr-2 h-4 w-4 text-violet-600 ${skillRunner.runningId === BUILTIN_SKILL_IDS.headline ? 'animate-pulse' : ''}`} />,
+                disabled: skillRunner.runningId !== null,
+                onSelect: () => runBuiltinSkill(BUILTIN_SKILL_IDS.headline),
+              },
+              {
+                key: 'skill-digest',
+                label: skillMenuLabel(BUILTIN_SKILL_IDS.digest, '摘要与金句'),
+                icon: <Quote className={`mr-2 h-4 w-4 text-emerald-600 ${skillRunner.runningId === BUILTIN_SKILL_IDS.digest ? 'animate-pulse' : ''}`} />,
+                disabled: skillRunner.runningId !== null,
+                onSelect: () => runBuiltinSkill(BUILTIN_SKILL_IDS.digest),
+              },
+              {
+                key: 'skill-center',
+                label: 'Skill 中心（导入与管理）',
+                icon: <Puzzle className="mr-2 h-4 w-4 text-slate-600" />,
+                onSelect: () => setShowSkillCenter(true),
               },
               ...(undoSnapshot ? [{
                 key: 'undo-replace',
@@ -1098,6 +1162,17 @@ function TypesetterView() {
                     className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-gray-600">生图模型（可选）</label>
+                  <input
+                    type="text"
+                    value={imageModel}
+                    onChange={(event) => setImageModel(event.target.value)}
+                    placeholder="例如 gpt-image-2；留空则不使用 AI 生图"
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <p className="mt-1 text-[11px] leading-5 text-gray-400">智能配图里的场景图、封面图会用它生成插画（按张计费，使用上面的 Key 和接口地址）；留空或生成失败时改用本机信息图。</p>
+                </div>
                 <ApiConnectionTest apiKey={apiKey} baseUrl={apiBaseUrl} model={apiModel}/>
               </div>
             )}
@@ -1212,8 +1287,39 @@ function TypesetterView() {
           onClose={() => setShowFormatPreferences(false)}
         />
       )}
+      {showSkillCenter && (
+        <SkillCenterModal
+          skills={skillRunner.skills}
+          runningId={skillRunner.runningId}
+          onRun={(entry) => void skillRunner.runSkill(entry)}
+          onImport={async (file) => {
+            const entry = await importSkillFile(file);
+            skillRunner.refresh();
+            pushToast('success', `已导入「${entry.skill.displayName}」`, entry.output === 'rewrite' ? '运行后会先给你对比，确认才替换正文。' : '运行结果会在面板里展示。');
+          }}
+          onRemove={(entry) => {
+            if (!window.confirm(`删除 Skill「${entry.skill.displayName}」？`)) return;
+            removeImportedSkill(entry.id);
+            skillRunner.refresh();
+          }}
+          onSetOutput={(entry, output) => {
+            setImportedSkillOutput(entry.id, output);
+            skillRunner.refresh();
+          }}
+          onClose={() => setShowSkillCenter(false)}
+        />
+      )}
+      {skillRunner.panelResult && (
+        <SkillResultModal
+          title={skillRunner.panelResult.entry.skill.displayName}
+          output={skillRunner.panelResult.output}
+          onInsert={handleInsertSkillSnippet}
+          onClose={skillRunner.closePanel}
+        />
+      )}
       {pendingAiResult && (
         <AiResultReviewModal
+          title={`确认「${pendingAiResult.label || 'AI 排版'}」结果`}
           original={pendingAiResult.original}
           analysis={pendingAiResult.analysis}
           editedDuringRequest={markdown !== pendingAiResult.original}
@@ -1244,6 +1350,7 @@ function TypesetterView() {
           plan={illustration.plan}
           selectedIds={illustration.selectedIds}
           isSubmitting={illustration.isApplying}
+          aiImageEnabled={Boolean(imageModel.trim() && apiKey.trim())}
           onToggle={illustration.toggleItem}
           onConfirm={illustration.applyPlan}
           onClose={illustration.closePlan}

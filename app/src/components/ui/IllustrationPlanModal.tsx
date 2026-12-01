@@ -6,13 +6,16 @@ interface IllustrationPlanModalProps {
   plan: IllustrationPlan;
   selectedIds: string[];
   isSubmitting: boolean;
+  /** 是否配置了生图模型；没配置时场景图、封面图会用信息图代替 */
+  aiImageEnabled: boolean;
   onToggle: (id: string) => void;
   onConfirm: () => void;
   onClose: () => void;
 }
 
-function engineLabel(engine: string): string {
-  return engine === 'html_infographic' ? 'HTML 信息图' : 'HTTP 生图';
+function engineLabel(engine: string, aiImageEnabled: boolean): string {
+  if (engine === 'html_infographic') return '本机信息图';
+  return aiImageEnabled ? 'AI 生图' : '信息图（未开启 AI 生图）';
 }
 
 function typeLabel(type: string): string {
@@ -39,6 +42,7 @@ export function IllustrationPlanModal({
   plan,
   selectedIds,
   isSubmitting,
+  aiImageEnabled,
   onToggle,
   onConfirm,
   onClose,
@@ -121,7 +125,7 @@ export function IllustrationPlanModal({
                           {typeLabel(item.type)}
                         </span>
                         <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
-                          {engineLabel(item.engine)}
+                          {engineLabel(item.engine, aiImageEnabled)}
                         </span>
                         <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
                           风格 {item.style}

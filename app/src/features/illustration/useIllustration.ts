@@ -15,13 +15,15 @@ interface UseIllustrationOptions {
   getLatestMarkdown: () => string;
   layoutStyleId: string;
   themeId: string;
+  /** 当前主题色，传给 AI 生图让配色协调 */
+  accentColor?: string;
   /** 整篇替换正文并保留撤销快照 */
   replaceMarkdown: (next: string, label: string) => void;
   notify: (tone: ToastTone, title: string, message?: string) => void;
 }
 
 /** 智能配图：分析建议 → 用户勾选 → 本机生成信息图并写回正文 */
-export function useIllustration({ markdown, getLatestMarkdown, layoutStyleId, themeId, replaceMarkdown, notify }: UseIllustrationOptions) {
+export function useIllustration({ markdown, getLatestMarkdown, layoutStyleId, themeId, accentColor, replaceMarkdown, notify }: UseIllustrationOptions) {
   const [isPlanning, setIsPlanning] = useState(false);
   const [isApplying, setIsApplying] = useState(false);
   const [plan, setPlan] = useState<IllustrationPlan | null>(null);
@@ -69,7 +71,7 @@ export function useIllustration({ markdown, getLatestMarkdown, layoutStyleId, th
     const source = getLatestMarkdown();
     setIsApplying(true);
     try {
-      const job = await createIllustrationJob({ markdown: source, plan, selectedIds });
+      const job = await createIllustrationJob({ markdown: source, plan, selectedIds, accentColor });
       setPlan(null);
       setSelectedIds([]);
       if (getLatestMarkdown() !== source) {
@@ -79,7 +81,9 @@ export function useIllustration({ markdown, getLatestMarkdown, layoutStyleId, th
       }
       replaceMarkdown(job.resultMarkdown, '应用配图');
       setLastJob(job);
-      notify('success', '配图已应用', `已插入 ${job.insertedCount} 张配图，可在「AI 工具」中撤销。`);
+      const aiCount = job.items.filter((item) => item.source === 'ai').length;
+      notify('success', '配图已应用', `已插入 ${job.insertedCount} 张配图${aiCount ? `（其中 ${aiCount} 张 AI 生图）` : ''}，可在「AI 工具」中撤销。`);
+      if (job.warnings.length) notify('info', '部分配图改用了信息图', job.warnings.join('\n'));
     } catch (error) {
       console.error('智能配图应用失败:', error);
       notify('error', '配图应用失败', errorMessage(error, '请稍后重试。'));

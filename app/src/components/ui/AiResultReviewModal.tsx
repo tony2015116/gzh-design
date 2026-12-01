@@ -5,6 +5,7 @@ import { diffLines } from '../../ai/aiOutputCheck';
 import type { AiOutputAnalysis, DiffLine } from '../../ai/aiOutputCheck';
 
 interface AiResultReviewModalProps {
+  title?: string;
   original: string;
   analysis: AiOutputAnalysis;
   /** 排版期间用户又改过正文时为 true：采用结果会覆盖这些修改 */
@@ -53,6 +54,7 @@ const rowStyle: Record<DiffLine['kind'], string> = {
 const rowMark: Record<DiffLine['kind'], string> = { same: ' ', added: '+', removed: '-' };
 
 export function AiResultReviewModal({
+  title = '确认 AI 排版结果',
   original,
   analysis,
   editedDuringRequest,
@@ -78,7 +80,7 @@ export function AiResultReviewModal({
                 <Wand2 className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-lg font-semibold text-slate-900">确认 AI 排版结果</h2>
+                <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
                 <p className="mt-1 text-sm leading-6 text-slate-500">
                   正文 {analysis.originalChars} → {analysis.outputChars} 字
                   {diff && <>，新增 {added} 行，删除或改动 {removed} 行</>}
@@ -99,7 +101,7 @@ export function AiResultReviewModal({
         {(analysis.warnings.length > 0 || editedDuringRequest) && (
           <div className="space-y-2 border-b border-slate-200/80 px-6 py-3">
             {editedDuringRequest && (
-              <WarningRow level="warning" message="AI 排版期间你修改过正文，采用结果会丢失这些修改。" />
+              <WarningRow level="warning" message="AI 处理期间你修改过正文，采用结果会丢失这些修改。" />
             )}
             {analysis.warnings.map((warning) => (
               <WarningRow key={warning.message} level={warning.level} message={warning.message} />
