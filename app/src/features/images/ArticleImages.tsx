@@ -1,5 +1,7 @@
 import {useMemo,useState} from 'react';
-import {Image,Link,RefreshCw} from 'lucide-react';
+import {CloudUpload,Image,Link,RefreshCw} from 'lucide-react';
+import {hasRemoteUpload,uploadImageBlob} from '../../services/imageUpload';
+import {isEmbeddedImage,uploadEmbeddedImages} from './uploadEmbedded';
 import {Modal} from '../../components/ui/WorkspaceModal';
 import {findArticleImages,replaceArticleImage,type ArticleImage} from './imageReferences';
 import {safeImageUrl} from '../../core/safeHtml';
@@ -11,16 +13,28 @@ function ImageItem({image,onEdit}:{image:ArticleImage;onEdit:()=>void}){
  return <article className="article-image-item"><div className="article-image-thumb">{src?<img key={retry} src={src} alt={image.alt||'正文图片'} onLoad={()=>setStatus('loaded')} onError={()=>setStatus('failed')}/>:<Image size={23}/>}</div><div className="article-image-info"><strong>{image.alt||'未命名图片'}</strong><span className={'article-image-state '+(!src||status==='failed'?'is-failed':'')}>{!src?'地址不可用':status==='loaded'?'加载正常':status==='failed'?'加载失败':'正在检测…'}</span><p title={image.src}>{image.src.length>160?image.src.slice(0,160)+'…':image.src}</p>{local&&<small>本机或内嵌地址，跨平台使用前请上传到公网服务器。</small>}<div className="article-image-actions"><button onClick={onEdit}><Link size={13}/>更换链接</button><button onClick={()=>{setStatus('loading');setRetry(x=>x+1);}} aria-label="重新检测图片"><RefreshCw size={13}/></button></div></div></article>;
 }
 export function ArticleImages({markdown,onReplace}:{markdown:string;onReplace:(expected:string,next:string)=>void}){
- const [open,setOpen]=useState(false),[selection,setSelection]=useState<{image:ArticleImage;source:string}|null>(null),[url,setUrl]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [open,setOpen]=useState(false),[selection,setSelection]=useState<{image:ArticleImage;source:string}|null>(null),[url,setUrl]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[uploading,setUploading]=useState<string|null>(null);
  const images=useMemo(()=>open?findArticleImages(markdown):[],[open,markdown]);
  const replace=(target:{image:ArticleImage;source:string},newUrl:string)=>{
   if(markdown!==target.source)throw Error('正文已变化，请重新选择这张图片');
   const next=replaceArticleImage(target.source,target.image,newUrl);onReplace(target.source,next);setSelection(null);setNotice('图片已替换，可在“AI 工具”撤销。');
  };
+ const embeddedCount=images.filter(image=>isEmbeddedImage(image.src)).length;
+ const uploadAll=async()=>{
+  const source=markdown;setError('');setNotice('');setUploading('准备上传…');
+  try{
+   const result=await uploadEmbeddedImages(source,uploadImageBlob,(done,total)=>setUploading(`正在上传 ${done}/${total}…`));
+   if(result.uploaded)onReplace(source,result.markdown);
+   setNotice(result.uploaded?`已上传 ${result.uploaded} 张图片并替换为链接，可在“AI 工具”撤销。`:'');
+   if(result.failed.length)setError(`${result.failed.length} 张上传失败：${result.failed.join('；')}`);
+  }catch(e){setError(e instanceof Error?e.message:'上传失败');}
+  finally{setUploading(null);}
+ };
  return <>
   <button className="article-images-trigger" onClick={()=>{setOpen(true);setError('');setNotice('');}}><Image size={15}/>文章图片</button>
   {open&&<Modal title="文章图片" onClose={()=>{setOpen(false);setSelection(null);}}><div className="article-images-panel">
    <p className="article-images-intro">共 {images.length} 处 Markdown 图片。失效链接需要原图或新的可访问地址。</p>
+   {embeddedCount>0&&<div className="article-images-embedded"><span>{embeddedCount} 张图片嵌在正文里（Base64），公众号不一定能显示。{hasRemoteUpload()?'':'先在「工作台设置 → 图片上传」里配置 PicGo 或 GitHub 图床。'}</span>{hasRemoteUpload()&&<button type="button" disabled={uploading!==null} onClick={()=>void uploadAll()}><CloudUpload size={14}/>{uploading??'全部上传到图床'}</button>}</div>}
    {error&&<p className="article-images-error" role="alert">{error}</p>}{notice&&<p className="article-images-notice" role="status">{notice}</p>}
    {selection&&<form className="article-image-link-form" onSubmit={e=>{e.preventDefault();try{setError('');replace(selection,url);}catch(e){setError(e instanceof Error?e.message:'替换失败');}}}><label htmlFor="article-image-url">新的图片链接</label><input id="article-image-url" type="url" required value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://…"/><footer><button type="button" onClick={()=>setSelection(null)}>取消</button><button type="submit">应用链接</button></footer></form>}
    {!images.length?<div className="article-images-empty"><Image size={30}/><p>正文中还没有可管理的 Markdown 图片。</p><small>支持内联与引用式图片。HTML 图片或复杂跨行语法请在正文中修改。</small></div>:<div className="article-images-list">{images.map(image=><ImageItem key={image.start+':'+image.src} image={image} onEdit={()=>{setSelection({image,source:markdown});setUrl(image.src.startsWith('http')?image.src:'');setError('');setNotice('');}}/>)}</div>}

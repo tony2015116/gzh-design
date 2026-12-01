@@ -48,6 +48,7 @@ import { IllustrationPlanModal } from '../components/ui/IllustrationPlanModal';
 import { useIllustration } from '../features/illustration/useIllustration';
 import { useSkills } from '../features/skills/useSkills';
 import { IMAGE_MODEL_KEY, loadImageModel } from '../services/aiImage';
+import { GithubSettings, PicgoSettings } from '../components/ui/ImageHostSettings';
 import { SkillCenterModal } from '../components/ui/SkillCenterModal';
 import { SkillResultModal } from '../components/ui/SkillResultModal';
 import { BUILTIN_SKILL_IDS, importSkillFile, removeImportedSkill, setImportedSkillOutput } from '../skills/registry';
@@ -88,8 +89,12 @@ import { DEFAULT_THEME, THEMES } from '../core/theme';
 import type { Theme } from '../core/theme';
 import {
   loadCdnConfig,
+  loadGithubConfig,
+  loadPicgoConfig,
   loadUploadMode,
   saveCdnConfig,
+  saveGithubConfig,
+  savePicgoConfig,
   saveUploadMode,
 } from '../services/imageUpload';
 import type { UploadMode } from '../services/imageUpload';
@@ -240,6 +245,8 @@ function TypesetterView() {
   const [cdnFieldName, setCdnFieldName] = useState(savedCdn?.fieldName || 'file');
   const [cdnHeaders, setCdnHeaders] = useState(savedCdn?.headers || '');
   const [cdnResponsePath, setCdnResponsePath] = useState(savedCdn?.responsePath || 'data.url');
+  const [picgoConfig, setPicgoConfig] = useState(() => loadPicgoConfig());
+  const [githubConfig, setGithubConfig] = useState(() => loadGithubConfig());
 
   const [toastItems, setToastItems] = useState<ToastItem[]>([]);
   const [previewTab, setPreviewTab] = useState<'wechat' | 'xThread' | 'xArticle'>('wechat');
@@ -725,6 +732,8 @@ function TypesetterView() {
     localStorage.setItem(IMAGE_MODEL_KEY, imageModel.trim());
 
     saveUploadMode(uploadMode);
+    savePicgoConfig(picgoConfig);
+    saveGithubConfig(githubConfig);
     saveCdnConfig({
       uploadUrl: cdnUploadUrl,
       fieldName: cdnFieldName || 'file',
@@ -942,6 +951,7 @@ function TypesetterView() {
               onChange={setMarkdown}
               editorRef={editorRef}
               onScroll={handleEditorScroll}
+              onUploadFallback={(reason) => pushToast('error', '图片没有传到图床', `已先嵌成 Base64。${reason}`)}
             />
           </div>
           <footer className="wb-editor-footer"><span>{markdown.replace(/\s/g, '').length.toLocaleString()} 字符</span><span>Markdown · 自动保存到本机</span></footer>
@@ -1183,8 +1193,10 @@ function TypesetterView() {
                   <label className="mb-1.5 block text-sm font-medium text-gray-700">上传模式</label>
                   <div className="flex space-x-1 rounded-lg bg-gray-100 p-1">
                     {([
-                      { key: 'custom' as UploadMode, label: '自定义 CDN' },
                       { key: 'base64' as UploadMode, label: 'Base64' },
+                      { key: 'picgo' as UploadMode, label: 'PicGo' },
+                      { key: 'github' as UploadMode, label: 'GitHub 直传' },
+                      { key: 'custom' as UploadMode, label: '自定义接口' },
                     ]).map((mode) => (
                       <button
                         key={mode.key}
@@ -1200,6 +1212,9 @@ function TypesetterView() {
                     ))}
                   </div>
                 </div>
+
+                {uploadMode === 'picgo' && <PicgoSettings value={picgoConfig} onChange={setPicgoConfig} />}
+                {uploadMode === 'github' && <GithubSettings value={githubConfig} onChange={setGithubConfig} />}
 
                 {uploadMode === 'custom' && (
                   <>
@@ -1251,7 +1266,7 @@ function TypesetterView() {
                 {uploadMode === 'base64' && (
                   <div className="rounded-lg border border-amber-100 bg-amber-50 p-3">
                     <p className="text-xs text-amber-700">
-                      Base64 模式无需任何上传配置，但会显著增大文章体积。
+                      Base64 模式无需任何上传配置，但会显著增大文章体积，粘贴到公众号后图片也不一定能显示。用 PicGo 或 GitHub 图床更稳妥。
                     </p>
                   </div>
                 )}

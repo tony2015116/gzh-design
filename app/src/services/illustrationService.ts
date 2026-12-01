@@ -1,3 +1,4 @@
+import { hasRemoteUpload, uploadImageBlob } from './imageUpload';
 import { buildImagePrompt, generateImage, loadImageModel, storeGeneratedImage } from './aiImage';
 import { resolveChatEndpoint } from '../ai/chatCompletion';
 
@@ -1566,7 +1567,17 @@ async function createLocalIllustrationJob(request: IllustrationJobRequest): Prom
       ? await buildStructuredSpecWithLocalModel(item, request.markdown)
       : undefined;
     const svg = buildInfographicSvg(item, request.markdown, structuredSpec);
-    return { ...item, imageUrl: await rasterizeSvgToPngDataUrl(svg), status: 'completed', source: 'infographic' };
+    const dataUrl = await rasterizeSvgToPngDataUrl(svg);
+    let imageUrl = dataUrl;
+    if (hasRemoteUpload()) {
+      try {
+        // 信息图保留 PNG（文字清晰），不转 JPEG
+        imageUrl = await uploadImageBlob(await (await fetch(dataUrl)).blob());
+      } catch (error) {
+        warnings.push(`「${item.anchorLabel}」的信息图没有传到图床，已嵌成 Base64：${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return { ...item, imageUrl, status: 'completed', source: 'infographic' };
   };
 
   const items: IllustrationJobItem[] = await Promise.all(selectedItems.map(async (item) => {
@@ -1579,6 +1590,7 @@ async function createLocalIllustrationJob(request: IllustrationJobRequest): Prom
         prompt: buildImagePrompt(item, request.accentColor),
       });
       const stored = await storeGeneratedImage(blob);
+      if (stored.uploadError) warnings.push(`「${item.anchorLabel}」的 AI 配图没有传到图床，已嵌成 Base64：${stored.uploadError}`);
       return { ...item, imageUrl: stored.src, status: 'completed' as const, source: 'ai' as const };
     } catch (error) {
       warnings.push(`「${item.anchorLabel}」的 AI 生图失败，已改用信息图：${error instanceof Error ? error.message : String(error)}`);

@@ -1,14 +1,16 @@
 import React, { useMemo, useRef } from 'react';
-import { loadUploadMode, loadCdnConfig, compressImageToBlob, uploadImageToCdn } from '../../services/imageUpload';
+import { compressImageToBlob, hasRemoteUpload, uploadImageBlob } from '../../services/imageUpload';
 
 interface EditorProps {
   value: string;
   onChange: (value: string) => void;
   editorRef?: React.Ref<HTMLTextAreaElement>;
   onScroll?: React.UIEventHandler<HTMLTextAreaElement>;
+  /** 图床上传失败、已改用 Base64 时通知用户 */
+  onUploadFallback?: (reason: string) => void;
 }
 
-export const Editor: React.FC<EditorProps> = ({ value, onChange, editorRef, onScroll }) => {
+export const Editor: React.FC<EditorProps> = ({ value, onChange, editorRef, onScroll, onUploadFallback }) => {
   const gutterRef = useRef<HTMLDivElement>(null);
 
   const lineNumbers = useMemo(() => {
@@ -107,6 +109,7 @@ export const Editor: React.FC<EditorProps> = ({ value, onChange, editorRef, onSc
         replacePlaceholder(placeholder, `![图片](${remoteUrl})`);
       } catch (err) {
         console.warn('Upload failed, falling back to base64:', err);
+        onUploadFallback?.(err instanceof Error ? err.message : String(err));
         replacePlaceholder(placeholder + '\n', '');
         handleBase64Fallback(file, textarea, start, end);
       }
@@ -133,15 +136,8 @@ export const Editor: React.FC<EditorProps> = ({ value, onChange, editorRef, onSc
     const start = textarea.selectionStart;
     const end = textarea.selectionEnd;
 
-    const mode = loadUploadMode();
-
-    if (mode === 'custom') {
-      const cdnConfig = loadCdnConfig();
-      if (cdnConfig) {
-        handleCdnUpload(file, textarea, start, end, (blob) => uploadImageToCdn(blob, cdnConfig));
-      } else {
-        handleBase64Fallback(file, textarea, start, end);
-      }
+    if (hasRemoteUpload()) {
+      handleCdnUpload(file, textarea, start, end, uploadImageBlob);
     } else {
       handleBase64Fallback(file, textarea, start, end);
     }
