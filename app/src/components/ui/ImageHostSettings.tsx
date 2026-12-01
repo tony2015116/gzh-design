@@ -7,8 +7,10 @@ const inputClass = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm o
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="mb-1 block text-sm font-medium text-gray-700">{label}</label>
-      {children}
+      <label className="block">
+        <span className="mb-1 block text-sm font-medium text-gray-700">{label}</span>
+        {children}
+      </label>
       {hint && <p className="mt-1 text-[11px] leading-5 text-gray-400">{hint}</p>}
     </div>
   );

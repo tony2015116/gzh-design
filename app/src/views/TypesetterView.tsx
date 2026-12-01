@@ -7,6 +7,7 @@ import {
   FileText,
   ImageDown,
   ImagePlus,
+  BookUser,
   Heading,
   MessageSquareQuote,
   PenLine,
@@ -47,6 +48,10 @@ import { IllustrationJobPanel } from '../components/ui/IllustrationJobPanel';
 import { IllustrationPlanModal } from '../components/ui/IllustrationPlanModal';
 import { useIllustration } from '../features/illustration/useIllustration';
 import { useSkills } from '../features/skills/useSkills';
+import { useWriterProfile } from '../features/profile/useWriterProfile';
+import { WriterProfileModal } from '../components/ui/WriterProfileModal';
+import { ProfileFeedback } from '../components/ui/ProfileFeedback';
+import { clearLearningBaseline, setLearningBaseline } from '../profile/writerProfile';
 import { IMAGE_MODEL_KEY, loadImageModel } from '../services/aiImage';
 import { GithubSettings, PicgoSettings } from '../components/ui/ImageHostSettings';
 import { SkillCenterModal } from '../components/ui/SkillCenterModal';
@@ -207,6 +212,7 @@ function TypesetterView() {
     label?: string;
   } | null>(null);
   const [showSkillCenter, setShowSkillCenter] = useState(false);
+  const [showWriterProfile, setShowWriterProfile] = useState(false);
   const [isTypesetting, setIsTypesetting] = useState(false);
   const [showFormatPreferences, setShowFormatPreferences] = useState(false);
   const [formatPreferences, setFormatPreferences] = useState<FormatPreferences>(() => {
@@ -337,6 +343,8 @@ function TypesetterView() {
     notify: pushToast,
   });
 
+  const writerProfile = useWriterProfile({ apiKey, apiBaseUrl, apiModel, notify: pushToast });
+
   const skillRunner = useSkills({
     markdown,
     apiKey,
@@ -360,6 +368,7 @@ function TypesetterView() {
 
   const handleUndoReplace = () => {
     if (!undoSnapshot) return;
+    clearLearningBaseline();
     // 撤销本身也可以再撤销回来
     const reverse: UndoSnapshot = { label: `撤销「${undoSnapshot.label}」`, markdown:latestMarkdown.current, savedAt: Date.now() };
     const keys=draftKeys();
@@ -380,6 +389,8 @@ function TypesetterView() {
   };
 
   const confirmExternalImport = (mode: 'replace' | 'append') => {
+    // 导入了新内容，之前采用的 AI 结果不再适合作为学习基线
+    if (mode === 'replace') clearLearningBaseline();
     if (!pendingImport) return;
     const {title,markdown: importedMarkdown,sourceKind} = pendingImport;
     const current = latestMarkdown.current;
@@ -499,6 +510,7 @@ function TypesetterView() {
     const important = issues.filter(issue => issue.level === 'error' || issue.rule.endsWith('-image-source'));
     if (important.length) pushToast('info', '已复制，请核对内容', important.slice(0, 2).map(issue => issue.message).join('；'));
     else pushToast('success', '复制成功', '公众号富文本已复制到剪贴板。');
+    writerProfile.learnFromEdits(latestMarkdown.current);
   };
 
   const copyPlainText = async (content: string, successTitle: string, successMessage: string) => {
@@ -583,6 +595,8 @@ function TypesetterView() {
     if (!pendingAiResult) return;
     const label = pendingAiResult.label || 'AI 排版';
     replaceMarkdownWithUndo(pendingAiResult.analysis.cleaned, label);
+    // 记下 AI 给出的版本；发布前作者若再改动，就从这些改动里学习偏好
+    setLearningBaseline(pendingAiResult.analysis.cleaned, label);
     setPendingAiResult(null);
     pushToast('success', `${label}结果已采用`, '如需恢复原文，可在「AI 工具」菜单中撤销。');
   };
@@ -859,6 +873,12 @@ function TypesetterView() {
                 icon: <Quote className={`mr-2 h-4 w-4 text-emerald-600 ${skillRunner.runningId === BUILTIN_SKILL_IDS.digest ? 'animate-pulse' : ''}`} />,
                 disabled: skillRunner.runningId !== null,
                 onSelect: () => runBuiltinSkill(BUILTIN_SKILL_IDS.digest),
+              },
+              {
+                key: 'writer-profile',
+                label: writerProfile.learning ? '我的写作档案（学习中…）' : '我的写作档案',
+                icon: <BookUser className={`mr-2 h-4 w-4 text-emerald-600 ${writerProfile.learning ? 'animate-pulse' : ''}`} />,
+                onSelect: () => { writerProfile.refresh(); setShowWriterProfile(true); },
               },
               {
                 key: 'skill-center',
@@ -1302,6 +1322,15 @@ function TypesetterView() {
           onClose={() => setShowFormatPreferences(false)}
         />
       )}
+      {showWriterProfile && (
+        <WriterProfileModal
+          profile={writerProfile.profile}
+          learning={writerProfile.learning}
+          onRemember={(text) => writerProfile.remember(text)}
+          onChanged={writerProfile.refresh}
+          onClose={() => setShowWriterProfile(false)}
+        />
+      )}
       {showSkillCenter && (
         <SkillCenterModal
           skills={skillRunner.skills}
@@ -1328,6 +1357,7 @@ function TypesetterView() {
         <SkillResultModal
           title={skillRunner.panelResult.entry.skill.displayName}
           output={skillRunner.panelResult.output}
+          feedback={<ProfileFeedback placeholder="不满意？说一句你的偏好，下次会照做（例如：标题别用问句）" onSubmit={(text) => writerProfile.remember(text, `作者在看「${skillRunner.panelResult?.entry.skill.displayName}」的结果时说的`)} />}
           onInsert={handleInsertSkillSnippet}
           onClose={skillRunner.closePanel}
         />
@@ -1335,6 +1365,7 @@ function TypesetterView() {
       {pendingAiResult && (
         <AiResultReviewModal
           title={`确认「${pendingAiResult.label || 'AI 排版'}」结果`}
+          feedback={<ProfileFeedback placeholder="哪里不满意？说一句你的偏好，下次会照做（例如：语气再随意一点）" onSubmit={(text) => writerProfile.remember(text, `作者在看「${pendingAiResult.label || 'AI 排版'}」的结果时说的`)} />}
           original={pendingAiResult.original}
           analysis={pendingAiResult.analysis}
           editedDuringRequest={markdown !== pendingAiResult.original}

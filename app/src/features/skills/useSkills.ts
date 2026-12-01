@@ -5,6 +5,7 @@ import { resolveChatEndpoint, ossChatCompletion } from '../../ai/chatCompletion'
 import { analyzeAiRewriteOutput, type AiOutputAnalysis } from '../../ai/aiOutputCheck';
 import { buildSkillSystemPrompt } from '../../skills/skillFormat';
 import { listSkills, type SkillEntry } from '../../skills/registry';
+import { profilePromptSection } from '../../profile/writerProfile';
 
 export interface SkillPanelResult {
   entry: SkillEntry;
@@ -58,7 +59,7 @@ export function useSkills({ markdown, apiKey, apiBaseUrl, apiModel, notify, onMi
         endpoint: resolveChatEndpoint(apiBaseUrl.trim() || 'https://api.openai.com/v1'),
         apiKey: apiKey.trim(),
         model: apiModel.trim() || 'gpt-4o',
-        systemPrompt: buildSkillSystemPrompt(entry.skill, entry.output, entry.references),
+        systemPrompt: buildSkillSystemPrompt(entry.skill, entry.output, entry.references, profilePromptSection()),
         userContent: original,
         temperature: entry.output === 'rewrite' ? 0.6 : 0.8,
       });

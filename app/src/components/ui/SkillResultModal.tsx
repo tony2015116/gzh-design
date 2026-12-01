@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import MarkdownIt from 'markdown-it';
 import { ArrowDownToLine, ArrowUpToLine, Check, Copy, Sparkles, X } from 'lucide-react';
 import { splitOutputSegments } from '../../skills/skillFormat';
@@ -9,6 +9,7 @@ const resultMarkdown = new MarkdownIt({ html: false, linkify: false, breaks: tru
 interface SkillResultModalProps {
   title: string;
   output: string;
+  feedback?: ReactNode;
   onInsert: (text: string, position: 'start' | 'end') => void;
   onClose: () => void;
 }
@@ -32,7 +33,7 @@ function CopyButton({ text, label = '复制' }: { text: string; label?: string }
   );
 }
 
-export function SkillResultModal({ title, output, onInsert, onClose }: SkillResultModalProps) {
+export function SkillResultModal({ title, output, feedback, onInsert, onClose }: SkillResultModalProps) {
   const segments = useMemo(() => splitOutputSegments(output), [output]);
 
   useEffect(() => {
@@ -80,6 +81,7 @@ export function SkillResultModal({ title, output, onInsert, onClose }: SkillResu
           ))}
         </div>
 
+        {feedback && <div className="border-t border-slate-200 px-6 py-3">{feedback}</div>}
         <div className="flex items-center justify-end gap-2 border-t border-slate-200 px-6 py-4">
           <CopyButton text={output} label="复制全部" />
           <button type="button" onClick={onClose} className="rounded-full bg-slate-900 px-4 py-1.5 text-xs font-medium text-white hover:bg-slate-700">完成</button>

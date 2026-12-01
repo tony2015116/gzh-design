@@ -81,7 +81,7 @@ export function parseSkillMarkdown(source: string): ParsedSkill {
 /** 参考资料总量上限：避免把整个文档库塞进提示词 */
 export const REFERENCE_CHAR_LIMIT = 40_000;
 
-export function buildSkillSystemPrompt(skill: ParsedSkill, output: SkillOutputMode, references: SkillReference[] = []): string {
+export function buildSkillSystemPrompt(skill: ParsedSkill, output: SkillOutputMode, references: SkillReference[] = [], profileSection = ''): string {
   const outputRule = output === 'rewrite'
     ? '只输出处理后的完整文章 Markdown：从文章第一行开始，到最后一行结束。不要任何解释、前言或总结，不要用代码块包裹整篇文章。'
     : '用 Markdown 输出 Skill 要求的结果；Skill 规定了格式就严格按格式，没有规定就用小标题分组、简洁列出。不要输出与结果无关的寒暄。';
@@ -108,6 +108,7 @@ export function buildSkillSystemPrompt(skill: ParsedSkill, output: SkillOutputMo
     `===== Skill：${skill.displayName} =====`,
     skill.body,
     referenceText ? `\n===== Skill 参考资料 =====${referenceText}` : '',
+    profileSection ? `\n${profileSection}` : '',
   ].join('\n').trim();
 }
 
