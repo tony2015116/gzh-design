@@ -78,3 +78,8 @@ test('WeChat links, bare URLs and footnotes-off keep their original behaviour', 
   const off = renderAll('[研究](https://example.com/a)', false);
   assert.match(String(off[0].content), /<a href="https:\/\/example\.com\/a"/);
 });
+
+test('bundled demo images are not reported as local files', () => {
+  assert.ok(!ids('![示例](/syntax-demo-jade.svg)', { title: 't' }).includes('image-local'));
+  assert.ok(ids('![本机](/Users/me/a.png)', { title: 't' }).includes('image-local'));
+});

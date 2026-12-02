@@ -86,8 +86,10 @@ export function countChars(markdown: string): number {
   return plainText(markdown).replace(/\s/g, '').length;
 }
 
-type ImageKind = 'embedded' | 'remote-http' | 'remote-https' | 'local';
+type ImageKind = 'embedded' | 'remote-http' | 'remote-https' | 'local' | 'demo';
 function imageKind(src: string): ImageKind {
+  // 软件自带的示例图（演示文章里用），不算用户的本机图片
+  if (/^\/syntax-demo-[\w-]+\.svg$/.test(src)) return 'demo';
   if (/^data:/i.test(src)) return 'embedded';
   if (/^https:\/\//i.test(src)) return 'remote-https';
   if (/^http:\/\//i.test(src)) return 'remote-http';
