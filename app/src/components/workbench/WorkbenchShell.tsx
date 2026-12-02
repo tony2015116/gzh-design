@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { CircleHelp, Maximize2, Minimize2, PenTool, Settings } from 'lucide-react';
+import { CircleHelp, History, Maximize2, Minimize2, PenTool, Settings } from 'lucide-react';
 import './workbench.css';
 
 interface WorkbenchShellProps {
   children: ReactNode;
   actions: ReactNode;
+  /** 顶栏左侧的文章标题（可点击打开文章列表） */
+  title?: ReactNode;
+  onHistory?: () => void;
   draftState: 'saving' | 'saved' | 'error';
   onSettings: () => void;
   onHelp: () => void;
 }
 
-export function WorkbenchShell({ children, actions, draftState, onSettings, onHelp }: WorkbenchShellProps) {
+export function WorkbenchShell({ children, actions, title, onHistory, draftState, onSettings, onHelp }: WorkbenchShellProps) {
   const [focusMode, setFocusMode] = useState(false);
   const [focusBusy, setFocusBusy] = useState(false);
   const focusRequestedRef = useRef(false);
@@ -68,12 +71,13 @@ export function WorkbenchShell({ children, actions, draftState, onSettings, onHe
       <header className="wb-appbar">
         <div className="wb-brand">
           <span className="wb-brand-mark"><PenTool size={15} /></span>
-          <strong>公众号排版</strong>
+          {title ?? <strong>公众号排版</strong>}
           <span className={`wb-draft-state is-${draftState}`} role="status" title={draftTitle}><span className="wb-status-dot" />{draftLabel}</span>
         </div>
         <div className="wb-actions">
           {actions}
           <span className="wb-appbar-divider" aria-hidden="true" />
+          {onHistory && <button className="wb-icon-button" onClick={onHistory} aria-label="历史版本" title="历史版本"><History size={16} /></button>}
           <button className="wb-icon-button" onClick={() => void (focusMode ? leaveFocus() : enterFocus())} disabled={focusBusy} aria-label={focusMode ? '退出专注全屏' : '进入专注全屏'} aria-pressed={focusMode} title={focusMode ? '退出专注全屏（Esc）' : '专注全屏'}>{focusMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
           <button className="wb-icon-button" onClick={onHelp} aria-label="语法与帮助" title="语法与帮助"><CircleHelp size={16} /></button>
           <button className="wb-icon-button" onClick={onSettings} aria-label="工作台设置" title="工作台设置"><Settings size={16} /></button>

@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { createWechatClient, explain } = require('../desktop/wechat.cjs');
+import { decodeDataUrl, isUploadReady, sniffMime } from '../src/services/wechatDraft';
+
+type Call = { url: string; init: RequestInit };
+const credentials = { appId: 'wx0123456789abcdef', secret: '0123456789abcdef0123456789abcdef' };
+
+function fakeWechat(responses: Array<(call: Call) => unknown>) {
+  const calls: Call[] = [];
+  let clock = 0;
+  const client = createWechatClient({
+    fetch: async (url: string, init: RequestInit) => {
+      const call = { url, init };
+      calls.push(call);
+      const next = responses.shift();
+      if (!next) throw new Error(`unexpected request ${url}`);
+      return new Response(JSON.stringify(next(call)), { status: 200 });
+    },
+    FormData,
+    Blob,
+    apiBase: 'https://wx.test',
+    now: () => clock,
+  });
+  return { client, calls, tick: (ms: number) => { clock += ms; } };
+}
+
+const token = (value: string) => () => ({ access_token: value, expires_in: 7200 });
+const file = { bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2]), mime: 'image/png', filename: 'a.png' };
+
+test('stable token is requested once and reused until it expires', async () => {
+  const { client, calls, tick } = fakeWechat([token('T1'), () => ({ url: 'http://mmbiz.qpic.cn/a' }), () => ({ url: 'http://mmbiz.qpic.cn/b' }), token('T2'), () => ({ url: 'http://mmbiz.qpic.cn/c' })]);
+  assert.equal(await client.uploadContentImage(credentials, file), 'https://mmbiz.qpic.cn/a');
+  await client.uploadContentImage(credentials, file);
+  assert.equal(calls.filter((call) => call.url.includes('stable_token')).length, 1);
+  const body = JSON.parse(String(calls[0].init.body));
+  assert.deepEqual(body, { grant_type: 'client_credential', appid: credentials.appId, secret: credentials.secret, force_refresh: false });
+  assert.match(calls[1].url, /\/cgi-bin\/media\/uploadimg\?access_token=T1$/);
+  const form = calls[1].init.body as FormData;
+  assert.equal((form.get('media') as File).name, 'a.png');
+  tick(7200 * 1000);
+  await client.uploadContentImage(credentials, file);
+  assert.match(calls.at(-1)!.url, /access_token=T2$/);
+});
+
+test('an expired token is force-refreshed and the call retried once', async () => {
+  const { client, calls } = fakeWechat([token('OLD'), () => ({ errcode: 40001, errmsg: 'invalid credential' }), token('NEW'), () => ({ media_id: 'COVER', url: 'u' })]);
+  assert.deepEqual(await client.uploadCover(credentials, file), { mediaId: 'COVER', url: 'u' });
+  assert.equal(JSON.parse(String(calls[2].init.body)).force_refresh, true);
+  assert.match(calls[3].url, /add_material\?type=image&access_token=NEW$/);
+});
+
+test('draft payload matches the draft/add interface', async () => {
+  const { client, calls } = fakeWechat([token('T'), () => ({ media_id: 'DRAFT' })]);
+  const id = await client.addDraft(credentials, { title: '标题', author: '萝卜', digest: '', content: '<p>正文</p>', thumbMediaId: 'COVER', openComment: true });
+  assert.equal(id, 'DRAFT');
+  const article = JSON.parse(String(calls[1].init.body)).articles[0];
+  assert.equal(article.title, '标题');
+  assert.equal(article.thumb_media_id, 'COVER');
+  assert.equal(article.need_open_comment, 1);
+  assert.equal(article.article_type, 'news');
+  assert.ok(String(calls[1].init.body).includes('正文'), 'Chinese is sent as UTF-8, not escaped');
+});
+
+test('errors explain what to do, including the IP to whitelist', async () => {
+  const { client } = fakeWechat([() => ({ errcode: 40164, errmsg: 'invalid ip 203.0.113.7 ipv6 ::ffff:203.0.113.7, not in whitelist rid: x' })]);
+  await assert.rejects(client.testConnection(credentials), /203\.0\.113\.7.*IP 白名单/);
+  assert.match(explain(48001), /没有草稿箱接口权限/);
+  assert.match(explain(40125), /AppSecret 不对/);
+  await assert.rejects(createWechatClient({ fetch, FormData, Blob }).testConnection({ appId: '', secret: '' }), /还没有填写/);
+});
+
+test('image format sniffing and upload readiness', () => {
+  assert.equal(sniffMime(new Uint8Array([0xff, 0xd8, 0xff])), 'image/jpeg');
+  assert.equal(sniffMime(new Uint8Array([0x47, 0x49, 0x46, 0x38])), 'image/gif');
+  assert.equal(sniffMime(new TextEncoder().encode('<?xml version="1.0"?><svg xmlns="x">')), 'image/svg+xml');
+  assert.equal(isUploadReady('image/png', 500_000), true);
+  assert.equal(isUploadReady('image/png', 2_000_000), false);
+  assert.equal(isUploadReady('image/webp', 1000), false);
+});
+
+test('data URLs are decoded without fetch (the desktop CSP blocks fetching data:)', () => {
+  const png = decodeDataUrl('data:image/png;base64,iVBORw0KGgo=');
+  assert.equal(sniffMime(png), 'image/png');
+  const svg = decodeDataUrl('data:image/svg+xml,%3Csvg%20xmlns%3D%22x%22%2F%3E');
+  assert.equal(new TextDecoder().decode(svg), '<svg xmlns="x"/>');
+});

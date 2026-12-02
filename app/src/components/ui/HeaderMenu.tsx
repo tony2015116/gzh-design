@@ -26,10 +26,11 @@ interface HeaderMenuProps {
   items: HeaderMenuEntry[];
   buttonClassName?: string;
   menuClassName?: string;
+  ariaLabel?: string;
 }
 
 /** 顶栏下拉菜单：点击外部 / 选择后自动关闭 */
-export function HeaderMenu({ label, icon, items, buttonClassName, menuClassName = 'w-44' }: HeaderMenuProps) {
+export function HeaderMenu({ label, icon, items, buttonClassName, menuClassName = 'w-44', ariaLabel }: HeaderMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -63,10 +64,12 @@ export function HeaderMenu({ label, icon, items, buttonClassName, menuClassName 
         className={buttonClassName}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={ariaLabel}
+        title={ariaLabel}
       >
         {icon}
         {label}
-        <ChevronDown className={`ml-1.5 h-3.5 w-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`${label ? 'ml-1.5' : ''} h-3.5 w-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (

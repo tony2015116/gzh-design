@@ -1,5 +1,7 @@
-const { app, BrowserWindow, net, protocol, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, net, protocol, safeStorage, shell } = require('electron');
+const fs = require('node:fs');
 const path = require('node:path');
+const { createWechatClient } = require('./wechat.cjs');
 const { pathToFileURL } = require('node:url');
 
 const scheme = 'luobo';
@@ -44,6 +46,105 @@ function openExternal(value) {
   }
 }
 
+// —— 公众号草稿箱 ——
+// AppSecret 用系统钥匙串（Windows DPAPI）加密后存在用户数据目录，页面只能写不能读。
+const credentialsFile = () => path.join(app.getPath('userData'), 'wechat-credentials.json');
+const wechat = createWechatClient({
+  fetch: (url, init) => net.fetch(url, init),
+  FormData,
+  Blob,
+  apiBase: process.env.GZH_WECHAT_API_BASE || 'https://api.weixin.qq.com',
+});
+
+function readCredentials() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(credentialsFile(), 'utf8'));
+    const secret = saved.encrypted
+      ? safeStorage.decryptString(Buffer.from(saved.secret, 'base64'))
+      : saved.secret;
+    return { appId: String(saved.appId || ''), secret: String(secret || ''), encrypted: Boolean(saved.encrypted) };
+  } catch {
+    return null;
+  }
+}
+
+function writeCredentials(appId, secret) {
+  const encrypted = safeStorage.isEncryptionAvailable();
+  const stored = encrypted ? safeStorage.encryptString(secret).toString('base64') : secret;
+  fs.mkdirSync(path.dirname(credentialsFile()), { recursive: true });
+  fs.writeFileSync(credentialsFile(), JSON.stringify({ appId, secret: stored, encrypted }), { mode: 0o600 });
+  return encrypted;
+}
+
+function publicCredentials() {
+  const saved = readCredentials();
+  if (!saved?.appId) return { configured: false };
+  return { configured: Boolean(saved.secret), appId: saved.appId, secretHint: saved.secret ? `••••${saved.secret.slice(-4)}` : '', encrypted: saved.encrypted };
+}
+
+function requireCredentials() {
+  const saved = readCredentials();
+  if (!saved?.appId || !saved.secret) throw new Error('还没有填写公众号的 AppID 和 AppSecret。');
+  return saved;
+}
+
+/** 统一返回 { ok, data } / { ok: false, error }，避免 Electron 给错误信息加前缀 */
+function handle(channel, fn) {
+  ipcMain.handle(channel, async (_event, ...args) => {
+    try { return { ok: true, data: await fn(...args) }; }
+    catch (error) { return { ok: false, error: error instanceof Error ? error.message : String(error), code: error?.code }; }
+  });
+}
+
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+
+function checkFile(file) {
+  if (!file || !(file.bytes instanceof Uint8Array) || !file.bytes.length) throw new Error('图片数据是空的。');
+  if (!/^image\/(png|jpe?g|gif|bmp)$/.test(file.mime)) throw new Error(`不支持的图片格式：${file.mime}`);
+  return { bytes: file.bytes, mime: file.mime, filename: String(file.filename || 'image').replace(/[^\w.-]/g, '_').slice(0, 60) };
+}
+
+function registerWechatHandlers() {
+  handle('wechat:get-credentials', () => publicCredentials());
+  handle('wechat:save-credentials', (value) => {
+    const appId = String(value?.appId || '').trim();
+    if (!/^wx[0-9a-f]{16}$/i.test(appId)) throw new Error('AppID 格式不对，应该是 wx 开头的 18 位字符。');
+    const secret = String(value?.secret || '').trim() || readCredentials()?.secret || '';
+    if (!/^[0-9a-f]{32}$/i.test(secret)) throw new Error('AppSecret 格式不对，应该是 32 位字母和数字。');
+    writeCredentials(appId, secret);
+    return publicCredentials();
+  });
+  handle('wechat:clear-credentials', () => {
+    fs.rmSync(credentialsFile(), { force: true });
+    return { configured: false };
+  });
+  handle('wechat:test', () => wechat.testConnection(requireCredentials()));
+  handle('wechat:fetch-image', async (url) => {
+    const parsed = new URL(String(url));
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('只能下载网络图片。');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+      const response = await net.fetch(parsed.href, { signal: controller.signal });
+      if (!response.ok) throw new Error(`图片下载失败（HTTP ${response.status}）：${parsed.href}`);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.length > MAX_IMAGE_BYTES) throw new Error('图片超过 20MB，太大了。');
+      return { bytes, mime: (response.headers.get('content-type') || '').split(';')[0].trim() };
+    } catch (error) {
+      if (error?.name === 'AbortError') throw new Error(`图片下载超时：${parsed.href}`);
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+  handle('wechat:upload-image', (file) => wechat.uploadContentImage(requireCredentials(), checkFile(file)));
+  handle('wechat:upload-cover', (file) => wechat.uploadCover(requireCredentials(), checkFile(file)));
+  handle('wechat:add-draft', (article) => {
+    if (!article?.title || !article?.content || !article?.thumbMediaId) throw new Error('标题、正文和封面都不能为空。');
+    return wechat.addDraft(requireCredentials(), article);
+  });
+}
+
 function createWindow() {
   const window = new BrowserWindow({
     width: 1360,
@@ -51,7 +152,7 @@ function createWindow() {
     minWidth: 700,
     minHeight: 560,
     autoHideMenuBar: true,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.cjs') },
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
     openExternal(url);
@@ -75,6 +176,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.whenReady().then(() => {
     protocol.handle(scheme, serveAsset);
+    registerWechatHandlers();
     createWindow();
   });
   app.on('window-all-closed', () => app.quit());

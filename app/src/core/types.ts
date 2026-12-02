@@ -18,7 +18,8 @@ export type ComponentType =
   | 'toc_card'
   | 'author_card'
   | 'code_block'
-  | 'table';
+  | 'table'
+  | 'footnotes';
 
 export interface BlockComponent {
   id: string;

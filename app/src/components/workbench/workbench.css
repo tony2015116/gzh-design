@@ -93,3 +93,28 @@
 /* 专注全屏：铺满窗口（Electron 下就是整窗全屏），布局本身已经足够紧凑 */
 .workbench-shell.is-focus-mode{position:fixed;inset:0;z-index:40;height:100dvh;min-height:0}
 @media(max-width:900px){.is-focus-mode .wb-editor-grid{overflow:auto;overscroll-behavior:contain}.is-focus-mode .wb-control-popover{top:16px;max-height:calc(100dvh - 32px)}}
+
+/* 编辑区右上角的发布检查 */
+.wb-check-chip{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 4px 0 9px;border-radius:7px;font-size:12px;color:var(--wb-muted);white-space:nowrap;transition:background-color .15s}
+.wb-check-chip:hover,.wb-check-chip[aria-expanded="true"]{background:var(--wb-hover)}
+.wb-check-stats{font-variant-numeric:tabular-nums}
+.wb-check-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:99px;font-weight:500}
+.wb-check-chip.is-ok .wb-check-badge{color:#178a61;background:#e6f5ed}
+.wb-check-chip.is-warning .wb-check-badge{color:#a26410;background:#fdf1dc}
+.wb-check-chip.is-error .wb-check-badge{color:#b3402f;background:#fbe7e3}
+[data-app-skin="dark"] .wb-check-chip.is-ok .wb-check-badge{color:#7fdcb0;background:#1f3d2d}
+[data-app-skin="dark"] .wb-check-chip.is-warning .wb-check-badge{color:#f2c27a;background:#3b2f1a}
+[data-app-skin="dark"] .wb-check-chip.is-error .wb-check-badge{color:#f4a493;background:#3f2521}
+@media(max-width:1180px){.wb-check-stats{display:none}}
+
+/* 顶栏里的文章标题 */
+.wb-title-button{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:min(360px,32vw);height:32px;padding:0 8px;border-radius:7px;font-size:14px;font-weight:650;color:var(--wb-ink)}
+.wb-title-button:hover{background:var(--wb-hover)}
+.wb-title-button>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-title-button svg{flex:none;color:var(--wb-muted)}
+@media(max-width:900px){.wb-title-button{max-width:34vw}.wb-brand strong{display:none}}
+
+/* 复制到公众号 + 下拉（推送草稿箱、导出图片） */
+.wb-split-button{display:flex;align-items:stretch}
+.wb-split-button>.wb-primary-button{border-top-right-radius:0;border-bottom-right-radius:0}
+.wb-split-button .wb-split-toggle{padding:0 8px;border-top-left-radius:0;border-bottom-left-radius:0;border-left:1px solid #ffffff40}
