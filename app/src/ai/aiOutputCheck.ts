@@ -78,6 +78,60 @@ export function analyzeAiTypesetOutput(original: string, rawOutput: string): AiO
   return { cleaned, originalChars, outputChars, ratio, warnings };
 }
 
+/** 文章骨架：小标题、排版组件、图片的数量。改写类 Skill 会改动每一句话，只能靠骨架判断有没有被截断或删段 */
+export function countStructure(markdown: string) {
+  return {
+    headings: (markdown.match(/^#{1,6}\s+\S/gm) || []).length,
+    components: (markdown.match(/<(SummaryCard|InfoCard|ScrollCard|LongImageCard|CoverCard|TocCard|AuthorCard)\b/g) || []).length,
+    images: (markdown.match(/!\[[^\]]*\]\([^)]*\)/g) || []).length,
+  };
+}
+
+/**
+ * 改写类 Skill（如去 AI 味）的检查：文字本来就会变，所以不比对原文结尾，
+ * 改为检查骨架是否完整、篇幅是否在合理范围内。
+ */
+export function analyzeAiRewriteOutput(original: string, rawOutput: string): AiOutputAnalysis {
+  const cleaned = stripOuterCodeFence(rawOutput);
+  const originalChars = toContentChars(original).length;
+  const outputChars = toContentChars(cleaned).length;
+  const ratio = originalChars > 0 ? outputChars / originalChars : 1;
+  const warnings: AiOutputWarning[] = [];
+
+  if (!cleaned.trim()) {
+    warnings.push({ level: 'danger', message: 'AI 返回了空内容。' });
+    return { cleaned, originalChars, outputChars, ratio: 0, warnings };
+  }
+
+  const before = countStructure(original);
+  const after = countStructure(cleaned);
+  const lost = [
+    after.headings < before.headings ? `小标题 ${before.headings} → ${after.headings}` : '',
+    after.components < before.components ? `排版组件 ${before.components} → ${after.components}` : '',
+    after.images < before.images ? `图片 ${before.images} → ${after.images}` : '',
+  ].filter(Boolean);
+  if (lost.length) {
+    warnings.push({
+      level: 'danger',
+      message: `结果比原文少了内容（${lost.join('，')}），可能被截断或删掉了段落。建议放弃，或把文章分段处理。`,
+    });
+  }
+
+  if (ratio < 0.75) {
+    warnings.push({
+      level: ratio < 0.6 ? 'danger' : 'warning',
+      message: `结果的正文字数只有原文的 ${Math.round(ratio * 100)}%，删减较多，请在对比中确认没有丢掉有用的信息。`,
+    });
+  } else if (ratio > 1.25) {
+    warnings.push({
+      level: 'warning',
+      message: `结果的正文字数是原文的 ${Math.round(ratio * 100)}%，AI 可能加入了原文没有的内容，请重点检查新增的行。`,
+    });
+  }
+
+  return { cleaned, originalChars, outputChars, ratio, warnings };
+}
+
 export type DiffLine = { kind: 'same' | 'added' | 'removed'; text: string };
 
 const MAX_DIFF_CELLS = 4_000_000;

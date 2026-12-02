@@ -7,7 +7,12 @@ import {
   FileText,
   ImageDown,
   ImagePlus,
+  BookUser,
+  Heading,
   MessageSquareQuote,
+  PenLine,
+  Puzzle,
+  Quote,
   Share2,
   Undo2,
   Wand2,
@@ -42,6 +47,16 @@ import { HeaderMenu } from '../components/ui/HeaderMenu';
 import { IllustrationJobPanel } from '../components/ui/IllustrationJobPanel';
 import { IllustrationPlanModal } from '../components/ui/IllustrationPlanModal';
 import { useIllustration } from '../features/illustration/useIllustration';
+import { useSkills } from '../features/skills/useSkills';
+import { useWriterProfile } from '../features/profile/useWriterProfile';
+import { WriterProfileModal } from '../components/ui/WriterProfileModal';
+import { ProfileFeedback } from '../components/ui/ProfileFeedback';
+import { clearLearningBaseline, setLearningBaseline } from '../profile/writerProfile';
+import { IMAGE_MODEL_KEY, loadImageModel } from '../services/aiImage';
+import { GithubSettings, PicgoSettings } from '../components/ui/ImageHostSettings';
+import { SkillCenterModal } from '../components/ui/SkillCenterModal';
+import { SkillResultModal } from '../components/ui/SkillResultModal';
+import { BUILTIN_SKILL_IDS, importSkillFile, removeImportedSkill, setImportedSkillOutput } from '../skills/registry';
 import { PlatformExportPanel } from '../components/ui/PlatformExportPanel';
 import { ImageExportPanel } from '../components/ui/ImageExportPanel';
 import { ToastStack, type ToastItem, type ToastTone } from '../components/ui/ToastStack';
@@ -79,8 +94,12 @@ import { DEFAULT_THEME, THEMES } from '../core/theme';
 import type { Theme } from '../core/theme';
 import {
   loadCdnConfig,
+  loadGithubConfig,
+  loadPicgoConfig,
   loadUploadMode,
   saveCdnConfig,
+  saveGithubConfig,
+  savePicgoConfig,
   saveUploadMode,
 } from '../services/imageUpload';
 import type { UploadMode } from '../services/imageUpload';
@@ -189,7 +208,11 @@ function TypesetterView() {
   const [pendingAiResult, setPendingAiResult] = useState<{
     original: string;
     analysis: AiOutputAnalysis;
+    /** 结果来源，用于标题、撤销记录和提示；缺省为 AI 排版 */
+    label?: string;
   } | null>(null);
+  const [showSkillCenter, setShowSkillCenter] = useState(false);
+  const [showWriterProfile, setShowWriterProfile] = useState(false);
   const [isTypesetting, setIsTypesetting] = useState(false);
   const [showFormatPreferences, setShowFormatPreferences] = useState(false);
   const [formatPreferences, setFormatPreferences] = useState<FormatPreferences>(() => {
@@ -209,6 +232,7 @@ function TypesetterView() {
   const [apiKey, setApiKey] = useState(localStorage.getItem('openai_api_key') || '');
   const [apiBaseUrl, setApiBaseUrl] = useState(localStorage.getItem('openai_api_base') || '');
   const [apiModel, setApiModel] = useState(localStorage.getItem('openai_model') || '');
+  const [imageModel, setImageModel] = useState(() => loadImageModel());
   const [showSettings, setShowSettings] = useState(() => new URLSearchParams(location.search).get('settings') === '1');
   const [showCheatsheet, setShowCheatsheet] = useState(false);
   const [activeTheme, setActiveTheme] = useState<Theme>(DEFAULT_THEME);
@@ -227,6 +251,8 @@ function TypesetterView() {
   const [cdnFieldName, setCdnFieldName] = useState(savedCdn?.fieldName || 'file');
   const [cdnHeaders, setCdnHeaders] = useState(savedCdn?.headers || '');
   const [cdnResponsePath, setCdnResponsePath] = useState(savedCdn?.responsePath || 'data.url');
+  const [picgoConfig, setPicgoConfig] = useState(() => loadPicgoConfig());
+  const [githubConfig, setGithubConfig] = useState(() => loadGithubConfig());
 
   const [toastItems, setToastItems] = useState<ToastItem[]>([]);
   const [previewTab, setPreviewTab] = useState<'wechat' | 'xThread' | 'xArticle'>('wechat');
@@ -312,12 +338,37 @@ function TypesetterView() {
     getLatestMarkdown: () => latestMarkdown.current,
     layoutStyleId: activeLayoutStyle.id,
     themeId: activeTheme.id,
+    accentColor: activeTheme.primary,
     replaceMarkdown: replaceMarkdownWithUndo,
     notify: pushToast,
   });
 
+  const writerProfile = useWriterProfile({ apiKey, apiBaseUrl, apiModel, notify: pushToast });
+
+  const skillRunner = useSkills({
+    markdown,
+    apiKey,
+    apiBaseUrl,
+    apiModel,
+    notify: pushToast,
+    onMissingApiKey: () => setShowSettings(true),
+    onRewriteResult: (result) => setPendingAiResult(result),
+  });
+  const runBuiltinSkill = (id: string) => {
+    const entry = skillRunner.skills.find((item) => item.id === id);
+    if (entry) void skillRunner.runSkill(entry);
+  };
+  const skillMenuLabel = (id: string, label: string) => (skillRunner.runningId === id ? `${label}中...` : label);
+  const handleInsertSkillSnippet = (text: string, position: 'start' | 'end') => {
+    const current = latestMarkdown.current.trim();
+    const next = position === 'start' ? `${text.trim()}\n\n${current}` : `${current}\n\n${text.trim()}`;
+    replaceMarkdownWithUndo(next, '插入 Skill 内容');
+    pushToast('success', position === 'start' ? '已插到正文开头' : '已插到正文末尾', '如需恢复，可在「AI 工具」菜单中撤销。');
+  };
+
   const handleUndoReplace = () => {
     if (!undoSnapshot) return;
+    clearLearningBaseline();
     // 撤销本身也可以再撤销回来
     const reverse: UndoSnapshot = { label: `撤销「${undoSnapshot.label}」`, markdown:latestMarkdown.current, savedAt: Date.now() };
     const keys=draftKeys();
@@ -338,6 +389,8 @@ function TypesetterView() {
   };
 
   const confirmExternalImport = (mode: 'replace' | 'append') => {
+    // 导入了新内容，之前采用的 AI 结果不再适合作为学习基线
+    if (mode === 'replace') clearLearningBaseline();
     if (!pendingImport) return;
     const {title,markdown: importedMarkdown,sourceKind} = pendingImport;
     const current = latestMarkdown.current;
@@ -457,6 +510,7 @@ function TypesetterView() {
     const important = issues.filter(issue => issue.level === 'error' || issue.rule.endsWith('-image-source'));
     if (important.length) pushToast('info', '已复制，请核对内容', important.slice(0, 2).map(issue => issue.message).join('；'));
     else pushToast('success', '复制成功', '公众号富文本已复制到剪贴板。');
+    writerProfile.learnFromEdits(latestMarkdown.current);
   };
 
   const copyPlainText = async (content: string, successTitle: string, successMessage: string) => {
@@ -539,9 +593,12 @@ function TypesetterView() {
 
   const handleAcceptAiResult = () => {
     if (!pendingAiResult) return;
-    replaceMarkdownWithUndo(pendingAiResult.analysis.cleaned, 'AI 排版');
+    const label = pendingAiResult.label || 'AI 排版';
+    replaceMarkdownWithUndo(pendingAiResult.analysis.cleaned, label);
+    // 记下 AI 给出的版本；发布前作者若再改动，就从这些改动里学习偏好
+    setLearningBaseline(pendingAiResult.analysis.cleaned, label);
     setPendingAiResult(null);
-    pushToast('success', 'AI 排版已采用', '如需恢复原文，可在「AI 工具」菜单中撤销。');
+    pushToast('success', `${label}结果已采用`, '如需恢复原文，可在「AI 工具」菜单中撤销。');
   };
 
   const handleThemeSelect = (theme: Theme) => {
@@ -686,8 +743,11 @@ function TypesetterView() {
     localStorage.setItem('openai_api_key', apiKey.trim());
     localStorage.setItem('openai_api_base', apiBaseUrl);
     localStorage.setItem('openai_model', apiModel);
+    localStorage.setItem(IMAGE_MODEL_KEY, imageModel.trim());
 
     saveUploadMode(uploadMode);
+    savePicgoConfig(picgoConfig);
+    saveGithubConfig(githubConfig);
     saveCdnConfig({
       uploadUrl: cdnUploadUrl,
       fieldName: cdnFieldName || 'file',
@@ -793,6 +853,39 @@ function TypesetterView() {
                 disabled: illustration.isPlanning,
                 onSelect: () => void illustration.requestPlan(),
               },
+              {
+                key: 'skill-humanize',
+                label: skillMenuLabel(BUILTIN_SKILL_IDS.humanize, '去 AI 味改写'),
+                icon: <PenLine className={`mr-2 h-4 w-4 text-rose-600 ${skillRunner.runningId === BUILTIN_SKILL_IDS.humanize ? 'animate-pulse' : ''}`} />,
+                disabled: skillRunner.runningId !== null,
+                onSelect: () => runBuiltinSkill(BUILTIN_SKILL_IDS.humanize),
+              },
+              {
+                key: 'skill-headline',
+                label: skillMenuLabel(BUILTIN_SKILL_IDS.headline, '标题与导语'),
+                icon: <Heading className={`mr-2 h-4 w-4 text-violet-600 ${skillRunner.runningId === BUILTIN_SKILL_IDS.headline ? 'animate-pulse' : ''}`} />,
+                disabled: skillRunner.runningId !== null,
+                onSelect: () => runBuiltinSkill(BUILTIN_SKILL_IDS.headline),
+              },
+              {
+                key: 'skill-digest',
+                label: skillMenuLabel(BUILTIN_SKILL_IDS.digest, '摘要与金句'),
+                icon: <Quote className={`mr-2 h-4 w-4 text-emerald-600 ${skillRunner.runningId === BUILTIN_SKILL_IDS.digest ? 'animate-pulse' : ''}`} />,
+                disabled: skillRunner.runningId !== null,
+                onSelect: () => runBuiltinSkill(BUILTIN_SKILL_IDS.digest),
+              },
+              {
+                key: 'writer-profile',
+                label: writerProfile.learning ? '我的写作档案（学习中…）' : '我的写作档案',
+                icon: <BookUser className={`mr-2 h-4 w-4 text-emerald-600 ${writerProfile.learning ? 'animate-pulse' : ''}`} />,
+                onSelect: () => { writerProfile.refresh(); setShowWriterProfile(true); },
+              },
+              {
+                key: 'skill-center',
+                label: 'Skill 中心（导入与管理）',
+                icon: <Puzzle className="mr-2 h-4 w-4 text-slate-600" />,
+                onSelect: () => setShowSkillCenter(true),
+              },
               ...(undoSnapshot ? [{
                 key: 'undo-replace',
                 label: `撤销：${undoSnapshot.label}`,
@@ -878,6 +971,7 @@ function TypesetterView() {
               onChange={setMarkdown}
               editorRef={editorRef}
               onScroll={handleEditorScroll}
+              onUploadFallback={(reason) => pushToast('error', '图片没有传到图床', `已先嵌成 Base64。${reason}`)}
             />
           </div>
           <footer className="wb-editor-footer"><span>{markdown.replace(/\s/g, '').length.toLocaleString()} 字符</span><span>Markdown · 自动保存到本机</span></footer>
@@ -1098,6 +1192,17 @@ function TypesetterView() {
                     className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-gray-600">生图模型（可选）</label>
+                  <input
+                    type="text"
+                    value={imageModel}
+                    onChange={(event) => setImageModel(event.target.value)}
+                    placeholder="例如 gpt-image-2；留空则不使用 AI 生图"
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <p className="mt-1 text-[11px] leading-5 text-gray-400">智能配图里的场景图、封面图会用它生成插画（按张计费，使用上面的 Key 和接口地址）；留空或生成失败时改用本机信息图。</p>
+                </div>
                 <ApiConnectionTest apiKey={apiKey} baseUrl={apiBaseUrl} model={apiModel}/>
               </div>
             )}
@@ -1108,8 +1213,10 @@ function TypesetterView() {
                   <label className="mb-1.5 block text-sm font-medium text-gray-700">上传模式</label>
                   <div className="flex space-x-1 rounded-lg bg-gray-100 p-1">
                     {([
-                      { key: 'custom' as UploadMode, label: '自定义 CDN' },
                       { key: 'base64' as UploadMode, label: 'Base64' },
+                      { key: 'picgo' as UploadMode, label: 'PicGo' },
+                      { key: 'github' as UploadMode, label: 'GitHub 直传' },
+                      { key: 'custom' as UploadMode, label: '自定义接口' },
                     ]).map((mode) => (
                       <button
                         key={mode.key}
@@ -1125,6 +1232,9 @@ function TypesetterView() {
                     ))}
                   </div>
                 </div>
+
+                {uploadMode === 'picgo' && <PicgoSettings value={picgoConfig} onChange={setPicgoConfig} />}
+                {uploadMode === 'github' && <GithubSettings value={githubConfig} onChange={setGithubConfig} />}
 
                 {uploadMode === 'custom' && (
                   <>
@@ -1176,7 +1286,7 @@ function TypesetterView() {
                 {uploadMode === 'base64' && (
                   <div className="rounded-lg border border-amber-100 bg-amber-50 p-3">
                     <p className="text-xs text-amber-700">
-                      Base64 模式无需任何上传配置，但会显著增大文章体积。
+                      Base64 模式无需任何上传配置，但会显著增大文章体积，粘贴到公众号后图片也不一定能显示。用 PicGo 或 GitHub 图床更稳妥。
                     </p>
                   </div>
                 )}
@@ -1212,8 +1322,50 @@ function TypesetterView() {
           onClose={() => setShowFormatPreferences(false)}
         />
       )}
+      {showWriterProfile && (
+        <WriterProfileModal
+          profile={writerProfile.profile}
+          learning={writerProfile.learning}
+          onRemember={(text) => writerProfile.remember(text)}
+          onChanged={writerProfile.refresh}
+          onClose={() => setShowWriterProfile(false)}
+        />
+      )}
+      {showSkillCenter && (
+        <SkillCenterModal
+          skills={skillRunner.skills}
+          runningId={skillRunner.runningId}
+          onRun={(entry) => void skillRunner.runSkill(entry)}
+          onImport={async (file) => {
+            const entry = await importSkillFile(file);
+            skillRunner.refresh();
+            pushToast('success', `已导入「${entry.skill.displayName}」`, entry.output === 'rewrite' ? '运行后会先给你对比，确认才替换正文。' : '运行结果会在面板里展示。');
+          }}
+          onRemove={(entry) => {
+            if (!window.confirm(`删除 Skill「${entry.skill.displayName}」？`)) return;
+            removeImportedSkill(entry.id);
+            skillRunner.refresh();
+          }}
+          onSetOutput={(entry, output) => {
+            setImportedSkillOutput(entry.id, output);
+            skillRunner.refresh();
+          }}
+          onClose={() => setShowSkillCenter(false)}
+        />
+      )}
+      {skillRunner.panelResult && (
+        <SkillResultModal
+          title={skillRunner.panelResult.entry.skill.displayName}
+          output={skillRunner.panelResult.output}
+          feedback={<ProfileFeedback placeholder="不满意？说一句你的偏好，下次会照做（例如：标题别用问句）" onSubmit={(text) => writerProfile.remember(text, `作者在看「${skillRunner.panelResult?.entry.skill.displayName}」的结果时说的`)} />}
+          onInsert={handleInsertSkillSnippet}
+          onClose={skillRunner.closePanel}
+        />
+      )}
       {pendingAiResult && (
         <AiResultReviewModal
+          title={`确认「${pendingAiResult.label || 'AI 排版'}」结果`}
+          feedback={<ProfileFeedback placeholder="哪里不满意？说一句你的偏好，下次会照做（例如：语气再随意一点）" onSubmit={(text) => writerProfile.remember(text, `作者在看「${pendingAiResult.label || 'AI 排版'}」的结果时说的`)} />}
           original={pendingAiResult.original}
           analysis={pendingAiResult.analysis}
           editedDuringRequest={markdown !== pendingAiResult.original}
@@ -1244,6 +1396,7 @@ function TypesetterView() {
           plan={illustration.plan}
           selectedIds={illustration.selectedIds}
           isSubmitting={illustration.isApplying}
+          aiImageEnabled={Boolean(imageModel.trim() && apiKey.trim())}
           onToggle={illustration.toggleItem}
           onConfirm={illustration.applyPlan}
           onClose={illustration.closePlan}

@@ -19,7 +19,7 @@ export function IllustrationJobPanel({ job, onClose }: IllustrationJobPanelProps
               最近一次配图
             </div>
             <div className="mt-1 text-xs text-slate-500">
-              {new Date(job.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · 本机生成 PNG
+              {new Date(job.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {job.items.some((item) => item.source === 'ai') ? 'AI 生图 + 本机信息图' : '本机信息图'}
             </div>
           </div>
           <button
@@ -48,8 +48,8 @@ export function IllustrationJobPanel({ job, onClose }: IllustrationJobPanelProps
                 <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
                   {item.anchorLabel}
                 </span>
-                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700">
-                  {item.type}
+                <span className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${item.source === 'ai' ? 'bg-violet-50 text-violet-700' : 'bg-slate-100 text-slate-700'}`}>
+                  {item.source === 'ai' ? 'AI 生图' : '信息图'}
                 </span>
               </div>
               <div className="text-sm font-semibold text-slate-900">{item.alt}</div>
