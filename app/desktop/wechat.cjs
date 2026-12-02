@@ -1,0 +1,137 @@
+'use strict';
+/**
+ * 公众号草稿箱接口。不依赖 Electron：fetch / FormData / Blob 由调用方传入，方便测试。
+ * 官方文档：getStableAccessToken、media/uploadimg、material/add_material、draft/add。
+ */
+
+const TOKEN_EXPIRED = new Set([40001, 40014, 42001]);
+
+/** 常见错误码转成能照着做的中文说明 */
+function explain(code, errmsg = '') {
+  switch (code) {
+    case 40164: {
+      const ip = /invalid ip ([0-9a-f.:]+)/i.exec(errmsg)?.[1];
+      return `这台电脑的 IP${ip ? `（${ip}）` : ''}不在公众号的 IP 白名单里。到公众号后台「设置与开发 → 基本配置 → IP 白名单」加上它，几分钟后再试。家用宽带的 IP 可能会变，变了要重新加。`;
+    }
+    case 40013: return 'AppID 不对，请到公众号后台「设置与开发 → 基本配置」复制开发者 ID（AppID）。';
+    case 40125: return 'AppSecret 不对。到公众号后台「设置与开发 → 基本配置」重置 AppSecret，再填进来。';
+    case 40243: return 'AppSecret 被冻结了，到公众号后台「设置与开发 → 基本配置」解冻后再试。';
+    case 48001: return '这个公众号没有草稿箱接口权限。个人主体或未认证的公众号可能已被收回接口权限，只能用「复制到公众号」。';
+    case 45009: return '今天调用接口的次数用完了，明天再试。';
+    case 45001: return '图片太大，公众号拒收（正文图片要小于 1MB）。';
+    case 40005: case 40009: return '图片格式不支持，正文图片只能是 JPG 或 PNG。';
+    case 41005: return '图片内容是空的，没有传上去。';
+    case 40007: return '封面图无效，请重新选择封面。';
+    case 45002: return '正文太长，公众号拒收（不能超过 2 万字、1MB）。';
+    case 45003: return '标题太长，公众号最多 64 字。';
+    case 45004: return '摘要太长，公众号最多 120 字。';
+    case 45110: return '作者名太长，公众号最多 8 个字。';
+    case -1: return '公众号服务器繁忙，稍后再试。';
+    default: return `公众号接口返回错误 ${code}：${errmsg || '未知错误'}`;
+  }
+}
+
+class WechatError extends Error {
+  constructor(code, errmsg) {
+    super(explain(code, errmsg));
+    this.name = 'WechatError';
+    this.code = code;
+    this.errmsg = errmsg;
+  }
+}
+
+function createWechatClient({ fetch, FormData, Blob, apiBase = 'https://api.weixin.qq.com', now = () => Date.now() }) {
+  const tokens = new Map();
+
+  async function readJson(response) {
+    const text = await response.text();
+    let body;
+    try { body = JSON.parse(text); } catch { throw new Error(`公众号接口返回了无法识别的内容（HTTP ${response.status}）`); }
+    if (body && typeof body.errcode === 'number' && body.errcode !== 0) throw new WechatError(body.errcode, body.errmsg);
+    if (!response.ok) throw new Error(`公众号接口请求失败（HTTP ${response.status}）`);
+    return body;
+  }
+
+  async function getToken(credentials, { forceRefresh = false } = {}) {
+    if (!credentials?.appId || !credentials?.secret) throw new Error('还没有填写公众号的 AppID 和 AppSecret。');
+    const cached = tokens.get(credentials.appId);
+    if (!forceRefresh && cached && cached.secret === credentials.secret && cached.expiresAt > now()) return cached.token;
+    const response = await fetch(`${apiBase}/cgi-bin/stable_token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ grant_type: 'client_credential', appid: credentials.appId, secret: credentials.secret, force_refresh: forceRefresh }),
+    });
+    const body = await readJson(response);
+    if (!body.access_token) throw new Error('公众号没有返回 access_token。');
+    // 提前 5 分钟过期，避免用到快失效的 token
+    tokens.set(credentials.appId, { token: body.access_token, secret: credentials.secret, expiresAt: now() + Math.max(60, (body.expires_in || 7200) - 300) * 1000 });
+    return body.access_token;
+  }
+
+  /** 调接口；token 失效时强制刷新再试一次 */
+  async function call(credentials, path, makeInit) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const token = await getToken(credentials, { forceRefresh: attempt > 0 });
+      const separator = path.includes('?') ? '&' : '?';
+      try {
+        return await readJson(await fetch(`${apiBase}${path}${separator}access_token=${encodeURIComponent(token)}`, makeInit()));
+      } catch (error) {
+        if (attempt === 0 && error instanceof WechatError && TOKEN_EXPIRED.has(error.code)) { tokens.delete(credentials.appId); continue; }
+        throw error;
+      }
+    }
+    throw new Error('公众号 access_token 刷新后仍然无效。');
+  }
+
+  function imageForm(file) {
+    const form = new FormData();
+    form.append('media', new Blob([file.bytes], { type: file.mime }), file.filename);
+    return form;
+  }
+
+  return {
+    getToken,
+    /** 只换一次 token，用来检查 AppID、AppSecret 和 IP 白名单 */
+    async testConnection(credentials) {
+      await getToken(credentials, { forceRefresh: false });
+      return true;
+    },
+    /** 正文图片：返回 mmbiz.qpic.cn 地址，不占素材库数量 */
+    async uploadContentImage(credentials, file) {
+      const body = await call(credentials, '/cgi-bin/media/uploadimg', () => ({ method: 'POST', body: imageForm(file) }));
+      if (!body.url) throw new Error('图片上传后没有拿到地址。');
+      return body.url.replace(/^http:\/\//, 'https://');
+    },
+    /** 封面：永久图片素材，返回 media_id */
+    async uploadCover(credentials, file) {
+      const body = await call(credentials, '/cgi-bin/material/add_material?type=image', () => ({ method: 'POST', body: imageForm(file) }));
+      if (!body.media_id) throw new Error('封面上传后没有拿到 media_id。');
+      return { mediaId: body.media_id, url: body.url || '' };
+    },
+    /** 新建草稿，返回草稿的 media_id */
+    async addDraft(credentials, article) {
+      const payload = {
+        articles: [{
+          article_type: 'news',
+          title: article.title,
+          author: article.author || '',
+          digest: article.digest || '',
+          content: article.content,
+          content_source_url: article.sourceUrl || '',
+          thumb_media_id: article.thumbMediaId,
+          need_open_comment: article.openComment ? 1 : 0,
+          only_fans_can_comment: 0,
+        }],
+      };
+      const body = await call(credentials, '/cgi-bin/draft/add', () => ({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify(payload),
+      }));
+      if (!body.media_id) throw new Error('草稿创建后没有拿到 media_id。');
+      return body.media_id;
+    },
+  };
+}
+
+module.exports = { createWechatClient, WechatError, explain };

@@ -18,6 +18,7 @@ import { TableComponent } from '../typesetter/Table';
 import { CoverCard } from '../typesetter/CoverCard';
 import { TocCard } from '../typesetter/TocCard';
 import { AuthorCard } from '../typesetter/AuthorCard';
+import { Footnotes } from '../typesetter/Footnotes';
 import { DEFAULT_THEME } from '../../core/theme';
 import type { Theme } from '../../core/theme';
 import { DEFAULT_LAYOUT_STYLE, DEFAULT_IMAGE_STYLE } from '../../core/style';
@@ -41,6 +42,8 @@ interface PreviewProps {
   componentStyle?: ComponentStyleConfig;
   /** 复制与导出依赖默认 id 定位正文；额外渲染的预览（如 AI 结果确认）需换一个 id */
   elementId?: string;
+  /** 外部链接转成文末注释（公众号里外链点不开） */
+  linkFootnotes?: boolean;
 }
 
 const PreviewInner: React.FC<PreviewProps> = ({
@@ -52,12 +55,13 @@ const PreviewInner: React.FC<PreviewProps> = ({
   emphasis = DEFAULT_EMPHASIS_CONFIG,
   typography = DEFAULT_TYPOGRAPHY_CONFIG,
   componentStyle = DEFAULT_COMPONENT_STYLE_CONFIG,
+  linkFootnotes = false,
 }) => {
   // 打字时先响应输入框，长文解析放到低优先级渲染里，避免每次按键都卡住主线程
   const deferredMarkdown = useDeferredValue(markdown);
   const components = useMemo(
-    () => parseMarkdownToJSON(deferredMarkdown, theme, layoutStyle, emphasis),
-    [deferredMarkdown, theme, layoutStyle, emphasis],
+    () => parseMarkdownToJSON(deferredMarkdown, theme, layoutStyle, emphasis, { linkFootnotes }),
+    [deferredMarkdown, theme, layoutStyle, emphasis, linkFootnotes],
   );
   const previewRef = useRef<HTMLDivElement>(null);
 
@@ -104,6 +108,8 @@ const PreviewInner: React.FC<PreviewProps> = ({
         return <TocCard key={comp.id} title={comp.metadata?.title} items={comp.metadata?.items || []} theme={theme} layoutStyle={layoutStyle} componentStyle={componentStyle} />;
       case 'author_card':
         return <AuthorCard key={comp.id} name={comp.metadata?.name} avatar={comp.metadata?.avatar} content={comp.content} cta={comp.metadata?.cta} theme={theme} layoutStyle={layoutStyle} componentStyle={componentStyle} />;
+      case 'footnotes':
+        return <Footnotes key={comp.id} items={comp.content} theme={theme} layoutStyle={layoutStyle} />;
       default:
         return null;
     }

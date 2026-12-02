@@ -1,4 +1,5 @@
 import MarkdownIt from 'markdown-it';
+import type Token from 'markdown-it/lib/token.mjs';
 import type { BlockComponent } from './types';
 import type { Theme } from './theme';
 import type { LayoutStyle } from './style';
@@ -118,13 +119,61 @@ md.renderer.rules.code_inline = (tokens, idx, _options, env) => {
   return `<code style="background: #efefef; color: ${primary}; padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 13px; margin: 0 2px;">${content}</code>`;
 };
 
-md.renderer.rules.link_open = (tokens, idx, _options, env) => {
+/** 公众号正文里只有公众号文章链接能点开，其他链接转成文末注释时保留原样的判断 */
+export function isWechatArticleLink(href: string): boolean {
+  try {
+    const url = new URL(href);
+    return url.hostname === 'mp.weixin.qq.com';
+  } catch {
+    return false;
+  }
+}
+
+/** 需要转成注释的外部链接：http(s)、不是公众号文章 */
+export function isExternalLink(href: string): boolean {
+  return /^https?:\/\//i.test(href) && !isWechatArticleLink(href);
+}
+
+function footnoteNumber(env: ParserEnv, href: string, text: string): number {
+  const list = env.footnotes!.items;
+  const existing = list.findIndex((item) => item.url === href);
+  if (existing >= 0) return existing + 1;
+  list.push({ url: href, text });
+  return list.length;
+}
+
+function linkText(tokens: Token[], idx: number): string {
+  let text = '';
+  for (let i = idx + 1; i < tokens.length && tokens[i].type !== 'link_close'; i++) {
+    if (tokens[i].type === 'text' || tokens[i].type === 'code_inline') text += tokens[i].content;
+  }
+  return text.trim();
+}
+
+md.renderer.rules.link_open = (tokens, idx, _options, env: ParserEnv) => {
   const primary = env.theme?.primary || '#059669';
-  const href = md.utils.escapeHtml(tokens[idx].attrGet('href') || '');
+  const rawHref = tokens[idx].attrGet('href') || '';
+  const isAutolink = tokens[idx].markup === 'linkify' || tokens[idx].markup === 'autolink';
+  if (env.footnotes?.enabled && isExternalLink(rawHref)) {
+    // 裸网址本身就是可复制的文字，不再重复编号
+    if (isAutolink) {
+      env.footnotes.stack.push(0);
+      return `<span style="color: ${primary}; word-break: break-all;">`;
+    }
+    const number = footnoteNumber(env, rawHref, linkText(tokens, idx));
+    env.footnotes.stack.push(number);
+    return `<span data-footnote-ref="${number}" style="color: ${primary}; border-bottom: 1px dashed ${primary};">`;
+  }
+  env.footnotes?.stack.push(-1);
+  const href = md.utils.escapeHtml(rawHref);
   return `<a href="${href}" target="_blank" rel="noopener noreferrer" style="color: ${primary}; text-decoration: none; border-bottom: 1px dashed ${primary}; outline: none; cursor: pointer;">`;
 };
-md.renderer.rules.link_close = () => {
-  return `</a>`;
+md.renderer.rules.link_close = (_tokens, _idx, _options, env: ParserEnv) => {
+  const number = env.footnotes?.stack.pop();
+  if (number === undefined || number === -1) return `</a>`;
+  if (number === 0) return `</span>`;
+  const primary = env.theme?.primary || '#059669';
+  return `</span><sup style="color: ${primary}; font-size: 11px; margin-left: 1px;">[${number}]</sup>`;
 };
 
 md.renderer.rules.em_open = (_tokens, _idx, _options, env) => {
@@ -142,10 +191,17 @@ md.renderer.rules.s_close = () => {
   return `</span>`;
 };
 
+export interface FootnoteItem {
+  url: string;
+  text: string;
+}
+
 type ParserEnv = {
   theme?: Theme;
   layoutStyle?: LayoutStyle;
   emphasis?: EmphasisConfig;
+  /** 外部链接转文末注释：渲染时收集链接，最后追加一个 footnotes 块 */
+  footnotes?: { enabled: boolean; items: FootnoteItem[]; stack: number[] };
 };
 
 const CUSTOM_COMPONENT_REGEX = /^<(SummaryCard|InfoCard|ScrollCard|LongImageCard|CoverCard|TocCard|AuthorCard)\b([^>]*)>([\s\S]*?)<\/\1>$/i;
@@ -393,8 +449,14 @@ export const parseMarkdownToJSON = (
   theme?: Theme,
   layoutStyle?: LayoutStyle,
   emphasis?: EmphasisConfig,
+  options: { linkFootnotes?: boolean } = {},
 ): BlockComponent[] => {
-  const env = { theme, layoutStyle, emphasis };
+  const env: ParserEnv = {
+    theme,
+    layoutStyle,
+    emphasis,
+    footnotes: { enabled: Boolean(options.linkFootnotes), items: [], stack: [] },
+  };
   const tokens = md.parse(markdown, env);
   const components: BlockComponent[] = [];
   
@@ -638,6 +700,15 @@ export const parseMarkdownToJSON = (
       component.metadata.items = headings;
     }
   });
+
+  const footnotes = env.footnotes?.items ?? [];
+  if (footnotes.length) {
+    components.push({
+      id: 'footnotes',
+      type: 'footnotes',
+      content: footnotes.map((item) => ({ url: item.url, text: item.text })),
+    });
+  }
 
   return components;
 };

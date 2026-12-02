@@ -1,19 +1,21 @@
 import { errorMessage } from '../core/errors';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import {
-  BookOpen,
+  BookUser,
+  ChevronDown,
   Copy,
-  FileText,
+  FolderOpen,
+  Heading,
   ImageDown,
   ImagePlus,
-  BookUser,
-  Heading,
-  MessageSquareQuote,
+  Monitor,
   PenLine,
   Puzzle,
   Quote,
-  Share2,
+  Send,
+  Smartphone,
+  Sparkles,
   Undo2,
   Wand2,
 } from 'lucide-react';
@@ -41,9 +43,17 @@ import {
 import { Preview } from '../components/preview/Preview';
 import { waitForPreviewSettled } from '../components/preview/previewSync';
 import { buildWechatCopyRoot, copyWechatArticle } from '../core/wechatExport';
-import { writeRichTextToClipboard } from '../core/clipboard';
 import { CheatsheetModal } from '../components/ui/CheatsheetModal';
 import { HeaderMenu } from '../components/ui/HeaderMenu';
+import { useSplitPane } from '../features/layout/splitPane';
+import { useArticleLibrary } from '../features/library/useArticleLibrary';
+import { ArticleLibraryPanel } from '../features/library/ArticleLibraryPanel';
+import { VersionHistoryModal } from '../features/library/VersionHistoryModal';
+import type { Article, ArticleVersion } from '../features/library/libraryModel';
+import { PublishCheck } from '../features/publish/PublishCheck';
+import { blockingIssues, imageSources, runPublishChecks } from '../features/publish/publishChecks';
+import { WechatDraftModal } from '../features/publish/WechatDraftModal';
+import { WechatCredentialsForm } from '../features/publish/WechatCredentialsForm';
 import { IllustrationJobPanel } from '../components/ui/IllustrationJobPanel';
 import { IllustrationPlanModal } from '../components/ui/IllustrationPlanModal';
 import { useIllustration } from '../features/illustration/useIllustration';
@@ -57,7 +67,6 @@ import { GithubSettings, PicgoSettings } from '../components/ui/ImageHostSetting
 import { SkillCenterModal } from '../components/ui/SkillCenterModal';
 import { SkillResultModal } from '../components/ui/SkillResultModal';
 import { BUILTIN_SKILL_IDS, importSkillFile, removeImportedSkill, setImportedSkillOutput } from '../skills/registry';
-import { PlatformExportPanel } from '../components/ui/PlatformExportPanel';
 import { ImageExportPanel } from '../components/ui/ImageExportPanel';
 import { ToastStack, type ToastItem, type ToastTone } from '../components/ui/ToastStack';
 import { TypographyControl } from '../components/ui/TypographyControl';
@@ -103,12 +112,6 @@ import {
   saveUploadMode,
 } from '../services/imageUpload';
 import type { UploadMode } from '../services/imageUpload';
-import {
-  generateXArticleExport,
-  generateXThreadExport,
-  type XArticleExport,
-  type XThreadExport,
-} from '../services/xExportService';
 
 const defaultMarkdown = `# 01 | 完整排版演示 | /// MARKDOWN GUIDE
 
@@ -194,14 +197,28 @@ function createArticle(title, theme = 'jade') {
 `;
 
 const FORMAT_PREFERENCES_STORAGE_KEY = 'ai_format_preferences';
+const LINK_FOOTNOTES_KEY = 'gzh_link_footnotes';
 const FORMAT_CUSTOM_NOTE_STORAGE_KEY = 'ai_format_custom_note';
 
 function TypesetterView() {
   const [markdown, setMarkdownState] = useState(() => loadDraft() ?? defaultMarkdown);
   const latestMarkdown=useRef(markdown);
   const setMarkdown=useCallback((value:string)=>{latestMarkdown.current=value;setMarkdownState(value);},[]);
+  const getLatestMarkdown = useCallback(() => latestMarkdown.current, []);
+  const library = useArticleLibrary({ getMarkdown: getLatestMarkdown });
+  const [showLibrary, setShowLibrary] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [showDraftPush, setShowDraftPush] = useState(false);
   const [draftSaveState, setDraftSaveState] = useState<'saving' | 'saved' | 'error'>('saving');
   const [previewWidth, setPreviewWidth] = useState<375 | 677>(375);
+  const splitPane = useSplitPane();
+  const [linkFootnotes, setLinkFootnotesState] = useState(() => {
+    try { return localStorage.getItem(LINK_FOOTNOTES_KEY) !== 'off'; } catch { return true; }
+  });
+  const setLinkFootnotes = (value: boolean) => {
+    setLinkFootnotesState(value);
+    try { localStorage.setItem(LINK_FOOTNOTES_KEY, value ? 'on' : 'off'); } catch { /* 只在本次生效 */ }
+  };
   const [undoSnapshot, setUndoSnapshot] = useState<UndoSnapshot | null>(()=>loadUndoSnapshot());
   const [pendingImport, setPendingImport] = useState<PendingArticleImport | null>(null);
   const [importError, setImportError] = useState('');
@@ -243,7 +260,7 @@ function TypesetterView() {
   const [activeComponentStyle, setActiveComponentStyle] = useState<ComponentStyleConfig>(DEFAULT_COMPONENT_STYLE_CONFIG);
   const [customStyleSchemes, setCustomStyleSchemes] = useState<StyleScheme[]>(loadCustomStyleSchemes);
   const [editingSchemeId, setEditingSchemeId] = useState<string | null>(null);
-  const [settingsTab, setSettingsTab] = useState<'ai' | 'cdn'>('ai');
+  const [settingsTab, setSettingsTab] = useState<'ai' | 'cdn' | 'wechat'>('ai');
 
   const [uploadMode, setUploadMode] = useState<UploadMode>(loadUploadMode());
   const savedCdn = loadCdnConfig();
@@ -255,9 +272,6 @@ function TypesetterView() {
   const [githubConfig, setGithubConfig] = useState(() => loadGithubConfig());
 
   const [toastItems, setToastItems] = useState<ToastItem[]>([]);
-  const [previewTab, setPreviewTab] = useState<'wechat' | 'xThread' | 'xArticle'>('wechat');
-  const [xThreadExport, setXThreadExport] = useState<XThreadExport | null>(null);
-  const [xArticleExport, setXArticleExport] = useState<XArticleExport | null>(null);
   const [showImageExportPanel, setShowImageExportPanel] = useState(false);
   const currentStyleSelection = {
     themeId: activeTheme.id,
@@ -324,11 +338,85 @@ function TypesetterView() {
     return () => window.clearTimeout(timer);
   }, [markdown]);
 
+  // 停止输入后把正文同步进文章库（并按规则存历史版本）
+  const { scheduleSync } = library;
+  useEffect(() => { scheduleSync(); }, [markdown, scheduleSync]);
+
+  /** 记录可撤销的整篇替换；同时把替换前的内容存成一个历史版本 */
+  const recordUndo = (snapshot: UndoSnapshot) => {
+    setUndoSnapshot(snapshot);
+    void library.saveVersion(snapshot.markdown, `${snapshot.label}之前`).catch(() => undefined);
+  };
+
+  // 发布前检查：跟着正文实时算，打字时用低优先级的值，避免卡顿
+  const deferredMarkdown = useDeferredValue(markdown);
+  const articleTitle = library.title;
+  const articleAuthor = library.current?.meta.author;
+  const articleDigest = library.current?.meta.digest;
+  const publishReport = useMemo(() => runPublishChecks(deferredMarkdown, {
+    title: articleTitle,
+    author: articleAuthor,
+    digest: articleDigest,
+    linkFootnotes,
+  }), [deferredMarkdown, articleTitle, articleAuthor, articleDigest, linkFootnotes]);
+
+  /** 编辑器跳到第 line 行并选中这一行 */
+  const jumpToLine = (line: number) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const lines = editor.value.split('\n');
+    const start = lines.slice(0, line - 1).reduce((sum, text) => sum + text.length + 1, 0);
+    const end = start + (lines[line - 1]?.length ?? 0);
+    editor.focus();
+    editor.setSelectionRange(start, end);
+    const ratio = editor.value.length ? start / editor.value.length : 0;
+    editor.scrollTop = Math.max(0, ratio * editor.scrollHeight - editor.clientHeight / 3);
+  };
+
+  /** 打开文章库里的另一篇：换正文，撤销记录和 AI 学习基线都只属于上一篇 */
+  const showArticle = (article: Article) => {
+    setMarkdown(article.markdown);
+    saveDraft(article.markdown);
+    setUndoSnapshot(null);
+    saveUndoSnapshot(null);
+    clearLearningBaseline();
+    setPendingAiResult(null);
+    editorRef.current?.scrollTo({ top: 0 });
+    previewScrollRef.current?.scrollTo({ top: 0 });
+  };
+  const libraryAction = async (action: () => Promise<void>, failure: string) => {
+    try { await action(); }
+    catch (e) { pushToast('error', failure, e instanceof Error ? e.message : String(e)); }
+  };
+  const openArticle = (id: string) => libraryAction(async () => {
+    const article = await library.switchTo(id);
+    if (article) showArticle(article);
+    setShowLibrary(false);
+  }, '打开文章失败');
+  const createArticle = () => libraryAction(async () => {
+    showArticle(await library.create());
+    setShowLibrary(false);
+    window.setTimeout(() => {
+      const editor = editorRef.current;
+      if (editor) { editor.focus(); editor.setSelectionRange(2, 5); }
+    }, 50);
+  }, '新建文章失败');
+  const deleteArticle = (id: string) => libraryAction(async () => {
+    const next = await library.remove(id);
+    if (next) showArticle(next);
+    pushToast('success', '文章已删除');
+  }, '删除失败');
+  const restoreVersion = (version: ArticleVersion) => {
+    replaceMarkdownWithUndo(version.markdown, '恢复历史版本');
+    setShowHistory(false);
+    pushToast('success', '已恢复到这个版本', '恢复前的内容也存成了一个版本；AI 助手菜单里可以撤销。');
+  };
+
   /** 整篇替换正文前先留一份快照，之后可以从「AI 工具」菜单撤销 */
   const replaceMarkdownWithUndo = (nextMarkdown: string, label: string) => {
     if (nextMarkdown === markdown) return;
     const snapshot = { label, markdown, savedAt: Date.now() };
-    setUndoSnapshot(snapshot);
+    recordUndo(snapshot);
     saveUndoSnapshot(snapshot);
     setMarkdown(nextMarkdown);
   };
@@ -375,7 +463,7 @@ function TypesetterView() {
     const writes=new Map([[keys.draft,undoSnapshot.markdown],[keys.undo,JSON.stringify(reverse)]] as Array<[string,string|null]>);
     try{atomicDraftWrite(localStorage,writes);}catch{pushToast('error','撤销失败','本机保存失败，当前正文保持原样。');return;}
     setMarkdown(undoSnapshot.markdown);
-    setUndoSnapshot(reverse);
+    recordUndo(reverse);
     pushToast('success', '已恢复', `已回到「${undoSnapshot.label}」之前的内容。`);
   };
 
@@ -399,7 +487,7 @@ function TypesetterView() {
     const keys = draftKeys();
     try { atomicDraftWrite(localStorage, new Map([[keys.undo, JSON.stringify(snapshot)], [keys.draft, next]])); }
     catch { setImportError('本机保存失败，未导入。请先导出当前正文，再重试。'); return; }
-    setUndoSnapshot(snapshot);
+    recordUndo(snapshot);
     setMarkdown(next);
     setPendingImport(null);
     if (sourceKind === 'markdown') {
@@ -509,48 +597,12 @@ function TypesetterView() {
     }
     const important = issues.filter(issue => issue.level === 'error' || issue.rule.endsWith('-image-source'));
     if (important.length) pushToast('info', '已复制，请核对内容', important.slice(0, 2).map(issue => issue.message).join('；'));
+    else if (blockingIssues(publishReport).length) {
+      const pending = blockingIssues(publishReport);
+      pushToast('info', `已复制，发布前还有 ${pending.length} 项要看一下`, pending.slice(0, 2).map((issue) => issue.title).join('；') + '。点编辑区右上角查看。');
+    }
     else pushToast('success', '复制成功', '公众号富文本已复制到剪贴板。');
     writerProfile.learnFromEdits(latestMarkdown.current);
-  };
-
-  const copyPlainText = async (content: string, successTitle: string, successMessage: string) => {
-    try {
-      await navigator.clipboard.writeText(content);
-      pushToast('success', successTitle, successMessage);
-    } catch {
-      pushToast('error', '复制失败', '请重试，或检查浏览器剪贴板权限。');
-    }
-  };
-
-  const copyRichText = async (
-    html: string,
-    plain: string,
-    successTitle: string,
-    successMessage: string,
-  ) => {
-    const result = await writeRichTextToClipboard(html, plain);
-    if (result === 'html') pushToast('success', successTitle, successMessage);
-    else if (result === 'text') pushToast('info', '已复制纯文本', '当前环境未能写入富文本，剪贴板中不含格式。');
-    else pushToast('error', '复制失败', '请重试，或检查剪贴板权限。');
-  };
-
-  const handleCopyXThread = async () => {
-    const nextExport = generateXThreadExport(markdown);
-    setXThreadExport(nextExport);
-    setPreviewTab('xThread');
-    await copyPlainText(nextExport.combinedText, '复制成功', `X Thread 文案已复制，共 ${nextExport.posts.length} 条。`);
-  };
-
-  const handleCopyXArticle = async () => {
-    const nextExport = generateXArticleExport(markdown);
-    setXArticleExport(nextExport);
-    setPreviewTab('xArticle');
-    await copyRichText(
-      nextExport.combinedHtml,
-      nextExport.combinedText,
-      '复制成功',
-      'X Article 富文本草稿已复制，可直接手动粘贴到 X。',
-    );
   };
 
   const handleAITypeset = async () => {
@@ -758,15 +810,6 @@ function TypesetterView() {
     setShowSettings(false);
   };
 
-  const handleSelectPreviewTab = (tab: 'wechat' | 'xThread' | 'xArticle') => {
-    if (tab === 'xThread') {
-      setXThreadExport((current) => current || generateXThreadExport(markdown));
-    }
-    if (tab === 'xArticle') {
-      setXArticleExport((current) => current || generateXArticleExport(markdown));
-    }
-    setPreviewTab(tab);
-  };
 
   return (
     <div className="typesetter-root">
@@ -774,173 +817,123 @@ function TypesetterView() {
 
       <WorkbenchShell
         draftState={draftSaveState}
+        title={(
+          <button className="wb-title-button" onClick={() => { void library.refresh(); setShowLibrary(true); }} title="我的文章：切换、新建、重命名" aria-label={`当前文章：${library.title}，打开文章列表`}>
+            <span>{library.title}</span><ChevronDown size={14} />
+          </button>
+        )}
+        onHistory={() => setShowHistory(true)}
         onSettings={() => setShowSettings(true)}
         onHelp={() => setShowCheatsheet(true)}
-        toolbar={(<div className="wb-style-controls">
-          <div className="flex items-center space-x-2 border-l border-gray-200 pl-4">
-            <span className="mr-1 text-xs font-medium text-gray-400">主题</span>
-            {Object.values(THEMES).map((theme) => (
-              <button
-                key={theme.id}
-                onClick={() => handleThemeSelect(theme)}
-                className={`h-4 w-4 rounded-full ring-offset-1 transition-all ${
-                  activeTheme.id === theme.id
-                    ? 'scale-110 shadow-sm ring-2 ring-gray-400'
-                    : 'opacity-70 hover:scale-110 hover:opacity-100'
-                }`}
-                style={{ background: theme.primary }}
-                title={theme.name}
-                aria-label={theme.name}
-                aria-pressed={activeTheme.id === theme.id}
-              />
-            ))}
-          </div>
-
-          <div className="flex items-center space-x-2 border-l border-gray-200 pl-4">
-            <span className="mr-1 text-xs font-medium text-gray-400">版式</span>
-            <select
-              value={activeLayoutStyle.id}
-              aria-label="文章版式"
-              onChange={(event) => handleLayoutSelect(LAYOUT_STYLES[event.target.value])}
-              className="cursor-pointer rounded-md border-none bg-gray-50 px-2 py-1 text-sm text-gray-700 outline-none focus:ring-1 focus:ring-emerald-500"
-            >
-              {Object.values(LAYOUT_STYLES).map((style) => (
-                <option key={style.id} value={style.id}>
-                  {style.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-center space-x-2 border-l border-gray-200 pl-4">
-            <span className="mr-1 text-xs font-medium text-gray-400">图片</span>
-            <select
-              value={activeImageStyle.id}
-              aria-label="图片样式"
-              onChange={(event) => setActiveImageStyle(IMAGE_STYLES[event.target.value])}
-              className="cursor-pointer rounded-md border-none bg-gray-50 px-2 py-1 text-sm text-gray-700 outline-none focus:ring-1 focus:ring-emerald-500"
-            >
-              {Object.values(IMAGE_STYLES).map((style) => (
-                <option key={style.id} value={style.id}>
-                  {style.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-        </div>
-)}
         actions={(<>
-          <button className="wb-image-action flex items-center whitespace-nowrap" data-action="image-export" onClick={() => setShowImageExportPanel(true)}>
-            <ImageDown className="mr-1.5 h-4 w-4" />导出图片
-          </button>
           <HeaderMenu
-            label="AI 工具"
-            icon={<Wand2 className="mr-1.5 h-4 w-4" />}
-            buttonClassName="flex items-center whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-700 transition-colors hover:bg-amber-100"
+            label="AI 助手"
+            icon={<Sparkles className="mr-1.5 h-4 w-4 wb-ai-icon" />}
+            buttonClassName="wb-button wb-ai-button"
+            menuClassName="w-64"
             items={[
-              {
-                key: 'ai-typeset',
-                label: isTypesetting ? 'AI 排版中...' : 'AI 一键排版',
-                icon: <Wand2 className={`mr-2 h-4 w-4 text-amber-600 ${isTypesetting ? 'animate-spin' : ''}`} />,
-                disabled: isTypesetting,
-                onSelect: () => void handleAITypeset(),
-              },
-              {
-                key: 'illustration-plan',
-                label: illustration.isPlanning ? '分析配图中...' : '智能配图建议',
-                icon: <ImagePlus className={`mr-2 h-4 w-4 text-sky-600 ${illustration.isPlanning ? 'animate-pulse' : ''}`} />,
-                disabled: illustration.isPlanning,
-                onSelect: () => void illustration.requestPlan(),
-              },
+              { key: 'sec-write', section: '写作' },
               {
                 key: 'skill-humanize',
                 label: skillMenuLabel(BUILTIN_SKILL_IDS.humanize, '去 AI 味改写'),
-                icon: <PenLine className={`mr-2 h-4 w-4 text-rose-600 ${skillRunner.runningId === BUILTIN_SKILL_IDS.humanize ? 'animate-pulse' : ''}`} />,
+                hint: '删套话和空洞大词，改成人话',
+                icon: <PenLine className={`mr-2.5 h-4 w-4 text-rose-500 ${skillRunner.runningId === BUILTIN_SKILL_IDS.humanize ? 'animate-pulse' : ''}`} />,
                 disabled: skillRunner.runningId !== null,
                 onSelect: () => runBuiltinSkill(BUILTIN_SKILL_IDS.humanize),
               },
               {
                 key: 'skill-headline',
                 label: skillMenuLabel(BUILTIN_SKILL_IDS.headline, '标题与导语'),
-                icon: <Heading className={`mr-2 h-4 w-4 text-violet-600 ${skillRunner.runningId === BUILTIN_SKILL_IDS.headline ? 'animate-pulse' : ''}`} />,
+                hint: '备选标题、开头钩子、封面卡片',
+                icon: <Heading className={`mr-2.5 h-4 w-4 text-violet-500 ${skillRunner.runningId === BUILTIN_SKILL_IDS.headline ? 'animate-pulse' : ''}`} />,
                 disabled: skillRunner.runningId !== null,
                 onSelect: () => runBuiltinSkill(BUILTIN_SKILL_IDS.headline),
               },
               {
                 key: 'skill-digest',
                 label: skillMenuLabel(BUILTIN_SKILL_IDS.digest, '摘要与金句'),
-                icon: <Quote className={`mr-2 h-4 w-4 text-emerald-600 ${skillRunner.runningId === BUILTIN_SKILL_IDS.digest ? 'animate-pulse' : ''}`} />,
+                hint: '摘要栏文案、金句、带走清单',
+                icon: <Quote className={`mr-2.5 h-4 w-4 text-emerald-600 ${skillRunner.runningId === BUILTIN_SKILL_IDS.digest ? 'animate-pulse' : ''}`} />,
                 disabled: skillRunner.runningId !== null,
                 onSelect: () => runBuiltinSkill(BUILTIN_SKILL_IDS.digest),
               },
+              { key: 'sec-layout', section: '排版与配图' },
+              {
+                key: 'ai-typeset',
+                label: isTypesetting ? 'AI 排版中…' : 'AI 一键排版',
+                hint: '自动拆小标题、加粗、加组件',
+                icon: <Wand2 className={`mr-2.5 h-4 w-4 text-amber-500 ${isTypesetting ? 'animate-spin' : ''}`} />,
+                disabled: isTypesetting,
+                onSelect: () => void handleAITypeset(),
+              },
+              {
+                key: 'illustration-plan',
+                label: illustration.isPlanning ? '分析配图中…' : '智能配图',
+                hint: '找出该配图的位置并生成',
+                icon: <ImagePlus className={`mr-2.5 h-4 w-4 text-sky-500 ${illustration.isPlanning ? 'animate-pulse' : ''}`} />,
+                disabled: illustration.isPlanning,
+                onSelect: () => void illustration.requestPlan(),
+              },
+              { key: 'sec-mine', section: '我的' },
               {
                 key: 'writer-profile',
                 label: writerProfile.learning ? '我的写作档案（学习中…）' : '我的写作档案',
-                icon: <BookUser className={`mr-2 h-4 w-4 text-emerald-600 ${writerProfile.learning ? 'animate-pulse' : ''}`} />,
+                icon: <BookUser className={`mr-2.5 h-4 w-4 text-emerald-600 ${writerProfile.learning ? 'animate-pulse' : ''}`} />,
                 onSelect: () => { writerProfile.refresh(); setShowWriterProfile(true); },
               },
               {
                 key: 'skill-center',
-                label: 'Skill 中心（导入与管理）',
-                icon: <Puzzle className="mr-2 h-4 w-4 text-slate-600" />,
+                label: 'Skill 中心',
+                icon: <Puzzle className="mr-2.5 h-4 w-4 text-slate-500" />,
                 onSelect: () => setShowSkillCenter(true),
               },
               ...(undoSnapshot ? [{
                 key: 'undo-replace',
                 label: `撤销：${undoSnapshot.label}`,
-                icon: <Undo2 className="mr-2 h-4 w-4 text-slate-500" />,
+                icon: <Undo2 className="mr-2.5 h-4 w-4 text-slate-500" />,
                 onSelect: handleUndoReplace,
               }] : []),
             ]}
           />
-
-          <HeaderMenu
-            label="更多导出"
-            icon={<Share2 className="mr-1.5 h-4 w-4" />}
-            buttonClassName="flex items-center whitespace-nowrap rounded-full border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50"
-            items={[
-              {
-                key: 'copy-x-thread',
-                label: '复制 X Thread',
-                icon: <MessageSquareQuote className="mr-2 h-4 w-4 text-sky-600" />,
-                onSelect: () => void handleCopyXThread(),
-              },
-              {
-                key: 'copy-x-article',
-                label: '复制 X Article',
-                icon: <FileText className="mr-2 h-4 w-4 text-violet-600" />,
-                onSelect: () => void handleCopyXArticle(),
-              },
-              {
-                key: 'export-image',
-                label: '导出图片',
-                icon: <ImageDown className="mr-2 h-4 w-4 text-pink-600" />,
-                onSelect: () => setShowImageExportPanel(true),
-              },
-            ]}
-          />
-
-
-
-
-
-          <button
-            onClick={handleCopy}
-            className="wb-copy-action flex items-center whitespace-nowrap rounded-full bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-emerald-700"
-          >
-            <Copy className="mr-1.5 h-4 w-4" />
-            复制到公众号
-          </button>
-
+          <div className="wb-split-button">
+            <button onClick={handleCopy} className="wb-button wb-primary-button">
+              <Copy className="h-4 w-4" />
+              复制到公众号
+            </button>
+            <HeaderMenu
+              label=""
+              ariaLabel="更多发布方式"
+              buttonClassName="wb-button wb-primary-button wb-split-toggle"
+              menuClassName="w-64"
+              items={[
+                {
+                  key: 'push-draft',
+                  label: '推送到公众号草稿箱',
+                  hint: '图片自动上传，不用复制粘贴（桌面版）',
+                  icon: <Send className="mr-2.5 h-4 w-4 text-emerald-600" />,
+                  onSelect: () => setShowDraftPush(true),
+                },
+                {
+                  key: 'export-image',
+                  label: '导出图片',
+                  hint: '长图、分页切图、封面、小红书图文',
+                  icon: <ImageDown className="mr-2.5 h-4 w-4 text-pink-500" />,
+                  onSelect: () => setShowImageExportPanel(true),
+                },
+              ]}
+            />
+          </div>
         </>)}
       >
 
-      <main className="wb-editor-grid">
-        <section className="wb-editor-pane">
-          <div className="wb-pane-heading">
-            <span>Markdown 输入<small className="wb-draft-owner">本机草稿</small></span>
-            <div className="wb-import-actions">
+      <main
+        ref={splitPane.containerRef}
+        className={`wb-editor-grid${splitPane.dragging ? ' is-resizing' : ''}`}
+        style={{ gridTemplateColumns: `minmax(0, ${splitPane.split}fr) minmax(0, ${100 - splitPane.split}fr)` }}
+      >
+        <section className="wb-editor-pane" aria-label="正文编辑">
+          <div className="wb-pane-bar">
+            <div className="wb-bar-group">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -948,22 +941,19 @@ function TypesetterView() {
                 onChange={handleLocalFilePick}
                 className="hidden"
               />
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                className="flex items-center rounded-md bg-emerald-50 px-2.5 py-1 text-emerald-600 transition-colors hover:bg-emerald-100 hover:text-emerald-700"
-                title="上传本地 .md / .txt 文件"
-              >
-                <FileText className="mr-1 h-3.5 w-3.5" />
-                本地
+              <button className="wb-bar-button" onClick={() => fileInputRef.current?.click()} title="打开本地 .md / .txt 文件">
+                <FolderOpen className="h-3.5 w-3.5" />打开
               </button>
-              <button
-                onClick={() => setShowCheatsheet(true)}
-                className="flex items-center rounded-md bg-emerald-50 px-2.5 py-1 text-emerald-600 transition-colors hover:bg-emerald-100 hover:text-emerald-700"
-              >
-                <BookOpen className="mr-1 h-3.5 w-3.5" />
-                语法参考
-              </button>
+              <ArticleImages markdown={markdown} onReplace={(expected,next)=>{
+                if(latestMarkdown.current!==expected)throw Error('正文已变化，请重新选择图片');
+                const snapshot={label:'替换文章图片',markdown:expected,savedAt:Date.now()};
+                const keys=draftKeys();
+                try{atomicDraftWrite(localStorage,new Map([[keys.undo,JSON.stringify(snapshot)],[keys.draft,next]]));}
+                catch{throw Error('本机保存失败，正文中的图片未替换，请先导出文章。');}
+                recordUndo(snapshot);setMarkdown(next);
+              }}/>
             </div>
+            <PublishCheck report={publishReport} onJump={jumpToLine} />
           </div>
           <div className="wb-editor-body">
             <Editor
@@ -974,151 +964,105 @@ function TypesetterView() {
               onUploadFallback={(reason) => pushToast('error', '图片没有传到图床', `已先嵌成 Base64。${reason}`)}
             />
           </div>
-          <footer className="wb-editor-footer"><span>{markdown.replace(/\s/g, '').length.toLocaleString()} 字符</span><span>Markdown · 自动保存到本机</span></footer>
         </section>
 
-        <section className="wb-preview-pane">
-          <div className="wb-pane-heading wb-preview-heading">
-            <div className="wb-preview-tabs" role="tablist" aria-label="预览平台">
-              {([
-                { key: 'wechat' as const, label: '公众号' },
-                { key: 'xThread' as const, label: 'X Thread' },
-                { key: 'xArticle' as const, label: 'X Article' },
-              ]).map((tab) => (
-                <button
-                  key={tab.key}
-                  onClick={() => handleSelectPreviewTab(tab.key)}
-                  role="tab"
-                  aria-selected={previewTab === tab.key}
-                  className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    previewTab === tab.key
-                      ? 'bg-emerald-600 text-white shadow-sm'
-                      : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+        <div className="wb-splitter" style={{ left: `${splitPane.split}%` }} {...splitPane.handleProps} />
+
+        <section className="wb-preview-pane" aria-label="公众号预览">
+          <div className="wb-pane-bar wb-style-bar" aria-label="文章外观">
+            <div className="wb-bar-group">
+              <div className="wb-theme-dots" role="group" aria-label="主题色">
+                {Object.values(THEMES).map((theme) => (
+                  <button
+                    key={theme.id}
+                    onClick={() => handleThemeSelect(theme)}
+                    className="wb-theme-dot"
+                    style={{ background: theme.primary }}
+                    title={theme.name}
+                    aria-label={theme.name}
+                    aria-pressed={activeTheme.id === theme.id}
+                  />
+                ))}
+              </div>
+              <span className="wb-bar-divider" aria-hidden="true" />
+              <select
+                value={activeLayoutStyle.id}
+                aria-label="文章版式"
+                title="文章版式"
+                onChange={(event) => handleLayoutSelect(LAYOUT_STYLES[event.target.value])}
+                className="wb-bar-select"
+              >
+                {Object.values(LAYOUT_STYLES).map((style) => (
+                  <option key={style.id} value={style.id}>{style.name}</option>
+                ))}
+              </select>
+              <StyleSchemeControl
+                activeSchemeId={activeStyleScheme?.id}
+                customSchemes={customStyleSchemes}
+                editingSchemeId={editingSchemeId}
+                editingDirty={editingDirty}
+                onApply={handleApplyStyleScheme}
+                onCreate={handleCreateCustomStyleScheme}
+                onEdit={handleEditCustomStyleScheme}
+                onEditFeatured={handleEditFeaturedStyleScheme}
+                onDuplicate={handleDuplicateStyleScheme}
+                onDelete={handleDeleteCustomStyleScheme}
+                onMove={handleMoveCustomStyleScheme}
+                onSaveEditing={handleSaveEditingStyleScheme}
+                onSaveAs={handleSaveAsStyleScheme}
+                onResetEditing={handleResetEditingStyleScheme}
+                onImport={handleImportCustomStyleSchemes}
+                onExport={handleExportCustomStyleSchemes}
+              />
+              <TypographyControl
+                value={activeTypography}
+                emphasisValue={activeEmphasis}
+                themeColor={activeTheme.emphasis || activeTheme.highlight}
+                layoutId={activeLayoutStyle.id}
+                onChange={setActiveTypography}
+                onEmphasisChange={setActiveEmphasis}
+              />
+              <ComponentStyleControl
+                value={activeComponentStyle}
+                themeColor={activeTheme.primary}
+                onChange={setActiveComponentStyle}
+                imageStyle={{
+                  value: activeImageStyle.id,
+                  options: Object.values(IMAGE_STYLES),
+                  onChange: (id) => setActiveImageStyle(IMAGE_STYLES[id]),
+                }}
+                linkFootnotes={{ value: linkFootnotes, onChange: setLinkFootnotes }}
+              />
             </div>
-            <div className="wb-preview-settings">
-              {previewTab === 'wechat' && (
-                <>
-                  <ArticleImages markdown={markdown} onReplace={(expected,next)=>{
-                    if(latestMarkdown.current!==expected)throw Error('正文已变化，请重新选择图片');
-                    const snapshot={label:'替换文章图片',markdown:expected,savedAt:Date.now()};
-                    const keys=draftKeys();
-                    try{atomicDraftWrite(localStorage,new Map([[keys.undo,JSON.stringify(snapshot)],[keys.draft,next]]));}
-                    catch{throw Error('本机保存失败，正文中的图片未替换，请先导出文章。');}
-                    setUndoSnapshot(snapshot);setMarkdown(next);
-                  }}/>
-                  <StyleSchemeControl
-                    activeSchemeId={activeStyleScheme?.id}
-                    customSchemes={customStyleSchemes}
-                    editingSchemeId={editingSchemeId}
-                    editingDirty={editingDirty}
-                    onApply={handleApplyStyleScheme}
-                    onCreate={handleCreateCustomStyleScheme}
-                    onEdit={handleEditCustomStyleScheme}
-                    onEditFeatured={handleEditFeaturedStyleScheme}
-                    onDuplicate={handleDuplicateStyleScheme}
-                    onDelete={handleDeleteCustomStyleScheme}
-                    onMove={handleMoveCustomStyleScheme}
-                    onSaveEditing={handleSaveEditingStyleScheme}
-                    onSaveAs={handleSaveAsStyleScheme}
-                    onResetEditing={handleResetEditingStyleScheme}
-                    onImport={handleImportCustomStyleSchemes}
-                    onExport={handleExportCustomStyleSchemes}
-                  />
-                  <TypographyControl
-                    value={activeTypography}
-                    emphasisValue={activeEmphasis}
-                    themeColor={activeTheme.emphasis || activeTheme.highlight}
-                    layoutId={activeLayoutStyle.id}
-                    onChange={setActiveTypography}
-                    onEmphasisChange={setActiveEmphasis}
-                  />
-                  <ComponentStyleControl
-                    value={activeComponentStyle}
-                    themeColor={activeTheme.primary}
-                    onChange={setActiveComponentStyle}
-                  />
-                  <select className="wb-preview-width" value={previewWidth} onChange={event => setPreviewWidth(Number(event.target.value) as 375 | 677)} aria-label="预览宽度">
-                    <option value={375}>手机 375px</option>
-                    <option value={677}>宽屏 677px</option>
-                  </select>
-                </>
-              )}
+            <div className="wb-segmented" role="group" aria-label="预览宽度">
+              <button aria-pressed={previewWidth === 375} onClick={() => setPreviewWidth(375)} title="手机 375px" aria-label="手机宽度预览"><Smartphone className="h-3.5 w-3.5" /></button>
+              <button aria-pressed={previewWidth === 677} onClick={() => setPreviewWidth(677)} title="宽屏 677px" aria-label="宽屏预览"><Monitor className="h-3.5 w-3.5" /></button>
             </div>
           </div>
 
-          {previewTab === 'wechat' ? (
+          <div
+            ref={previewScrollRef}
+            onScroll={handlePreviewScroll}
+            className="wb-preview-scroll"
+          >
             <div
-              ref={previewScrollRef}
-              onScroll={handlePreviewScroll}
-              className="wb-preview-scroll"
+              style={{ width: `${previewWidth}px`, margin: '0 auto' }}
+              data-preview-frame
+              data-width={previewWidth}
+              className="wb-preview-frame"
             >
-              <div
-                style={{ width: `${previewWidth}px`, margin: '0 auto' }}
-                data-preview-frame
-                data-width={previewWidth}
-                className="wb-preview-frame"
-              >
-                <Preview
-                  markdown={markdown}
-                  theme={activeTheme}
-                  layoutStyle={activeLayoutStyle}
-                  imageStyle={activeImageStyle}
-                  emphasis={activeEmphasis}
-                  typography={activeTypography}
-                  componentStyle={activeComponentStyle}
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="flex-1 overflow-hidden">
-              <PlatformExportPanel
-                threadExport={xThreadExport}
-                articleExport={xArticleExport}
-                activePlatform={previewTab}
-                onCopyThreadAll={() => {
-                  if (!xThreadExport) return;
-                  void copyPlainText(xThreadExport.combinedText, '复制成功', `X Thread 文案已复制，共 ${xThreadExport.posts.length} 条。`);
-                }}
-                onCopyThreadPost={(content, index) => {
-                  void copyPlainText(content, '复制成功', `第 ${index} 条 Thread 已复制。`);
-                }}
-                onCopyArticleTitle={() => {
-                  if (!xArticleExport) return;
-                  void copyPlainText(xArticleExport.title, '复制成功', 'X Article 标题已复制。');
-                }}
-                onCopyArticleBody={() => {
-                  if (!xArticleExport) return;
-                  void copyRichText(
-                    xArticleExport.bodyRichHtml,
-                    xArticleExport.body,
-                    '复制成功',
-                    'X Article 正文已以富文本形式复制。',
-                  );
-                }}
-                onCopyArticleAll={() => {
-                  if (!xArticleExport) return;
-                  void copyRichText(
-                    xArticleExport.combinedHtml,
-                    xArticleExport.combinedText,
-                    '复制成功',
-                    'X Article 全文已以富文本形式复制。',
-                  );
-                }}
-                onCopyArticleCodeBlock={(content, language, index) => {
-                  void copyPlainText(
-                    content,
-                    '复制成功',
-                    `第 ${index} 段 ${language || 'text'} 代码已复制，可直接粘贴到 X 的“插入代码”块。`,
-                  );
-                }}
+              <Preview
+                markdown={markdown}
+                theme={activeTheme}
+                layoutStyle={activeLayoutStyle}
+                imageStyle={activeImageStyle}
+                emphasis={activeEmphasis}
+                typography={activeTypography}
+                componentStyle={activeComponentStyle}
+                linkFootnotes={linkFootnotes}
               />
             </div>
-          )}
+          </div>
         </section>
       </main>
       </WorkbenchShell>
@@ -1153,7 +1097,24 @@ function TypesetterView() {
               >
                 图片上传
               </button>
+              <button
+                onClick={() => setSettingsTab('wechat')}
+                className={`flex-1 rounded-md py-1.5 text-sm font-medium transition-colors ${
+                  settingsTab === 'wechat'
+                    ? 'bg-white text-gray-800 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                公众号
+              </button>
             </div>
+
+            {settingsTab === 'wechat' && (
+              <div className="mb-4 space-y-3">
+                <p className="text-sm leading-6 text-gray-500">连接公众号后，可以从「复制到公众号」旁边的箭头把文章直接推送到草稿箱，图片会自动上传。</p>
+                <WechatCredentialsForm />
+              </div>
+            )}
 
             {settingsTab === 'ai' && (
               <div className="mb-4 space-y-4">
@@ -1311,6 +1272,39 @@ function TypesetterView() {
         </div>
       )}
 
+      {showLibrary && (
+        <ArticleLibraryPanel
+          articles={library.articles}
+          currentId={library.current?.id}
+          error={library.error}
+          onOpen={(id) => void openArticle(id)}
+          onCreate={() => void createArticle()}
+          onRename={(id, title) => void libraryAction(() => library.rename(id, title), '重命名失败')}
+          onDuplicate={(id) => void libraryAction(async () => { await library.duplicate(id); pushToast('success', '已复制一份'); }, '复制失败')}
+          onDelete={(id) => void deleteArticle(id)}
+          onClose={() => setShowLibrary(false)}
+        />
+      )}
+      {showDraftPush && (
+        <WechatDraftModal
+          title={library.title}
+          meta={library.current?.meta ?? {}}
+          images={imageSources(markdown)}
+          report={publishReport}
+          getPreviewElement={() => document.getElementById('wechat-article-preview')}
+          onSaveMeta={(patch) => void library.updateMeta(patch).catch(() => undefined)}
+          onClose={() => setShowDraftPush(false)}
+        />
+      )}
+      {showHistory && (
+        <VersionHistoryModal
+          title={library.title}
+          currentMarkdown={markdown}
+          load={library.versions}
+          onRestore={restoreVersion}
+          onClose={() => setShowHistory(false)}
+        />
+      )}
       {showCheatsheet && <CheatsheetModal onClose={() => setShowCheatsheet(false)} />}
       {showFormatPreferences && (
         <FormatPreferenceModal
@@ -1380,6 +1374,7 @@ function TypesetterView() {
                 emphasis={activeEmphasis}
                 typography={activeTypography}
                 componentStyle={activeComponentStyle}
+                linkFootnotes={linkFootnotes}
               />
             </div>
           )}

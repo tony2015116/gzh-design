@@ -1,0 +1,224 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import * as store from './libraryStore';
+import {
+  countVersionChars,
+  createArticle,
+  deriveTitle,
+  newId,
+  shouldAutoVersion,
+  UNTITLED,
+  type Article,
+  type ArticleMeta,
+  type ArticleVersion,
+} from './libraryModel';
+
+const CURRENT_KEY = 'gzh_current_article';
+const SYNC_DELAY = 1200;
+export const NEW_ARTICLE_TEMPLATE = '# 新文章\n\n';
+
+function rememberCurrent(id: string) {
+  try { localStorage.setItem(CURRENT_KEY, id); } catch { /* 下次启动打开最近编辑的那篇 */ }
+}
+
+interface Options {
+  /** 当前编辑器里的正文（最新值） */
+  getMarkdown: () => string;
+}
+
+/**
+ * 文章库：当前文章的正文仍然由编辑器自己的草稿机制实时保存，
+ * 这里在停止输入后同步进 IndexedDB，并按规则存历史版本。
+ */
+export function useArticleLibrary({ getMarkdown }: Options) {
+  const [articles, setArticles] = useState<Article[]>([]);
+  const [current, setCurrent] = useState<Article | null>(null);
+  const [error, setError] = useState('');
+  const currentRef = useRef<Article | null>(null);
+  const lastVersionRef = useRef<ArticleVersion | undefined>(undefined);
+  const timerRef = useRef<number | null>(null);
+  const getMarkdownRef = useRef(getMarkdown);
+  useEffect(() => { getMarkdownRef.current = getMarkdown; }, [getMarkdown]);
+
+  const setCurrentArticle = (article: Article | null) => {
+    currentRef.current = article;
+    setCurrent(article);
+  };
+
+  const refresh = useCallback(async () => {
+    try { setArticles(await store.listArticles()); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }, []);
+
+  const loadLastVersion = async (articleId: string) => {
+    lastVersionRef.current = (await store.listVersions(articleId))[0];
+  };
+
+  const saveVersion = useCallback(async (markdown: string, label: string) => {
+    const article = currentRef.current;
+    if (!article || !markdown.trim()) return;
+    if (lastVersionRef.current?.markdown === markdown) return;
+    const version: ArticleVersion = { id: newId('v'), articleId: article.id, markdown, label, savedAt: Date.now(), chars: countVersionChars(markdown) };
+    await store.addVersion(version);
+    lastVersionRef.current = version;
+  }, []);
+
+  /** 把编辑器里的正文写回当前文章；必要时顺便存一个自动版本 */
+  const flush = useCallback(async () => {
+    if (timerRef.current !== null) { window.clearTimeout(timerRef.current); timerRef.current = null; }
+    const article = currentRef.current;
+    if (!article) return;
+    const markdown = getMarkdownRef.current();
+    if (markdown !== article.markdown) {
+      const next: Article = { ...article, markdown, title: article.titleLocked ? article.title : deriveTitle(markdown), updatedAt: Date.now() };
+      await store.putArticle(next);
+      setCurrentArticle(next);
+      setArticles((list) => [next, ...list.filter((item) => item.id !== next.id)]);
+    }
+    if (shouldAutoVersion(markdown, lastVersionRef.current, Date.now())) await saveVersion(markdown, '自动保存');
+  }, [saveVersion]);
+
+  // 启动：找到上次打开的文章；第一次使用时把现有草稿变成第一篇文章
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const list = await store.listArticles();
+        const markdown = getMarkdownRef.current();
+        let storedId: string | null = null;
+        try { storedId = localStorage.getItem(CURRENT_KEY); } catch { storedId = null; }
+        let article = list.find((item) => item.id === storedId);
+        if (!article) {
+          article = createArticle(markdown);
+          await store.putArticle(article);
+          list.unshift(article);
+        } else if (article.markdown !== markdown) {
+          // 编辑器草稿比数据库新（草稿 0.8 秒就落盘，这里要等 1.2 秒）
+          article = { ...article, markdown, title: article.titleLocked ? article.title : deriveTitle(markdown), updatedAt: Date.now() };
+          await store.putArticle(article);
+        }
+        if (cancelled) return;
+        rememberCurrent(article.id);
+        setCurrentArticle(article);
+        await loadLastVersion(article.id);
+        setArticles(await store.listArticles());
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  /** 正文变化后调用：停止输入一会儿再写数据库 */
+  const scheduleSync = useCallback(() => {
+    if (!currentRef.current) return;
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      void flush().catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    }, SYNC_DELAY);
+  }, [flush]);
+
+  /** 切换前把当前文章存好并留一个版本，返回目标文章 */
+  const switchTo = useCallback(async (id: string): Promise<Article | null> => {
+    if (currentRef.current?.id === id) return null;
+    await flush();
+    await saveVersion(getMarkdownRef.current(), '切换文章前');
+    const target = await store.getArticle(id);
+    if (!target) { await refresh(); return null; }
+    rememberCurrent(target.id);
+    setCurrentArticle(target);
+    await loadLastVersion(target.id);
+    await refresh();
+    return target;
+  }, [flush, refresh, saveVersion]);
+
+  const create = useCallback(async (markdown = NEW_ARTICLE_TEMPLATE): Promise<Article> => {
+    await flush();
+    await saveVersion(getMarkdownRef.current(), '切换文章前');
+    const article = createArticle(markdown);
+    await store.putArticle(article);
+    rememberCurrent(article.id);
+    setCurrentArticle(article);
+    lastVersionRef.current = undefined;
+    await refresh();
+    return article;
+  }, [flush, refresh, saveVersion]);
+
+  const duplicate = useCallback(async (id: string) => {
+    await flush();
+    const source = await store.getArticle(id);
+    if (!source) return;
+    const copy: Article = { ...createArticle(source.markdown), title: `${source.title}（副本）`, titleLocked: true, meta: { ...source.meta } };
+    await store.putArticle(copy);
+    await refresh();
+  }, [flush, refresh]);
+
+  const rename = useCallback(async (id: string, title: string) => {
+    if (id === currentRef.current?.id) await flush();
+    const article = id === currentRef.current?.id ? currentRef.current : await store.getArticle(id);
+    if (!article) return;
+    const trimmed = title.trim();
+    const next: Article = trimmed
+      ? { ...article, title: trimmed, titleLocked: true }
+      : { ...article, title: deriveTitle(article.markdown), titleLocked: false };
+    await store.putArticle(next);
+    if (id === currentRef.current?.id) setCurrentArticle(next);
+    await refresh();
+  }, [flush, refresh]);
+
+  /** 删除文章；删的是当前这篇时，返回接下来要打开的文章 */
+  const remove = useCallback(async (id: string): Promise<Article | null> => {
+    await store.deleteArticle(id);
+    if (id !== currentRef.current?.id) { await refresh(); return null; }
+    const rest = await store.listArticles();
+    const next = rest[0] ?? createArticle(NEW_ARTICLE_TEMPLATE);
+    if (!rest.length) await store.putArticle(next);
+    rememberCurrent(next.id);
+    setCurrentArticle(next);
+    await loadLastVersion(next.id);
+    await refresh();
+    return next;
+  }, [refresh]);
+
+  const updateMeta = useCallback(async (patch: Partial<ArticleMeta> & { title?: string }) => {
+    await flush();
+    const article = currentRef.current;
+    if (!article) return;
+    const { title, ...meta } = patch;
+    const next: Article = { ...article, meta: { ...article.meta, ...meta } };
+    if (title !== undefined && title.trim() && title.trim() !== article.title) {
+      next.title = title.trim();
+      next.titleLocked = true;
+    }
+    await store.putArticle(next);
+    setCurrentArticle(next);
+    await refresh();
+  }, [flush, refresh]);
+
+  const versions = useCallback(async () => {
+    const article = currentRef.current;
+    if (!article) return [];
+    await flush();
+    return store.listVersions(article.id);
+  }, [flush]);
+
+  return {
+    ready: Boolean(current),
+    error,
+    articles,
+    current,
+    title: current?.title ?? UNTITLED,
+    scheduleSync,
+    flush,
+    saveVersion,
+    switchTo,
+    create,
+    duplicate,
+    rename,
+    remove,
+    updateMeta,
+    versions,
+    refresh,
+  };
+}
+
+export type ArticleLibrary = ReturnType<typeof useArticleLibrary>;

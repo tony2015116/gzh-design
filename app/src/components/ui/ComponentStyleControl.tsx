@@ -23,6 +23,17 @@ interface ComponentStyleControlProps {
   value: ComponentStyleConfig;
   themeColor: string;
   onChange: (value: ComponentStyleConfig) => void;
+  /** 图片整体样式（跟随版式、圆角卡片等），放在“图片”一组的最前面 */
+  imageStyle?: {
+    value: string;
+    options: Array<{ id: string; name: string }>;
+    onChange: (id: string) => void;
+  };
+  /** 外部链接转文末注释的开关 */
+  linkFootnotes?: {
+    value: boolean;
+    onChange: (value: boolean) => void;
+  };
 }
 
 interface SelectFieldProps<T extends string> {
@@ -49,7 +60,7 @@ function SelectField<T extends string>({ label, value, options, onChange }: Sele
   );
 }
 
-export function ComponentStyleControl({ value, themeColor, onChange }: ComponentStyleControlProps) {
+export function ComponentStyleControl({ value, themeColor, onChange, imageStyle, linkFootnotes }: ComponentStyleControlProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -131,6 +142,16 @@ export function ComponentStyleControl({ value, themeColor, onChange }: Component
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-3">
+            {imageStyle && (
+              <div className="col-span-2">
+                <SelectField<string>
+                  label="图片样式"
+                  value={imageStyle.value}
+                  options={imageStyle.options}
+                  onChange={imageStyle.onChange}
+                />
+              </div>
+            )}
             <SelectField<RadiusStyleId>
               label="图片圆角"
               value={value.imageRadius}
@@ -162,6 +183,21 @@ export function ComponentStyleControl({ value, themeColor, onChange }: Component
               </div>
             </div>
           </div>
+
+          {linkFootnotes && (
+            <div className="mt-4 border-t border-gray-100 pt-4">
+              <SelectField<'footnote' | 'inline'>
+                label="外部链接"
+                value={linkFootnotes.value ? 'footnote' : 'inline'}
+                options={[
+                  { id: 'footnote', name: '转为文末注释（推荐）' },
+                  { id: 'inline', name: '保留为链接' },
+                ]}
+                onChange={(next) => linkFootnotes.onChange(next === 'footnote')}
+              />
+              <p className="mt-1.5 text-[11px] leading-4 text-gray-400">公众号正文里的外部链接点不开。转为注释后，正文标上 [1]，链接地址统一列在文末；公众号文章链接保持可点。</p>
+            </div>
+          )}
         </div>
       )}
     </div>
