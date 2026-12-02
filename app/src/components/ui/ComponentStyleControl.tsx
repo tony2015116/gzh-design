@@ -23,6 +23,12 @@ interface ComponentStyleControlProps {
   value: ComponentStyleConfig;
   themeColor: string;
   onChange: (value: ComponentStyleConfig) => void;
+  /** 图片整体样式（跟随版式、圆角卡片等），放在“图片”一组的最前面 */
+  imageStyle?: {
+    value: string;
+    options: Array<{ id: string; name: string }>;
+    onChange: (id: string) => void;
+  };
 }
 
 interface SelectFieldProps<T extends string> {
@@ -49,7 +55,7 @@ function SelectField<T extends string>({ label, value, options, onChange }: Sele
   );
 }
 
-export function ComponentStyleControl({ value, themeColor, onChange }: ComponentStyleControlProps) {
+export function ComponentStyleControl({ value, themeColor, onChange, imageStyle }: ComponentStyleControlProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -131,6 +137,16 @@ export function ComponentStyleControl({ value, themeColor, onChange }: Component
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-3">
+            {imageStyle && (
+              <div className="col-span-2">
+                <SelectField<string>
+                  label="图片样式"
+                  value={imageStyle.value}
+                  options={imageStyle.options}
+                  onChange={imageStyle.onChange}
+                />
+              </div>
+            )}
             <SelectField<RadiusStyleId>
               label="图片圆角"
               value={value.imageRadius}
