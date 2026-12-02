@@ -43,6 +43,7 @@ import { waitForPreviewSettled } from '../components/preview/previewSync';
 import { buildWechatCopyRoot, copyWechatArticle } from '../core/wechatExport';
 import { CheatsheetModal } from '../components/ui/CheatsheetModal';
 import { HeaderMenu } from '../components/ui/HeaderMenu';
+import { useSplitPane } from '../features/layout/splitPane';
 import { IllustrationJobPanel } from '../components/ui/IllustrationJobPanel';
 import { IllustrationPlanModal } from '../components/ui/IllustrationPlanModal';
 import { useIllustration } from '../features/illustration/useIllustration';
@@ -194,6 +195,7 @@ function TypesetterView() {
   const setMarkdown=useCallback((value:string)=>{latestMarkdown.current=value;setMarkdownState(value);},[]);
   const [draftSaveState, setDraftSaveState] = useState<'saving' | 'saved' | 'error'>('saving');
   const [previewWidth, setPreviewWidth] = useState<375 | 677>(375);
+  const splitPane = useSplitPane();
   const [undoSnapshot, setUndoSnapshot] = useState<UndoSnapshot | null>(()=>loadUndoSnapshot());
   const [pendingImport, setPendingImport] = useState<PendingArticleImport | null>(null);
   const [importError, setImportError] = useState('');
@@ -796,7 +798,11 @@ function TypesetterView() {
         </>)}
       >
 
-      <main className="wb-editor-grid">
+      <main
+        ref={splitPane.containerRef}
+        className={`wb-editor-grid${splitPane.dragging ? ' is-resizing' : ''}`}
+        style={{ gridTemplateColumns: `minmax(0, ${splitPane.split}fr) minmax(0, ${100 - splitPane.split}fr)` }}
+      >
         <section className="wb-editor-pane" aria-label="正文编辑">
           <div className="wb-pane-bar">
             <div className="wb-bar-group">
@@ -831,6 +837,8 @@ function TypesetterView() {
             />
           </div>
         </section>
+
+        <div className="wb-splitter" style={{ left: `${splitPane.split}%` }} {...splitPane.handleProps} />
 
         <section className="wb-preview-pane" aria-label="公众号预览">
           <div className="wb-pane-bar wb-style-bar" aria-label="文章外观">

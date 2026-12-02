@@ -29,7 +29,13 @@
 .wb-icon-button:disabled{opacity:.6;cursor:wait}
 
 /* 两栏 */
-.wb-editor-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.wb-editor-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);position:relative}
+.wb-splitter{position:absolute;top:0;bottom:0;width:11px;margin-left:-6px;z-index:25;cursor:col-resize;touch-action:none;outline:none}
+.wb-splitter::after{content:"";position:absolute;top:0;bottom:0;left:5px;width:1px;background:transparent;transition:background-color .15s,width .15s,left .15s}
+.wb-splitter:hover::after,.wb-splitter:focus-visible::after,.is-resizing .wb-splitter::after{left:4px;width:3px;background:var(--wb-green)}
+.wb-splitter::before{content:"";position:absolute;top:50%;left:2px;width:7px;height:34px;margin-top:-17px;border-radius:4px;background:var(--wb-surface);border:1px solid var(--wb-line);box-shadow:0 1px 3px #1d332814;opacity:0;transition:opacity .15s}
+.wb-splitter:hover::before,.wb-splitter:focus-visible::before,.is-resizing .wb-splitter::before{opacity:1;z-index:1}
+.is-resizing{cursor:col-resize;user-select:none}.is-resizing .wb-editor-pane,.is-resizing .wb-preview-pane{pointer-events:none}
 .wb-editor-pane,.wb-preview-pane{min-width:0;min-height:0;display:flex;flex-direction:column}
 .wb-editor-pane{background:var(--wb-surface);border-right:1px solid var(--wb-line)}
 .wb-preview-pane{background:var(--wb-canvas)}
@@ -75,6 +81,7 @@
   .wb-brand strong{display:none}
   .wb-actions{gap:4px}.wb-appbar-divider{display:none}
   .wb-editor-grid{display:flex;flex-direction:column}
+  .wb-splitter{display:none}
   .wb-editor-pane{height:480px;border-right:0;border-bottom:1px solid var(--wb-line)}
   .wb-preview-pane{height:680px}
   .wb-pane-bar{overflow-x:auto;scrollbar-width:none}
