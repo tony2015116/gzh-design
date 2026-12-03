@@ -210,7 +210,7 @@ Skill 就是一段写好的指令，告诉 AI 拿当前文章做什么。软件�
 - 档案只记录写作习惯，**不记录文章内容**，最多 40 条规则左右。新旧偏好冲突时以新的为准。
 - 每次更新都会保留历史，最近 10 个版本可以一键恢复。
 - 「从我的修改中自动学习」可以随时关掉，关掉后只有手动「记住」才会更新。
-- 可以导出为 `writer-profile.md`，放到项目目录或用户目录下，Agent 里的 Skill 也会读同一份档案（见 [`gzh-writer-profile`](skills/gzh-writer-profile)）。也可以把 Agent 那边改过的档案导入回来。
+- 可以导出为 `writer-profile.md`，放到项目目录或用户目录下，Agent 里的排版、配图 Skill 也会先读它。也可以把改过的文件导入回来。
 - 这是“记忆”，不是训练模型：换一个 AI 服务商，档案照样生效。
 
 ### 个人 API 设置
@@ -324,17 +324,16 @@ PicGo、GitHub 直传都有「测试连接」按钮，只检查连得上、Token
 
 ## Skill（给 AI Agent 用）
 
-仓库的 [`skills/`](skills) 目录里有三个 Skill，可以交给 Claude Code、Codex、Cursor 等 AI Agent 使用：
+仓库的 [`skills/`](skills) 目录里有两个 Skill，可以交给 Claude Code、Codex、Cursor 等 AI Agent 使用：
 
 | Skill | 作用 | 产物 | 桌面版里对应 |
 | --- | --- | --- | --- |
 | [`gzh-illustration`](skills/gzh-illustration) | 规划配图并调用生图接口生成 PNG | `images/` 目录 + `<原名>.illustrated.md` | AI 助手 → 智能配图 |
 | [`luobo-gzh-design`](skills/luobo-gzh-design) | 排版成可粘贴到公众号的 HTML | `<原名>.html` | 整个桌面版 |
-| [`gzh-writer-profile`](skills/gzh-writer-profile) | 维护你的写作档案，其他 Skill 运行前先读它 | `writer-profile.md` | AI 助手 → 我的写作档案 |
 
 所有 Skill 都不会覆盖原文件，每一步都写入新文件。在桌面版里自己新建的 Skill，也可以从 Skill 中心导出 `SKILL.md` 给 Agent 用。
 
-**写作档案**：把桌面版导出的 `writer-profile.md` 放到项目根目录（或用户目录），所有 Skill 运行前都会先读它。在对话里说“记住：以后标题别用问句”，或者让 Agent “对比 AI 稿和我的终稿，更新写作档案”，它会按 `gzh-writer-profile` 的规则更新这个文件；更新后的文件可以再导入回桌面版。
+**写作档案**：把桌面版导出的 `writer-profile.md` 放到项目根目录（或用户目录），排版和配图 Skill 运行前会先读它，按你的偏好处理。
 
 **安装**：把需要的 Skill 文件夹（比如 `skills/luobo-gzh-design`）整个复制到 Agent 能读取的位置。Claude Code 放到 `~/.claude/skills/<Skill 名>/`；其他 Agent 放进项目目录，在对话里让它按对应的 `SKILL.md` 工作。
 
@@ -342,7 +341,6 @@ PicGo、GitHub 直传都有「测试连接」按钮，只检查连得上、Token
 
 - “给文章配 3 张图”（需要先设置环境变量 `OPENAI_API_KEY`，生图按张计费；生成的是本地图片，发布前要上传到图床，可以用 PicGo 上传）
 - “配好图以后，排成公众号 HTML”
-- “记住：我的读者是刚入行的产品经理，别用行话”
 
 ### 排版 Skill：luobo-gzh-design
 
