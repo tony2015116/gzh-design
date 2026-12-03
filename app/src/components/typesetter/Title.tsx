@@ -2,6 +2,7 @@ import React from 'react';
 import { DEFAULT_THEME } from '../../core/theme';
 import type { Theme } from '../../core/theme';
 import { DEFAULT_LAYOUT_STYLE } from '../../core/style';
+import { SWISS, swissLabel } from './swissTone';
 import type { LayoutStyle } from '../../core/style';
 
 interface TitleProps {
@@ -72,6 +73,29 @@ export const Title: React.FC<TitleProps> = ({ content, num, sub, theme = DEFAULT
           </span>
           {sub && <span style={{ display: 'block', fontSize: '12px', color: '#94A3B8', marginTop: '8px', fontFamily: 'monospace' }} dangerouslySetInnerHTML={{ __html: sub }} />}
           <span style={{ display: 'block', width: '60px', height: '2px', background: theme.gradient, margin: '12px auto 0' }}></span>
+        </section>
+      );
+    case 'swiss':
+      // 非对称章头：顶部墨线，左边大号衬线编号，右边等宽小字 + 粗标题
+      return (
+        <section style={{ margin: '32px 0 18px', borderTop: `1px solid ${SWISS.rule}`, paddingTop: '10px' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', border: 'none' }}>
+            <tbody>
+              <tr>
+                {num && (
+                  <td style={{ width: '1%', whiteSpace: 'nowrap', verticalAlign: 'top', padding: '0 14px 0 0', border: 'none', fontFamily: SWISS.numeral, fontSize: '34px', lineHeight: 0.95, fontWeight: 400, color: theme.primary, letterSpacing: '-0.03em' }}>
+                    <span dangerouslySetInnerHTML={{ __html: num }} />
+                  </td>
+                )}
+                <td style={{ verticalAlign: 'top', padding: 0, border: 'none' }}>
+                  {sub && <span style={{ display: 'block', marginBottom: '3px', ...swissLabel() }} dangerouslySetInnerHTML={{ __html: sub }} />}
+                  <span style={{ display: 'block', fontSize: '17px', lineHeight: 1.4, fontWeight: 'var(--heading-font-weight, 700)', color: SWISS.ink, letterSpacing: '0.03em' }}>
+                    <span dangerouslySetInnerHTML={{ __html: content }} />
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </section>
       );
     case 'minimalist':

@@ -4,6 +4,7 @@ import type { Theme } from '../../core/theme';
 import { DEFAULT_LAYOUT_STYLE } from '../../core/style';
 import type { LayoutStyle } from '../../core/style';
 import { DEFAULT_COMPONENT_STYLE_CONFIG, getCardStyleOverrides } from '../../core/componentStyle';
+import { SWISS, swissLabel } from './swissTone';
 import type { ComponentStyleConfig } from '../../core/componentStyle';
 
 interface InfoCardProps {
@@ -89,6 +90,16 @@ export const InfoCard: React.FC<InfoCardProps> = ({
             {hasTitle && <span style={{ fontWeight: 'bold', color: theme.primary, marginRight: '8px' }}>{normalizedTitle}</span>}
             <span dangerouslySetInnerHTML={{ __html: content }} />
           </p>
+        </section>
+      );
+    case 'swiss':
+      // 编辑部批注：顶部粗墨线，等宽栏目标签，正文不加底色
+      return (
+        <section style={{ margin: '24px 0', borderTop: `2px solid ${SWISS.rule}`, borderBottom: `1px solid ${SWISS.subRule}`, padding: '10px 0 12px', ...customStyle }}>
+          <p style={{ margin: '0 0 6px', ...swissLabel(theme.primary), fontWeight: 700 }}>
+            <span>{hasTitle ? normalizedTitle : 'NOTE / 编者按'}</span>
+          </p>
+          <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.75, color: SWISS.ink, letterSpacing: '0.03em', ...customTextStyle }} dangerouslySetInnerHTML={{ __html: content }} />
         </section>
       );
     case 'minimalist':

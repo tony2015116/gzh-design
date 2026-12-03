@@ -2,6 +2,7 @@ import React from 'react';
 import { DEFAULT_THEME } from '../../core/theme';
 import type { Theme } from '../../core/theme';
 import { DEFAULT_LAYOUT_STYLE } from '../../core/style';
+import { SWISS, swissLabel } from './swissTone';
 import type { LayoutStyle } from '../../core/style';
 
 interface Heading3Props {
@@ -83,6 +84,16 @@ export const Heading3: React.FC<Heading3Props> = ({ content, label, theme = DEFA
             <span style={{ fontSize: '12px', color: '#64748B', marginRight: '8px', verticalAlign: 'middle' }} dangerouslySetInnerHTML={{ __html: label }} />
           )}
           <span style={{ fontSize: '13px', fontWeight: 'var(--heading-font-weight, 600)', color: '#CBD5E1', letterSpacing: '0.5px', verticalAlign: 'middle' }}>
+            <span dangerouslySetInnerHTML={{ __html: content }} />
+          </span>
+        </section>
+      );
+    case 'swiss':
+      return (
+        <section style={{ margin: '20px 0 10px' }}>
+          <span style={{ display: 'inline-block', width: '7px', height: '7px', background: theme.primary, marginRight: '8px', verticalAlign: 'middle' }}>&#8203;</span>
+          {label && <span style={{ display: 'inline-block', marginRight: '8px', verticalAlign: 'middle', ...swissLabel() }} dangerouslySetInnerHTML={{ __html: label }} />}
+          <span style={{ fontSize: '15px', fontWeight: 'var(--heading-font-weight, 700)', color: SWISS.ink, letterSpacing: '0.03em', verticalAlign: 'middle' }}>
             <span dangerouslySetInnerHTML={{ __html: content }} />
           </span>
         </section>

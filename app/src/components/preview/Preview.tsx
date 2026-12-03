@@ -19,6 +19,8 @@ import { CoverCard } from '../typesetter/CoverCard';
 import { TocCard } from '../typesetter/TocCard';
 import { AuthorCard } from '../typesetter/AuthorCard';
 import { Footnotes } from '../typesetter/Footnotes';
+import { BarChart } from '../typesetter/BarChart';
+import { Compare } from '../typesetter/Compare';
 import { DEFAULT_THEME } from '../../core/theme';
 import type { Theme } from '../../core/theme';
 import { DEFAULT_LAYOUT_STYLE, DEFAULT_IMAGE_STYLE } from '../../core/style';
@@ -102,8 +104,12 @@ const PreviewInner: React.FC<PreviewProps> = ({
         return <CodeBlock key={comp.id} content={comp.content as string} language={comp.metadata?.language} theme={theme} layoutStyle={layoutStyle} componentStyle={componentStyle} />;
       case 'table':
         return <TableComponent key={comp.id} headers={comp.metadata?.headers} rows={comp.content as string[][]} theme={theme} layoutStyle={layoutStyle} />;
+      case 'bar_chart':
+        return <BarChart key={comp.id} title={comp.metadata?.title} note={comp.metadata?.note} items={comp.metadata?.items || []} percent={Boolean(comp.metadata?.percent)} theme={theme} layoutStyle={layoutStyle} />;
+      case 'compare':
+        return <Compare key={comp.id} left={comp.metadata?.left} right={comp.metadata?.right} rows={comp.metadata?.rows || []} theme={theme} layoutStyle={layoutStyle} />;
       case 'cover_card':
-        return <CoverCard key={comp.id} title={comp.metadata?.title} subtitle={comp.metadata?.subtitle} kicker={comp.metadata?.kicker} date={comp.metadata?.date} content={comp.content} theme={theme} layoutStyle={layoutStyle} componentStyle={componentStyle} />;
+        return <CoverCard key={comp.id} title={comp.metadata?.title} subtitle={comp.metadata?.subtitle} kicker={comp.metadata?.kicker} date={comp.metadata?.date} column={comp.metadata?.column} readMinutes={comp.metadata?.readMinutes} content={comp.content} theme={theme} layoutStyle={layoutStyle} componentStyle={componentStyle} />;
       case 'toc_card':
         return <TocCard key={comp.id} title={comp.metadata?.title} items={comp.metadata?.items || []} theme={theme} layoutStyle={layoutStyle} componentStyle={componentStyle} />;
       case 'author_card':

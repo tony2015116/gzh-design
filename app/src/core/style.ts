@@ -10,7 +10,8 @@ export const LAYOUT_STYLES: Record<string, LayoutStyle> = {
   cute: { id: 'cute', name: '活泼可爱' },
   classic: { id: 'classic', name: '古典中式' },
   magazine: { id: 'magazine', name: '杂志风' },
-  dark: { id: 'dark', name: '暗黑风' }
+  dark: { id: 'dark', name: '暗黑风' },
+  swiss: { id: 'swiss', name: '瑞士报刊' }
 };
 
 export const DEFAULT_LAYOUT_STYLE = LAYOUT_STYLES.minimalist;

@@ -39,6 +39,13 @@ export const AUTO_VERSION_INTERVAL = 10 * 60 * 1000;
 
 /** 从正文推断标题：第一个一级标题（去掉「01 |」这类编号），没有就用第一行文字。 */
 export function deriveTitle(markdown: string): string {
+  // 开头有封面卡片时，用封面上的大标题
+  const cover = /<CoverCard\b[^>]*?\btitle=(?:"([^"]*)"|'([^']*)')/i.exec(markdown);
+  const firstHeading = markdown.search(/^#\s+\S/m);
+  if (cover && (firstHeading < 0 || cover.index < firstHeading)) {
+    const title = cleanInline(cover[1] ?? cover[2] ?? '');
+    if (title) return clip(title);
+  }
   const lines = markdown.split('\n');
   const heading = lines.find((line) => /^#\s+\S/.test(line));
   if (heading) {

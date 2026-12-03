@@ -24,7 +24,9 @@ export const Paragraph: React.FC<ParagraphProps> = ({ content, layoutStyle = DEF
         return { marginBottom: '24px', fontSize: '15px', lineHeight: 1.9, textAlign: 'justify' as const, color: '#374151', fontFamily: "Georgia, 'Times New Roman', 'Songti SC', serif" };
       case 'dark':
         return { marginBottom: '16px', fontSize: '15px', lineHeight: 1.8, textAlign: 'justify' as const, color: '#CBD5E1', letterSpacing: '0.5px' };
-      case 'minimalist':
+        case 'swiss':
+        return { marginBottom: '18px', fontSize: '15px', lineHeight: 1.85, textAlign: 'justify' as const, color: '#141414', letterSpacing: '0.05em' };
+    case 'minimalist':
       default:
         return { marginBottom: '16px', fontSize: '15px', lineHeight: 1.9, textAlign: 'justify' as const, color: '#4B5563', letterSpacing: '0.8px' };
     }

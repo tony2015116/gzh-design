@@ -46,6 +46,7 @@ import { buildWechatCopyRoot, copyWechatArticle } from '../core/wechatExport';
 import { CheatsheetModal } from '../components/ui/CheatsheetModal';
 import { HeaderMenu } from '../components/ui/HeaderMenu';
 import { useSplitPane } from '../features/layout/splitPane';
+import { PhoneFrame } from '../features/preview/PhoneFrame';
 import { useArticleLibrary } from '../features/library/useArticleLibrary';
 import { ArticleLibraryPanel } from '../features/library/ArticleLibraryPanel';
 import { VersionHistoryModal } from '../features/library/VersionHistoryModal';
@@ -1040,17 +1041,10 @@ function TypesetterView() {
             </div>
           </div>
 
-          <div
-            ref={previewScrollRef}
-            onScroll={handlePreviewScroll}
-            className="wb-preview-scroll"
-          >
-            <div
-              style={{ width: `${previewWidth}px`, margin: '0 auto' }}
-              data-preview-frame
-              data-width={previewWidth}
-              className="wb-preview-frame"
-            >
+          {previewWidth === 375 ? (
+            <div className="wb-preview-scroll is-phone">
+              <PhoneFrame title={library.title} author={library.current?.meta.author} scrollRef={previewScrollRef} onScroll={handlePreviewScroll}>
+                <div data-preview-frame data-width={375} className="wb-preview-frame is-phone">
               <Preview
                 markdown={markdown}
                 theme={activeTheme}
@@ -1061,8 +1055,34 @@ function TypesetterView() {
                 componentStyle={activeComponentStyle}
                 linkFootnotes={linkFootnotes}
               />
+                </div>
+              </PhoneFrame>
             </div>
-          </div>
+          ) : (
+            <div
+              ref={previewScrollRef}
+              onScroll={handlePreviewScroll}
+              className="wb-preview-scroll"
+            >
+              <div
+                style={{ width: `${previewWidth}px`, margin: '0 auto' }}
+                data-preview-frame
+                data-width={previewWidth}
+                className="wb-preview-frame"
+              >
+              <Preview
+                markdown={markdown}
+                theme={activeTheme}
+                layoutStyle={activeLayoutStyle}
+                imageStyle={activeImageStyle}
+                emphasis={activeEmphasis}
+                typography={activeTypography}
+                componentStyle={activeComponentStyle}
+                linkFootnotes={linkFootnotes}
+              />
+              </div>
+            </div>
+          )}
         </section>
       </main>
       </WorkbenchShell>
