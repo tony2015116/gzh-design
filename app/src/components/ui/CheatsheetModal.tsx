@@ -140,6 +140,16 @@ const SYNTAX_DATA = [
     category: '高级排版组件',
     items: [
       {
+        name: '条形图',
+        desc: '每行写「标签 | 数值」，数值可以带 % 或单位。最大的一条用主题色突出，纯 HTML 绘制，粘贴到公众号不需要图片。',
+        code: '<BarChart title="一篇长文的时间分配" note="单位：分钟">\n- 改稿 | 185\n- 写初稿 | 170\n- 找资料 | 95\n</BarChart>',
+      },
+      {
+        name: '双栏对照',
+        desc: '每行写「左 | 右」，适合误区与真相、之前与之后。left / right 是两栏的标题，不写默认是“误区”“真相”。',
+        code: '<Compare left="以前以为" right="其实">\n- 写初稿最费时间 | 改稿更费时间\n- 排版最后再说 | 先定格式能少返工\n</Compare>',
+      },
+      {
         name: '信息卡片',
         desc: '适合展示提醒、背景信息和单段重点内容。',
         code: '<InfoCard title="关键提示">\n卡片正文支持 **加粗**、*斜体* 和 `行内代码`。\n</InfoCard>',
