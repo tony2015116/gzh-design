@@ -61,7 +61,7 @@
 .wb-theme-dot{width:16px;height:16px;border-radius:50%;opacity:.75;transition:transform .15s,opacity .15s,box-shadow .15s}
 .wb-theme-dot:hover{opacity:1;transform:scale(1.12)}
 .wb-theme-dot[aria-pressed="true"]{opacity:1;box-shadow:0 0 0 2px var(--wb-surface),0 0 0 3.5px currentColor;color:#9fb3a6}
-.wb-segmented{margin-left:auto;display:flex;flex:none;padding:2px;border-radius:7px;background:var(--wb-field)}
+.wb-segmented{display:flex;flex:none;padding:2px;border-radius:7px;background:var(--wb-field)}
 .wb-segmented button{display:grid;place-items:center;width:30px;height:26px;border-radius:5px;color:var(--wb-muted)}
 .wb-segmented button[aria-pressed="true"]{background:var(--wb-surface);color:var(--wb-green);box-shadow:0 1px 2px #1d33281a}
 
@@ -157,3 +157,14 @@
 .wb-scheme-editing-actions button:disabled{opacity:.45;cursor:not-allowed}
 [data-app-skin="dark"] .wb-scheme-editing{background:#3a2f17;border-color:#5a4720;color:#f2cf8a}
 [data-app-skin="dark"] .wb-scheme-editing-actions button{background:#2a2312;border-color:#5a4720;color:#f2cf8a}
+
+/* 工具条里的分组名（主题 / 版式 / 预览），窄了就收起 */
+.wb-preview-pane{container-type:inline-size;container-name:preview}
+.wb-bar-label{flex:none;margin:0 6px 0 4px;font-size:12px;color:var(--wb-muted);white-space:nowrap}
+.wb-bar-label-end{margin-left:auto}
+.wb-style-bar .wb-bar-select{background:var(--wb-field);padding:0 4px 0 9px}
+.wb-style-bar .wb-bar-select:hover{background:var(--wb-hover)}
+.wb-bar-divider{flex:none}
+.wb-style-bar>.wb-bar-group{flex:1 1 auto;overflow:hidden}
+@container preview (max-width:720px){.wb-bar-label-end{display:none}}
+@container preview (max-width:600px){.wb-bar-label{display:none}}

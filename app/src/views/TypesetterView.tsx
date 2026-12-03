@@ -972,6 +972,7 @@ function TypesetterView() {
         <section className="wb-preview-pane" aria-label="公众号预览">
           <div className="wb-pane-bar wb-style-bar" aria-label="文章外观">
             <div className="wb-bar-group">
+              <span className="wb-bar-label" aria-hidden="true">主题</span>
               <div className="wb-theme-dots" role="group" aria-label="主题色">
                 {Object.values(THEMES).map((theme) => (
                   <button
@@ -986,6 +987,7 @@ function TypesetterView() {
                 ))}
               </div>
               <span className="wb-bar-divider" aria-hidden="true" />
+              <span className="wb-bar-label" aria-hidden="true">版式</span>
               <select
                 value={activeLayoutStyle.id}
                 aria-label="文章版式"
@@ -997,6 +999,7 @@ function TypesetterView() {
                   <option key={style.id} value={style.id}>{style.name}</option>
                 ))}
               </select>
+              <span className="wb-bar-divider" aria-hidden="true" />
               <StyleSchemeControl
                 activeSchemeId={activeStyleScheme?.id}
                 customSchemes={customStyleSchemes}
@@ -1035,6 +1038,7 @@ function TypesetterView() {
                 linkFootnotes={{ value: linkFootnotes, onChange: setLinkFootnotes }}
               />
             </div>
+            <span className="wb-bar-label wb-bar-label-end" aria-hidden="true">预览</span>
             <div className="wb-segmented" role="group" aria-label="预览宽度">
               <button aria-pressed={previewWidth === 375} onClick={() => setPreviewWidth(375)} title="手机 375px" aria-label="手机宽度预览"><Smartphone className="h-3.5 w-3.5" /></button>
               <button aria-pressed={previewWidth === 677} onClick={() => setPreviewWidth(677)} title="宽屏 677px" aria-label="宽屏预览"><Monitor className="h-3.5 w-3.5" /></button>
