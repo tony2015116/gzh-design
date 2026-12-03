@@ -48,7 +48,7 @@ export function useWriterProfile({ apiKey, apiBaseUrl, apiModel, notify }: UseWr
         return false;
       }
       setProfile(saveProfileContent(result.profile, reason));
-      notify('success', '写作档案更新了', `${result.learned.join('\n') || '已更新偏好。'}\n不对的话，可以在「AI 工具 → 我的写作档案」里修改或恢复。`);
+      notify('success', '写作档案更新了', `${result.learned.join('\n') || '已更新偏好。'}\n不对的话，可以在「AI 助手 → 我的写作档案」里修改或恢复。`);
       return true;
     } catch (error) {
       if (!quiet) notify('error', '写作档案更新失败', errorMessage(error, '请稍后重试。'));

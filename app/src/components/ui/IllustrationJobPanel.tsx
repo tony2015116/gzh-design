@@ -33,7 +33,7 @@ export function IllustrationJobPanel({ job, onClose }: IllustrationJobPanelProps
 
         <div className="mt-4 flex items-center gap-2 text-sm text-emerald-800">
           <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          已插入 {job.insertedCount} 张配图，可在「AI 工具」中撤销。
+          已插入 {job.insertedCount} 张配图，可在「AI 助手」中撤销。
         </div>
       </div>
 

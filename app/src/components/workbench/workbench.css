@@ -41,7 +41,7 @@
 .wb-preview-pane{background:var(--wb-canvas)}
 
 /* 每栏的工具条 */
-.wb-pane-bar{flex:none;height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 12px;border-bottom:1px solid var(--wb-line);background:var(--wb-surface);position:relative;z-index:20}
+.wb-pane-bar{flex:none;height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 12px;border-bottom:1px solid var(--wb-line);background:var(--wb-surface);position:relative;z-index:30}
 .wb-bar-group{display:flex;align-items:center;gap:4px;min-width:0}
 .wb-bar-meta{font-size:12px;color:var(--wb-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .wb-bar-divider{width:1px;height:18px;background:var(--wb-line);margin:0 6px}
@@ -145,3 +145,15 @@
 .wb-phone-home span{width:134px;height:5px;border-radius:3px;background:#111}
 @media(max-width:900px){.wb-preview-scroll.is-phone{padding:12px 4px}.wb-phone{height:640px}}
 @media(max-width:450px){.wb-phone{padding:0;border-radius:0;background:none;box-shadow:none;height:640px}.wb-phone-screen{border-radius:0;width:100vw}}
+
+/* 编辑方案时预览区顶部的提示条 */
+.wb-scheme-editing{flex:none;display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid #f1dfb4;background:#fdf6e4;color:#8a5a0b;font-size:12px}
+.wb-scheme-editing-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-scheme-editing-state{color:#b07d27}
+.wb-scheme-editing-actions{display:flex;gap:6px;margin-left:auto}
+.wb-scheme-editing-actions button{height:26px;padding:0 10px;border:1px solid #ecd49d;border-radius:6px;background:#fff;color:#8a5a0b;font-weight:500}
+.wb-scheme-editing-actions button:hover:not(:disabled){background:#fbeccb}
+.wb-scheme-editing-actions button.is-primary{background:var(--wb-green);border-color:var(--wb-green);color:#fff}
+.wb-scheme-editing-actions button:disabled{opacity:.45;cursor:not-allowed}
+[data-app-skin="dark"] .wb-scheme-editing{background:#3a2f17;border-color:#5a4720;color:#f2cf8a}
+[data-app-skin="dark"] .wb-scheme-editing-actions button{background:#2a2312;border-color:#5a4720;color:#f2cf8a}

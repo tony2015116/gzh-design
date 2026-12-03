@@ -82,7 +82,7 @@ export function useIllustration({ markdown, getLatestMarkdown, layoutStyleId, th
       replaceMarkdown(job.resultMarkdown, '应用配图');
       setLastJob(job);
       const aiCount = job.items.filter((item) => item.source === 'ai').length;
-      notify('success', '配图已应用', `已插入 ${job.insertedCount} 张配图${aiCount ? `（其中 ${aiCount} 张 AI 生图）` : ''}，可在「AI 工具」中撤销。`);
+      notify('success', '配图已应用', `已插入 ${job.insertedCount} 张配图${aiCount ? `（其中 ${aiCount} 张 AI 生图）` : ''}，可在「AI 助手」中撤销。`);
       if (job.warnings.length) notify('info', '部分配图改用了信息图', job.warnings.join('\n'));
     } catch (error) {
       console.error('智能配图应用失败:', error);

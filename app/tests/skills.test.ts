@@ -4,7 +4,7 @@ import { deflateRawSync } from 'node:zlib';
 import { buildSkillSystemPrompt, parseFrontmatter, parseSkillMarkdown, splitOutputSegments, REFERENCE_CHAR_LIMIT } from '../src/skills/skillFormat';
 import { readSkillZip } from '../src/skills/skillZip';
 import { analyzeAiRewriteOutput } from '../src/ai/aiOutputCheck';
-import { listSkills, importSkillFile, removeImportedSkill, BUILTIN_SKILL_IDS } from '../src/skills/registry';
+import { listSkills, importSkillFile, removeImportedSkill, saveSkillDraft, setImportedSkillOutput, getSkillSource, validateSkillDraft } from '../src/skills/registry';
 
 // registry 在函数调用时才读写 localStorage，测试里用内存实现代替
 const store = new Map<string, string>();
@@ -67,13 +67,44 @@ test('frontmatter: folded blocks, quotes and defaults', () => {
   assert.equal(parseSkillMarkdown('﻿---\r\nname: x\r\n---\r\nbody').name, 'x');
 });
 
-test('built-in skills parse from the shared skills/ folder', () => {
-  const builtin = listSkills().filter((entry) => entry.builtin);
-  assert.deepEqual(builtin.map((entry) => entry.id), Object.values(BUILTIN_SKILL_IDS));
-  const byId = Object.fromEntries(builtin.map((entry) => [entry.id, entry]));
-  assert.equal(byId[BUILTIN_SKILL_IDS.humanize].output, 'rewrite');
-  assert.equal(byId[BUILTIN_SKILL_IDS.headline].output, 'panel');
-  assert.equal(byId[BUILTIN_SKILL_IDS.digest].skill.displayName, '摘要与金句');
+test('there are no built-in skills any more; the list starts empty', () => {
+  store.clear();
+  assert.deepEqual(listSkills(), []);
+});
+
+test('manually created skills are real SKILL.md files and can be edited', () => {
+  store.clear();
+  const created = saveSkillDraft({ displayName: '写 5 个标题', description: '按我的口吻写标题', output: 'panel', instructions: '根据文章写 5 个标题，每个不超过 24 字。' });
+  assert.equal(created.custom, true);
+  assert.equal(created.output, 'panel');
+  const source = getSkillSource(created.id)!;
+  const parsed = parseSkillMarkdown(source);
+  assert.equal(parsed.displayName, '写 5 个标题');
+  assert.equal(parsed.output, 'panel');
+  assert.match(parsed.body, /不超过 24 字/);
+
+  const edited = saveSkillDraft({ displayName: '写 3 个标题', description: '', output: 'rewrite', instructions: '改成只写 3 个标题，每个不超过 20 字。' }, created.id);
+  assert.equal(edited.id, created.id);
+  assert.equal(listSkills().length, 1);
+  assert.equal(listSkills()[0].skill.displayName, '写 3 个标题');
+  assert.equal(listSkills()[0].output, 'rewrite');
+  assert.match(getSkillSource(created.id)!, /description: "写 3 个标题"/);
+});
+
+test('skill drafts are validated', () => {
+  assert.match(validateSkillDraft({ displayName: '', description: '', output: 'panel', instructions: '写点什么写点什么写点什么' })!, /名称/);
+  assert.match(validateSkillDraft({ displayName: '标题', description: '', output: 'panel', instructions: '太短' })!, /至少 10 个字/);
+  assert.equal(validateSkillDraft({ displayName: '标题', description: '', output: 'panel', instructions: '根据文章写五个标题，每个不超过二十字' }), null);
+});
+
+test('the chosen type wins over what an imported file declares', async () => {
+  store.clear();
+  await importSkillFile(new File([SAMPLE.replace('name: tone-check', 'name: tone-check\ngzh_output: rewrite')], 'SKILL.md'));
+  const [entry] = listSkills();
+  assert.equal(entry.output, 'rewrite');
+  setImportedSkillOutput(entry.id, 'panel');
+  assert.equal(listSkills()[0].output, 'panel');
+  assert.equal(listSkills()[0].custom, false);
 });
 
 test('system prompt carries the skill body, output rule and capped references', () => {
@@ -105,14 +136,13 @@ test('zip import finds the shallowest SKILL.md and its text references', async (
   await assert.rejects(readSkillZip(makeZip([{ name: 'readme.md', text: 'x' }])), /SKILL\.md/);
 });
 
-test('imported skills persist, replace same-name skills, and refuse built-in names', async () => {
+test('imported skills persist and replace same-name skills', async () => {
   store.clear();
   await importSkillFile(new File([SAMPLE], 'SKILL.md'));
   await importSkillFile(new File([SAMPLE.replace('逐段检查语气。', '新版说明。')], 'SKILL.md'));
   const imported = listSkills().filter((entry) => !entry.builtin);
   assert.equal(imported.length, 1);
   assert.match(imported[0].skill.body, /新版说明/);
-  await assert.rejects(importSkillFile(new File(['---\nname: gzh-humanize\n---\nx'], 'SKILL.md')), /内置/);
   await assert.rejects(importSkillFile(new File(['x'], 'notes.pdf')), /SKILL\.md/);
   removeImportedSkill(imported[0].id);
   assert.equal(listSkills().filter((entry) => !entry.builtin).length, 0);

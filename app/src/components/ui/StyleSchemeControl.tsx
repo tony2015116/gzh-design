@@ -364,7 +364,9 @@ export function StyleSchemeControl({
           </div>
 
           {tab === 'featured' ? (
-            <div className="grid max-h-[560px] grid-cols-2 gap-3 overflow-y-auto pr-0.5">
+            <>
+            <p className="mb-2.5 rounded-lg bg-gray-50 px-3 py-2 text-[11px] leading-5 text-gray-500">点卡片直接套用。精选方案不能直接改：点「复制并编辑」会复制一份到「我的方案」，再用主题色、版式、排版、组件调整，最后保存。</p>
+            <div className="grid max-h-[520px] grid-cols-2 gap-3 overflow-y-auto pr-0.5">
               {STYLE_SCHEMES.map((scheme) => (
                 <SchemeCard
                   key={scheme.id}
@@ -379,7 +381,7 @@ export function StyleSchemeControl({
                         onEditFeatured(scheme);
                         setTab('mine');
                       }}
-                      className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                      className="flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
                       aria-label={`复制并编辑方案 ${scheme.name}`}
                     >
                       <Pencil className="h-3 w-3" />
@@ -389,6 +391,7 @@ export function StyleSchemeControl({
                 />
               ))}
             </div>
+            </>
           ) : customSchemes.length > 0 ? (
             <div className="grid max-h-[560px] grid-cols-2 gap-3 overflow-y-auto pr-0.5">
               {customSchemes.map((scheme, index) => (
