@@ -102,6 +102,9 @@ md.renderer.rules.strong_open = (_tokens, _idx, _options, env) => {
   if (layoutStyleId === 'dark') {
     return `<strong style="background: ${primary}; color: #FFF; padding: 2px 6px; border-radius: 4px; font-weight: 700;">`;
   }
+  if (layoutStyleId === 'swiss') {
+    return `<strong style="color: #141414; font-weight: 700; border-bottom: 1.5px solid ${primary}; padding-bottom: 1px;">`;
+  }
   
   // Minimalist (default)
   return `<strong style="background: linear-gradient(120deg, ${emphasisColor} 0%, rgba(255,255,255,0) 100%); padding: 0 4px; border-radius: 2px; font-weight: 600; color: #111827;">`;
@@ -115,6 +118,9 @@ md.renderer.rules.code_inline = (tokens, idx, _options, env) => {
   const content = tokens[idx].content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   if (env.layoutStyle?.id === 'dark') {
     return `<code style="background: #1E293B; color: #7DD3FC; padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 13px; margin: 0 2px;">${content}</code>`;
+  }
+  if (env.layoutStyle?.id === 'swiss') {
+    return `<code style="background: #F0EEE8; color: #141414; padding: 1px 5px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; margin: 0 2px;">${content}</code>`;
   }
   return `<code style="background: #efefef; color: ${primary}; padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 13px; margin: 0 2px;">${content}</code>`;
 };
@@ -204,7 +210,7 @@ type ParserEnv = {
   footnotes?: { enabled: boolean; items: FootnoteItem[]; stack: number[] };
 };
 
-const CUSTOM_COMPONENT_REGEX = /^<(SummaryCard|InfoCard|ScrollCard|LongImageCard|CoverCard|TocCard|AuthorCard)\b([^>]*)>([\s\S]*?)<\/\1>$/i;
+const CUSTOM_COMPONENT_REGEX = /^<(SummaryCard|InfoCard|ScrollCard|LongImageCard|CoverCard|TocCard|AuthorCard|BarChart|Compare)\b([^>]*)>([\s\S]*?)<\/\1>$/i;
 const TITLE_ATTR_REGEX = /\btitle=(?:"([^"]*)"|'([^']*)')/i;
 const HEIGHT_ATTR_REGEX = /\bheight=(?:"([^"]*)"|'([^']*)')/i;
 const COPY_ATTR_REGEX = /\bcopy=(?:"([^"]*)"|'([^']*)')/i;
@@ -214,7 +220,7 @@ const DEFAULT_SCROLL_CARD_HEIGHT = 220;
 const DEFAULT_LONG_IMAGE_CARD_HEIGHT = 360;
 // 覆盖全部自定义组件——CommonMark HTML block 类型 7 会在空行处终止,
 // 用户在卡片里换段就会把标签切碎。这条 ruler 主动扫到闭合标签,把整块吃完。
-const SCROLLABLE_COMPONENT_OPEN_REGEX = /^<(ScrollCard|LongImageCard|InfoCard|SummaryCard|CoverCard|TocCard|AuthorCard)\b[^>]*>/i;
+const SCROLLABLE_COMPONENT_OPEN_REGEX = /^<(ScrollCard|LongImageCard|InfoCard|SummaryCard|CoverCard|TocCard|AuthorCard|BarChart|Compare)\b[^>]*>/i;
 const SELF_CLOSING_COMPONENT_REGEX = /^<(\w+)\b([^>]*?)\s*\/>$/;
 
 md.block.ruler.before(
@@ -384,6 +390,7 @@ function parseCustomComponent(content: string, env: ParserEnv): BlockComponent |
         subtitle: renderAttr(rawAttrs, 'subtitle', env),
         kicker: renderAttr(rawAttrs, 'kicker', env),
         date: renderAttr(rawAttrs, 'date', env),
+        column: renderAttr(rawAttrs, 'column', env),
       },
     };
   }
@@ -414,6 +421,51 @@ function parseCustomComponent(content: string, env: ParserEnv): BlockComponent |
         avatar: safeImageUrl(readAttr(rawAttrs, 'avatar') || ''),
         // 不写 cta 用默认引导语；写 cta="" 表示不要这一行
         cta: ctaRaw === undefined ? undefined : md.renderInline(ctaRaw, env),
+      },
+    };
+  }
+
+  if (componentName === 'BarChart') {
+    // 每行「标签 | 数值」，数值可以带 % 或单位
+    const items = body.split(/\r?\n/)
+      .map((line) => line.trim().replace(LIST_MARKER_REGEX, ''))
+      .filter((line) => line.includes('|'))
+      .map((line) => {
+        const cut = line.lastIndexOf('|');
+        const display = line.slice(cut + 1).trim();
+        const value = Number.parseFloat(display.replace(/[^\d.-]/g, ''));
+        return { label: md.renderInline(line.slice(0, cut).trim(), env), display, value: Number.isFinite(value) ? value : 0 };
+      });
+    return {
+      id: Math.random().toString(36).substring(7),
+      type: 'bar_chart',
+      content: '',
+      metadata: {
+        title: title ? md.renderInline(title, env) : '',
+        note: renderAttr(rawAttrs, 'note', env),
+        items,
+        percent: items.length > 0 && items.every((item) => item.display.endsWith('%')),
+      },
+    };
+  }
+
+  if (componentName === 'Compare') {
+    // 每行「左 | 右」
+    const rows = body.split(/\r?\n/)
+      .map((line) => line.trim().replace(LIST_MARKER_REGEX, ''))
+      .filter(Boolean)
+      .map((line) => {
+        const [a, ...b] = line.split('|');
+        return [md.renderInline(a.trim(), env), md.renderInline(b.join('|').trim(), env)] as [string, string];
+      });
+    return {
+      id: Math.random().toString(36).substring(7),
+      type: 'compare',
+      content: '',
+      metadata: {
+        left: renderAttr(rawAttrs, 'left', env) || '误区',
+        right: renderAttr(rawAttrs, 'right', env) || '真相',
+        rows,
       },
     };
   }
@@ -699,6 +751,16 @@ export const parseMarkdownToJSON = (
     if (component.type === 'toc_card' && component.metadata?.auto) {
       component.metadata.items = headings;
     }
+  });
+
+  // 刊头上的阅读时长：按正文字数估算（每分钟约 400 字，不算图片和链接地址）
+  const readMinutes = Math.max(1, Math.round(markdown
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\]\([^)]*\)/g, ']')
+    .replace(/<[^>]+>/g, '')
+    .replace(/[\s#>*_`|~-]/g, '').length / 400));
+  components.forEach((component) => {
+    if (component.type === 'cover_card') component.metadata = { ...component.metadata, readMinutes };
   });
 
   const footnotes = env.footnotes?.items ?? [];

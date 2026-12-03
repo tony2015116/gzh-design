@@ -1,8 +1,7 @@
 // 写作档案：记录作者偏好的一份 Markdown，注入到所有 AI 功能的提示词里。
-// 学习规则来自 skills/gzh-writer-profile/SKILL.md（与 Agent 共用同一份说明）。
-import learnerSource from '../../../skills/gzh-writer-profile/SKILL.md?raw';
+// 学习规则见 learnerRules.ts。
 import { diffLines } from '../ai/aiOutputCheck';
-import { parseSkillMarkdown } from '../skills/skillFormat';
+import { LEARNER_RULES } from './learnerRules';
 
 export const PROFILE_KEY = 'luobo_writer_profile_v1';
 export const BASELINE_KEY = 'luobo_profile_baseline_v1';
@@ -183,8 +182,6 @@ export function collectEditEvidence(aiVersion: string, finalVersion: string): Ed
   return { pairs: pairs.slice(0, MAX_EVIDENCE_PAIRS), changedLines };
 }
 
-const learner = parseSkillMarkdown(learnerSource);
-
 export function buildLearnSystemPrompt(): string {
   return [
     '你在「公众号排版工作台」桌面版里维护作者的写作档案。没有文件系统，不能提问。',
@@ -192,8 +189,8 @@ export function buildLearnSystemPrompt(): string {
     '{"changed": true 或 false, "learned": ["每条一句话，说明新增、修改或删除了哪条偏好"], "profile": "更新后的完整档案 Markdown"}',
     '没有值得记住的内容时输出 {"changed": false, "learned": [], "profile": ""}。',
     '',
-    `===== Skill：${learner.displayName} =====`,
-    learner.body,
+    '===== 写作档案的格式与学习规则 =====',
+    LEARNER_RULES,
   ].join('\n');
 }
 

@@ -6,13 +6,12 @@ import {
   ChevronDown,
   Copy,
   FolderOpen,
-  Heading,
   ImageDown,
   ImagePlus,
   Monitor,
-  PenLine,
+  Pencil,
+  Plus,
   Puzzle,
-  Quote,
   Send,
   Smartphone,
   Sparkles,
@@ -46,6 +45,7 @@ import { buildWechatCopyRoot, copyWechatArticle } from '../core/wechatExport';
 import { CheatsheetModal } from '../components/ui/CheatsheetModal';
 import { HeaderMenu } from '../components/ui/HeaderMenu';
 import { useSplitPane } from '../features/layout/splitPane';
+import { PhoneFrame } from '../features/preview/PhoneFrame';
 import { useArticleLibrary } from '../features/library/useArticleLibrary';
 import { ArticleLibraryPanel } from '../features/library/ArticleLibraryPanel';
 import { VersionHistoryModal } from '../features/library/VersionHistoryModal';
@@ -66,7 +66,8 @@ import { IMAGE_MODEL_KEY, loadImageModel } from '../services/aiImage';
 import { GithubSettings, PicgoSettings } from '../components/ui/ImageHostSettings';
 import { SkillCenterModal } from '../components/ui/SkillCenterModal';
 import { SkillResultModal } from '../components/ui/SkillResultModal';
-import { BUILTIN_SKILL_IDS, importSkillFile, removeImportedSkill, setImportedSkillOutput } from '../skills/registry';
+import { getSkillSource, importSkillFile, removeImportedSkill, saveSkillDraft, setImportedSkillOutput } from '../skills/registry';
+import { markdownFileName } from '../features/library/libraryModel';
 import { ImageExportPanel } from '../components/ui/ImageExportPanel';
 import { ToastStack, type ToastItem, type ToastTone } from '../components/ui/ToastStack';
 import { TypographyControl } from '../components/ui/TypographyControl';
@@ -228,7 +229,7 @@ function TypesetterView() {
     /** 结果来源，用于标题、撤销记录和提示；缺省为 AI 排版 */
     label?: string;
   } | null>(null);
-  const [showSkillCenter, setShowSkillCenter] = useState(false);
+  const [showSkillCenter, setShowSkillCenter] = useState<false | 'list' | 'create'>(false);
   const [showWriterProfile, setShowWriterProfile] = useState(false);
   const [isTypesetting, setIsTypesetting] = useState(false);
   const [showFormatPreferences, setShowFormatPreferences] = useState(false);
@@ -412,7 +413,7 @@ function TypesetterView() {
     pushToast('success', '已恢复到这个版本', '恢复前的内容也存成了一个版本；AI 助手菜单里可以撤销。');
   };
 
-  /** 整篇替换正文前先留一份快照，之后可以从「AI 工具」菜单撤销 */
+  /** 整篇替换正文前先留一份快照，之后可以从「AI 助手」菜单撤销 */
   const replaceMarkdownWithUndo = (nextMarkdown: string, label: string) => {
     if (nextMarkdown === markdown) return;
     const snapshot = { label, markdown, savedAt: Date.now() };
@@ -442,16 +443,31 @@ function TypesetterView() {
     onMissingApiKey: () => setShowSettings(true),
     onRewriteResult: (result) => setPendingAiResult(result),
   });
-  const runBuiltinSkill = (id: string) => {
-    const entry = skillRunner.skills.find((item) => item.id === id);
-    if (entry) void skillRunner.runSkill(entry);
+  const skillMenuItems = skillRunner.skills.length
+    ? skillRunner.skills.map((entry) => ({
+      key: `skill-${entry.id}`,
+      label: skillRunner.runningId === entry.id ? `${entry.skill.displayName}（运行中…）` : entry.skill.displayName,
+      hint: `${entry.output === 'rewrite' ? '改写全文' : '生成内容'}${entry.skill.description && entry.skill.description !== entry.skill.displayName ? ` · ${entry.skill.description}` : ''}`,
+      icon: <Puzzle className={`mr-2.5 h-4 w-4 ${entry.output === 'rewrite' ? 'text-amber-500' : 'text-sky-500'} ${skillRunner.runningId === entry.id ? 'animate-pulse' : ''}`} />,
+      disabled: skillRunner.runningId !== null,
+      onSelect: () => void skillRunner.runSkill(entry),
+    }))
+    : [];
+  const exportSkill = (entry: { id: string; skill: { displayName: string } }) => {
+    const source = getSkillSource(entry.id);
+    if (!source) return;
+    const url = URL.createObjectURL(new Blob([source], { type: 'text/markdown;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = markdownFileName(`${entry.skill.displayName}.SKILL`);
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const skillMenuLabel = (id: string, label: string) => (skillRunner.runningId === id ? `${label}中...` : label);
   const handleInsertSkillSnippet = (text: string, position: 'start' | 'end') => {
     const current = latestMarkdown.current.trim();
     const next = position === 'start' ? `${text.trim()}\n\n${current}` : `${current}\n\n${text.trim()}`;
     replaceMarkdownWithUndo(next, '插入 Skill 内容');
-    pushToast('success', position === 'start' ? '已插到正文开头' : '已插到正文末尾', '如需恢复，可在「AI 工具」菜单中撤销。');
+    pushToast('success', position === 'start' ? '已插到正文开头' : '已插到正文末尾', '如需恢复，可在「AI 助手」菜单中撤销。');
   };
 
   const handleUndoReplace = () => {
@@ -496,7 +512,7 @@ function TypesetterView() {
       pushToast(
         'info',
         '纯文本已导入,建议先用 AI 排版',
-        `${title}，可通过“AI 工具”补充标题层级与重点。`,
+        `${title}，可通过“AI 助手”补充标题层级与重点。`,
       );
     }
   };
@@ -650,7 +666,7 @@ function TypesetterView() {
     // 记下 AI 给出的版本；发布前作者若再改动，就从这些改动里学习偏好
     setLearningBaseline(pendingAiResult.analysis.cleaned, label);
     setPendingAiResult(null);
-    pushToast('success', `${label}结果已采用`, '如需恢复原文，可在「AI 工具」菜单中撤销。');
+    pushToast('success', `${label}结果已采用`, '如需恢复原文，可在「AI 助手」菜单中撤销。');
   };
 
   const handleThemeSelect = (theme: Theme) => {
@@ -832,30 +848,14 @@ function TypesetterView() {
             buttonClassName="wb-button wb-ai-button"
             menuClassName="w-64"
             items={[
-              { key: 'sec-write', section: '写作' },
+              { key: 'sec-write', section: '我的 Skill' },
+              ...skillMenuItems,
               {
-                key: 'skill-humanize',
-                label: skillMenuLabel(BUILTIN_SKILL_IDS.humanize, '去 AI 味改写'),
-                hint: '删套话和空洞大词，改成人话',
-                icon: <PenLine className={`mr-2.5 h-4 w-4 text-rose-500 ${skillRunner.runningId === BUILTIN_SKILL_IDS.humanize ? 'animate-pulse' : ''}`} />,
-                disabled: skillRunner.runningId !== null,
-                onSelect: () => runBuiltinSkill(BUILTIN_SKILL_IDS.humanize),
-              },
-              {
-                key: 'skill-headline',
-                label: skillMenuLabel(BUILTIN_SKILL_IDS.headline, '标题与导语'),
-                hint: '备选标题、开头钩子、封面卡片',
-                icon: <Heading className={`mr-2.5 h-4 w-4 text-violet-500 ${skillRunner.runningId === BUILTIN_SKILL_IDS.headline ? 'animate-pulse' : ''}`} />,
-                disabled: skillRunner.runningId !== null,
-                onSelect: () => runBuiltinSkill(BUILTIN_SKILL_IDS.headline),
-              },
-              {
-                key: 'skill-digest',
-                label: skillMenuLabel(BUILTIN_SKILL_IDS.digest, '摘要与金句'),
-                hint: '摘要栏文案、金句、带走清单',
-                icon: <Quote className={`mr-2.5 h-4 w-4 text-emerald-600 ${skillRunner.runningId === BUILTIN_SKILL_IDS.digest ? 'animate-pulse' : ''}`} />,
-                disabled: skillRunner.runningId !== null,
-                onSelect: () => runBuiltinSkill(BUILTIN_SKILL_IDS.digest),
+                key: 'skill-new',
+                label: skillMenuItems.length ? '新建 Skill…' : '新建第一个 Skill…',
+                hint: skillMenuItems.length ? undefined : '把常让 AI 做的事写成 Skill，一点就能用',
+                icon: <Plus className="mr-2.5 h-4 w-4 text-emerald-600" />,
+                onSelect: () => setShowSkillCenter('create'),
               },
               { key: 'sec-layout', section: '排版与配图' },
               {
@@ -884,8 +884,9 @@ function TypesetterView() {
               {
                 key: 'skill-center',
                 label: 'Skill 中心',
+                hint: '新建、导入、编辑、删除 Skill',
                 icon: <Puzzle className="mr-2.5 h-4 w-4 text-slate-500" />,
-                onSelect: () => setShowSkillCenter(true),
+                onSelect: () => setShowSkillCenter('list'),
               },
               ...(undoSnapshot ? [{
                 key: 'undo-replace',
@@ -971,6 +972,7 @@ function TypesetterView() {
         <section className="wb-preview-pane" aria-label="公众号预览">
           <div className="wb-pane-bar wb-style-bar" aria-label="文章外观">
             <div className="wb-bar-group">
+              <span className="wb-bar-label" aria-hidden="true">主题</span>
               <div className="wb-theme-dots" role="group" aria-label="主题色">
                 {Object.values(THEMES).map((theme) => (
                   <button
@@ -985,6 +987,7 @@ function TypesetterView() {
                 ))}
               </div>
               <span className="wb-bar-divider" aria-hidden="true" />
+              <span className="wb-bar-label" aria-hidden="true">版式</span>
               <select
                 value={activeLayoutStyle.id}
                 aria-label="文章版式"
@@ -996,6 +999,7 @@ function TypesetterView() {
                   <option key={style.id} value={style.id}>{style.name}</option>
                 ))}
               </select>
+              <span className="wb-bar-divider" aria-hidden="true" />
               <StyleSchemeControl
                 activeSchemeId={activeStyleScheme?.id}
                 customSchemes={customStyleSchemes}
@@ -1034,23 +1038,32 @@ function TypesetterView() {
                 linkFootnotes={{ value: linkFootnotes, onChange: setLinkFootnotes }}
               />
             </div>
+            <span className="wb-bar-label wb-bar-label-end" aria-hidden="true">预览</span>
             <div className="wb-segmented" role="group" aria-label="预览宽度">
               <button aria-pressed={previewWidth === 375} onClick={() => setPreviewWidth(375)} title="手机 375px" aria-label="手机宽度预览"><Smartphone className="h-3.5 w-3.5" /></button>
               <button aria-pressed={previewWidth === 677} onClick={() => setPreviewWidth(677)} title="宽屏 677px" aria-label="宽屏预览"><Monitor className="h-3.5 w-3.5" /></button>
             </div>
           </div>
 
-          <div
-            ref={previewScrollRef}
-            onScroll={handlePreviewScroll}
-            className="wb-preview-scroll"
-          >
-            <div
-              style={{ width: `${previewWidth}px`, margin: '0 auto' }}
-              data-preview-frame
-              data-width={previewWidth}
-              className="wb-preview-frame"
-            >
+          {editingScheme && (
+            <div className="wb-scheme-editing" role="status">
+              <Pencil className="h-3.5 w-3.5" />
+              <span className="wb-scheme-editing-name">正在编辑方案「{editingScheme.name}」</span>
+              <span className="wb-scheme-editing-state">{editingDirty ? '有未保存的修改' : '已保存'}</span>
+              <span className="wb-scheme-editing-actions">
+                <button type="button" onClick={handleResetEditingStyleScheme} disabled={!editingDirty}>恢复</button>
+                <button type="button" onClick={handleSaveEditingStyleScheme} disabled={!editingDirty} className="is-primary">保存</button>
+                <button type="button" onClick={() => {
+                  if (editingDirty && !window.confirm('还有修改没保存，确定结束编辑吗？没保存的修改仍然显示在预览里，但不会写进方案。')) return;
+                  setEditingSchemeId(null);
+                }}>完成编辑</button>
+              </span>
+            </div>
+          )}
+          {previewWidth === 375 ? (
+            <div className="wb-preview-scroll is-phone">
+              <PhoneFrame title={library.title} author={library.current?.meta.author} scrollRef={previewScrollRef} onScroll={handlePreviewScroll}>
+                <div data-preview-frame data-width={375} className="wb-preview-frame is-phone">
               <Preview
                 markdown={markdown}
                 theme={activeTheme}
@@ -1061,8 +1074,34 @@ function TypesetterView() {
                 componentStyle={activeComponentStyle}
                 linkFootnotes={linkFootnotes}
               />
+                </div>
+              </PhoneFrame>
             </div>
-          </div>
+          ) : (
+            <div
+              ref={previewScrollRef}
+              onScroll={handlePreviewScroll}
+              className="wb-preview-scroll"
+            >
+              <div
+                style={{ width: `${previewWidth}px`, margin: '0 auto' }}
+                data-preview-frame
+                data-width={previewWidth}
+                className="wb-preview-frame"
+              >
+              <Preview
+                markdown={markdown}
+                theme={activeTheme}
+                layoutStyle={activeLayoutStyle}
+                imageStyle={activeImageStyle}
+                emphasis={activeEmphasis}
+                typography={activeTypography}
+                componentStyle={activeComponentStyle}
+                linkFootnotes={linkFootnotes}
+              />
+              </div>
+            </div>
+          )}
         </section>
       </main>
       </WorkbenchShell>
@@ -1329,14 +1368,20 @@ function TypesetterView() {
         <SkillCenterModal
           skills={skillRunner.skills}
           runningId={skillRunner.runningId}
+          startWithCreate={showSkillCenter === 'create'}
           onRun={(entry) => void skillRunner.runSkill(entry)}
+          onSave={(draft, id) => {
+            const entry = saveSkillDraft(draft, id);
+            skillRunner.refresh();
+            return entry;
+          }}
+          onExport={exportSkill}
           onImport={async (file) => {
             const entry = await importSkillFile(file);
             skillRunner.refresh();
             pushToast('success', `已导入「${entry.skill.displayName}」`, entry.output === 'rewrite' ? '运行后会先给你对比，确认才替换正文。' : '运行结果会在面板里展示。');
           }}
           onRemove={(entry) => {
-            if (!window.confirm(`删除 Skill「${entry.skill.displayName}」？`)) return;
             removeImportedSkill(entry.id);
             skillRunner.refresh();
           }}

@@ -56,6 +56,8 @@ export function getLayoutTone(layoutStyle: LayoutStyle, theme: Theme): LayoutTon
       return { ...base, fontFamily: MAGAZINE, surface: '#F7F5F0', line: '#D1D5DB', align: 'center', radius: '0', serif: true };
     case 'dark':
       return { ...base, ink: '#F8FAFC', muted: '#CBD5E1', faint: '#64748B', surface: '#1E293B', line: '#334155', radius: '8px', mono: true };
+    case 'swiss':
+      return { ...base, ink: '#141414', muted: '#666560', faint: '#8F8E88', surface: '#F6F4EE', line: '#141414', radius: '0', mono: true };
     case 'minimalist':
     default:
       return base;

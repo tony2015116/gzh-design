@@ -2,6 +2,7 @@ import React from 'react';
 import { DEFAULT_THEME } from '../../core/theme';
 import type { Theme } from '../../core/theme';
 import { DEFAULT_LAYOUT_STYLE } from '../../core/style';
+import { SWISS, swissLabel } from './swissTone';
 import type { LayoutStyle } from '../../core/style';
 
 interface SubtitleProps {
@@ -65,6 +66,16 @@ export const Subtitle: React.FC<SubtitleProps> = ({ content, step, theme = DEFAU
             {'//'} {step || 'step'}
           </span>
           <span style={{ fontSize: '14px', fontWeight: 'var(--heading-font-weight, 600)', color: '#E2E8F0', letterSpacing: '0.5px', verticalAlign: 'middle' }}>
+            <span dangerouslySetInnerHTML={{ __html: content }} />
+          </span>
+        </section>
+      );
+    case 'swiss':
+      // 小节标题：等宽编号（强调色）+ 粗标题，下方一条浅灰细线
+      return (
+        <section style={{ margin: '26px 0 14px', paddingBottom: '6px', borderBottom: `1px solid ${SWISS.subRule}` }}>
+          {step && <span style={{ display: 'inline-block', marginRight: '10px', verticalAlign: 'middle', ...swissLabel(theme.primary), fontWeight: 700 }} dangerouslySetInnerHTML={{ __html: step }} />}
+          <span style={{ fontSize: '16px', fontWeight: 'var(--heading-font-weight, 700)', color: SWISS.ink, letterSpacing: '0.03em', verticalAlign: 'middle' }}>
             <span dangerouslySetInnerHTML={{ __html: content }} />
           </span>
         </section>

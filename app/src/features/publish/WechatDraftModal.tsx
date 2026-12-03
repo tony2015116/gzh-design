@@ -139,7 +139,7 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
                   </div>
                   <label className="block">
                     <span className="mb-1 flex items-center justify-between text-xs font-medium text-gray-600">摘要 <Counter value={digest} max={WECHAT_LIMITS.digest} /></span>
-                    <textarea value={digest} onChange={(event) => setDigest(event.target.value)} rows={2} placeholder="分享卡片上显示的那段话。不填就用正文前 54 个字；可以用「AI 助手 → 摘要与金句」生成。" className={`${input} resize-none`} />
+                    <textarea value={digest} onChange={(event) => setDigest(event.target.value)} rows={2} placeholder="分享卡片上显示的那段话。不填就用正文前 54 个字。" className={`${input} resize-none`} />
                   </label>
                   <div>
                     <span className="mb-1.5 block text-xs font-medium text-gray-600">封面 <span className="font-normal text-gray-400">（公众号会裁成 2.35:1 和 1:1 两种比例）</span></span>

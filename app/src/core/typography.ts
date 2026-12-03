@@ -47,6 +47,7 @@ const LAYOUT_DEFAULTS: Record<string, Pick<TypographyConfig, 'bodySize' | 'lineH
   classic: { bodySize: 15, lineHeight: 2, paragraphSpacing: 20 },
   magazine: { bodySize: 15, lineHeight: 1.9, paragraphSpacing: 24 },
   dark: { bodySize: 15, lineHeight: 1.8, paragraphSpacing: 16 },
+  swiss: { bodySize: 15, lineHeight: 1.85, paragraphSpacing: 18 },
 };
 
 const FONT_FAMILY_IDS = new Set<FontFamilyId>(FONT_FAMILIES.map((font) => font.id));

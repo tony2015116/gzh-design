@@ -4,6 +4,7 @@ import type { Theme } from '../../core/theme';
 import { DEFAULT_LAYOUT_STYLE } from '../../core/style';
 import type { LayoutStyle } from '../../core/style';
 import { DEFAULT_COMPONENT_STYLE_CONFIG, getCardStyleOverrides } from '../../core/componentStyle';
+import { SWISS, swissLabel } from './swissTone';
 import type { ComponentStyleConfig } from '../../core/componentStyle';
 
 interface SummaryCardProps {
@@ -170,6 +171,27 @@ export const SummaryCard: React.FC<SummaryCardProps> = ({
               ))}
             </ul>
           )}
+        </section>
+      );
+    case 'swiss':
+      // 要点清单：粗墨线开头，标题 + 等宽 SUMMARY，条目用两位编号
+      return (
+        <section style={{ margin: '28px 0', borderTop: `2px solid ${SWISS.rule}`, borderBottom: `1px solid ${SWISS.rule}`, padding: '12px 0 8px', ...customStyle }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', border: 'none', marginBottom: '8px' }}>
+            <tbody>
+              <tr>
+                <td style={{ padding: 0, border: 'none', fontSize: '14px', fontWeight: 700, color: SWISS.ink, letterSpacing: '0.04em' }}>{hasTitle ? normalizedTitle : '本文要点'}</td>
+                <td style={{ padding: 0, border: 'none', textAlign: 'right', ...swissLabel(theme.primary), fontWeight: 700 }}>SUMMARY</td>
+              </tr>
+            </tbody>
+          </table>
+          {content && <p style={{ margin: '0 0 8px', fontSize: '14px', lineHeight: 1.75, color: SWISS.ink, ...customBodyStyle }} dangerouslySetInnerHTML={{ __html: content }} />}
+          {items?.map((item, index) => (
+            <p key={index} style={{ margin: 0, padding: '7px 0 7px 30px', textIndent: '-30px', borderTop: index === 0 ? 'none' : `1px solid ${SWISS.subRule}`, fontSize: '14px', lineHeight: 1.7, color: SWISS.ink }}>
+              <span style={{ display: 'inline-block', width: '30px', textIndent: 0, fontFamily: SWISS.mono, fontSize: '12px', fontWeight: 700, color: theme.primary }}>{String(index + 1).padStart(2, '0')}</span>
+              <span dangerouslySetInnerHTML={{ __html: item }} />
+            </p>
+          ))}
         </section>
       );
     case 'minimalist':

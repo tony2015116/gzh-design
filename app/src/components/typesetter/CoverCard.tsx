@@ -5,6 +5,7 @@ import { DEFAULT_LAYOUT_STYLE } from '../../core/style';
 import type { LayoutStyle } from '../../core/style';
 import { DEFAULT_COMPONENT_STYLE_CONFIG, getCardStyleOverrides } from '../../core/componentStyle';
 import type { ComponentStyleConfig } from '../../core/componentStyle';
+import { SWISS, swissLabel } from './swissTone';
 import { adaptCardOverrides, getLayoutTone } from './layoutTone';
 
 interface CoverCardProps {
@@ -13,6 +14,10 @@ interface CoverCardProps {
   kicker?: string;
   date?: string;
   content?: string;
+  /** 栏目名（瑞士报刊刊头中间那格） */
+  column?: string;
+  /** 预计阅读分钟数，解析时按全文字数算 */
+  readMinutes?: number;
   theme?: Theme;
   layoutStyle?: LayoutStyle;
   componentStyle?: ComponentStyleConfig;
@@ -25,6 +30,8 @@ export const CoverCard: React.FC<CoverCardProps> = ({
   kicker,
   date,
   content,
+  column,
+  readMinutes,
   theme = DEFAULT_THEME,
   layoutStyle = DEFAULT_LAYOUT_STYLE,
   componentStyle = DEFAULT_COMPONENT_STYLE_CONFIG,
@@ -33,6 +40,36 @@ export const CoverCard: React.FC<CoverCardProps> = ({
   const isDark = layoutStyle.id === 'dark';
   const centered = tone.align === 'center';
   const customStyle = adaptCardOverrides(getCardStyleOverrides(componentStyle, theme.primary), layoutStyle);
+
+  if (layoutStyle.id === 'swiss') {
+    // 报刊刊头：粗细两条墨线夹住期号 / 栏目 / 阅读时长，下面是大标题、导语和署名行
+    const cell = { padding: '7px 0', border: 'none', ...swissLabel(), letterSpacing: '0.08em' };
+    return (
+      <section style={{ margin: '0 0 26px', ...customStyle }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', borderTop: `2px solid ${SWISS.rule}`, borderBottom: `1px solid ${SWISS.rule}`, marginBottom: '20px' }}>
+          <tbody>
+            <tr>
+              <td style={{ ...cell, textAlign: 'left', color: SWISS.ink, fontWeight: 700 }}>{kicker ? <span dangerouslySetInnerHTML={{ __html: kicker }} /> : 'ISSUE'}</td>
+              <td style={{ ...cell, textAlign: 'center', color: theme.primary, fontWeight: 700 }}>{column ? <span dangerouslySetInnerHTML={{ __html: column }} /> : null}</td>
+              <td style={{ ...cell, textAlign: 'right' }}>{readMinutes ? `READ TIME ${readMinutes} MIN` : null}</td>
+            </tr>
+          </tbody>
+        </table>
+        {title && <h1 style={{ margin: '0 0 12px', fontSize: '23px', lineHeight: 1.32, fontWeight: 800, letterSpacing: '0.01em', color: SWISS.ink }} dangerouslySetInnerHTML={{ __html: title }} />}
+        {subtitle && <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.7, color: SWISS.muted, letterSpacing: '0.03em' }} dangerouslySetInnerHTML={{ __html: subtitle }} />}
+        {(content || date) && (
+          <table style={{ width: '100%', borderCollapse: 'collapse', border: 'none', borderTop: `1px solid ${SWISS.subRule}`, marginTop: '14px' }}>
+            <tbody>
+              <tr>
+                <td style={{ padding: '9px 0 0', border: 'none', fontSize: '12px', color: SWISS.muted }}>{content ? <span dangerouslySetInnerHTML={{ __html: content }} /> : null}</td>
+                <td style={{ padding: '9px 0 0', border: 'none', fontSize: '12px', color: SWISS.muted, textAlign: 'right', whiteSpace: 'nowrap' }}>{date ? <span dangerouslySetInnerHTML={{ __html: date }} /> : null}</td>
+              </tr>
+            </tbody>
+          </table>
+        )}
+      </section>
+    );
+  }
 
   return (
     <section

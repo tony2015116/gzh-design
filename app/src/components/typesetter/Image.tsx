@@ -4,6 +4,7 @@ import type { Theme } from '../../core/theme';
 import { DEFAULT_LAYOUT_STYLE, DEFAULT_IMAGE_STYLE } from '../../core/style';
 import type { LayoutStyle, ImageStyle } from '../../core/style';
 import { DEFAULT_COMPONENT_STYLE_CONFIG, getFrameStyleOverrides } from '../../core/componentStyle';
+import { SWISS, swissLabel } from './swissTone';
 import type { ComponentStyleConfig } from '../../core/componentStyle';
 
 interface ImageItem {
@@ -53,6 +54,8 @@ export const ImageComponent: React.FC<ImageProps> = ({
             return { borderRadius: '2px', padding: '6px', background: '#FFF', border: '1px solid #E5E0D8' };
           case 'dark':
             return { borderRadius: '8px', border: '1px solid #334155' };
+          case 'swiss':
+            return { borderRadius: '0' };
           case 'minimalist':
           default:
             return { borderRadius: '12px' };
@@ -101,9 +104,22 @@ export const ImageComponent: React.FC<ImageProps> = ({
   }
 
   // Single image (default)：按图片自身尺寸显示、只限最大宽度，小图不会被拉伸变糊
-  return (
+  const image = (
     <section style={{ textAlign: 'center', marginBottom: '16px', overflow: 'hidden', ...getStyle(), ...frameStyle }}>
       <img src={src} alt={alt || 'image'} style={{ maxWidth: '100%', width: 'auto', height: 'auto', display: 'block', margin: '0 auto', borderRadius: 'inherit' }} />
     </section>
   );
+  // 瑞士报刊：图下加等宽图注（有图片说明时）
+  const caption = alt?.trim();
+  if (layoutStyle.id === 'swiss' && imageStyle.id === 'default' && caption && caption !== 'image') {
+    return (
+      <section style={{ margin: '22px 0 24px' }}>
+        <section style={{ textAlign: 'center', overflow: 'hidden', ...getStyle(), ...frameStyle }}>
+          <img src={src} alt={caption} style={{ maxWidth: '100%', width: 'auto', height: 'auto', display: 'block', margin: '0 auto' }} />
+        </section>
+        <p style={{ margin: '8px 0 0', paddingTop: '6px', borderTop: `1px solid ${SWISS.subRule}`, ...swissLabel(), letterSpacing: '0.06em', textTransform: 'none' }}>FIG. — {caption}</p>
+      </section>
+    );
+  }
+  return image;
 };

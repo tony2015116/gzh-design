@@ -39,3 +39,8 @@ test('relative times', () => {
   assert.equal(formatTime(new Date(2026, 11, 1, 22, 30).getTime(), now), '昨天 22:30');
   assert.equal(formatTime(new Date(2025, 0, 3, 8, 0).getTime(), now), '2025年1月3日 08:00');
 });
+
+test('a cover card title wins over chapter headings', () => {
+  assert.equal(deriveTitle('<CoverCard title="时间账本" kicker="NO. 1">\n文 / 我\n</CoverCard>\n\n# 01 | 第一章 | LEDGER'), '时间账本');
+  assert.equal(deriveTitle('# 真标题\n\n<CoverCard title="后面的卡片"></CoverCard>'), '真标题');
+});

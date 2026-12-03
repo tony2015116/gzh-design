@@ -17,7 +17,7 @@ export function ArticleImages({markdown,onReplace}:{markdown:string;onReplace:(e
  const images=useMemo(()=>open?findArticleImages(markdown):[],[open,markdown]);
  const replace=(target:{image:ArticleImage;source:string},newUrl:string)=>{
   if(markdown!==target.source)throw Error('正文已变化，请重新选择这张图片');
-  const next=replaceArticleImage(target.source,target.image,newUrl);onReplace(target.source,next);setSelection(null);setNotice('图片已替换，可在“AI 工具”撤销。');
+  const next=replaceArticleImage(target.source,target.image,newUrl);onReplace(target.source,next);setSelection(null);setNotice('图片已替换，可在“AI 助手”撤销。');
  };
  const embeddedCount=images.filter(image=>isEmbeddedImage(image.src)).length;
  const uploadAll=async()=>{
@@ -25,7 +25,7 @@ export function ArticleImages({markdown,onReplace}:{markdown:string;onReplace:(e
   try{
    const result=await uploadEmbeddedImages(source,uploadImageBlob,(done,total)=>setUploading(`正在上传 ${done}/${total}…`));
    if(result.uploaded)onReplace(source,result.markdown);
-   setNotice(result.uploaded?`已上传 ${result.uploaded} 张图片并替换为链接，可在“AI 工具”撤销。`:'');
+   setNotice(result.uploaded?`已上传 ${result.uploaded} 张图片并替换为链接，可在“AI 助手”撤销。`:'');
    if(result.failed.length)setError(`${result.failed.length} 张上传失败：${result.failed.join('；')}`);
   }catch(e){setError(e instanceof Error?e.message:'上传失败');}
   finally{setUploading(null);}

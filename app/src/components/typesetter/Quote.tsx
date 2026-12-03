@@ -4,6 +4,7 @@ import type { Theme } from '../../core/theme';
 import { DEFAULT_LAYOUT_STYLE } from '../../core/style';
 import type { LayoutStyle } from '../../core/style';
 import { DEFAULT_COMPONENT_STYLE_CONFIG, getQuoteStyleOverrides } from '../../core/componentStyle';
+import { SWISS } from './swissTone';
 import type { ComponentStyleConfig } from '../../core/componentStyle';
 
 interface QuoteProps {
@@ -98,6 +99,13 @@ export const Quote: React.FC<QuoteProps> = ({
       return (
         <section style={{ background: '#1E293B', padding: '16px 20px', borderRadius: '4px', borderLeft: `4px solid ${theme.primary}`, marginBottom: '24px', ...customStyle }}>
           <section style={{ fontSize: '14px', color: '#94A3B8', margin: 0, lineHeight: 1.8, ...customTextStyle }} dangerouslySetInnerHTML={{ __html: content }} />
+        </section>
+      );
+    case 'swiss':
+      // 双线刊物金句：上粗下细两条墨线，大号粗体，不用左边框
+      return (
+        <section style={{ margin: '28px 0', borderTop: `3px solid ${SWISS.rule}`, borderBottom: `1px solid ${SWISS.rule}`, padding: '16px 4px', ...customStyle }}>
+          <section style={{ margin: 0, fontSize: '17px', lineHeight: 1.65, fontWeight: 700, letterSpacing: '0.03em', color: SWISS.ink, ...customTextStyle }} dangerouslySetInnerHTML={{ __html: content }} />
         </section>
       );
     case 'minimalist':

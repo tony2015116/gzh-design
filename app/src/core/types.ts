@@ -19,7 +19,9 @@ export type ComponentType =
   | 'author_card'
   | 'code_block'
   | 'table'
-  | 'footnotes';
+  | 'footnotes'
+  | 'bar_chart'
+  | 'compare';
 
 export interface BlockComponent {
   id: string;

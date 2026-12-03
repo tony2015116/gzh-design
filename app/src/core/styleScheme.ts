@@ -280,6 +280,33 @@ export const STYLE_SCHEMES: StyleScheme[] = [
     },
     preview: { paper: '#FFFCFC', ink: '#3F1D2B', accent: '#E11D48', soft: '#FDA4AF' },
   },
+  {
+    id: 'swiss-print',
+    name: '瑞士报刊',
+    description: '墨线网格、零圆角、朱砂点题，适合深度观察与数据长文',
+    themeId: 'vermilion',
+    layoutId: 'swiss',
+    imageStyleId: 'default',
+    emphasis: { styleId: 'follow-layout', color: '#F6D8CF' },
+    typography: {
+      fontFamilyId: 'system-sans',
+      bodySize: 15,
+      lineHeight: 1.85,
+      paragraphSpacing: 18,
+      headingWeight: 800,
+      contentPaddingX: 18,
+    },
+    componentStyle: {
+      quoteStyle: 'follow-layout',
+      cardStyle: 'follow-layout',
+      codeStyle: 'light',
+      componentRadius: 'square',
+      imageRadius: 'square',
+      borderStyle: 'follow-layout',
+      shadowStyle: 'none',
+    },
+    preview: { paper: '#FAF9F6', ink: '#141414', accent: '#D9381E', soft: '#ECEAE2' },
+  },
 ];
 
 export const CUSTOM_STYLE_SCHEMES_KEY = 'wechat_custom_style_schemes_v1';

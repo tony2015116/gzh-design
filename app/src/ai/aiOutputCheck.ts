@@ -88,7 +88,7 @@ export function countStructure(markdown: string) {
 }
 
 /**
- * 改写类 Skill（如去 AI 味）的检查：文字本来就会变，所以不比对原文结尾，
+ * 改写全文类 Skill的检查：文字本来就会变，所以不比对原文结尾，
  * 改为检查骨架是否完整、篇幅是否在合理范围内。
  */
 export function analyzeAiRewriteOutput(original: string, rawOutput: string): AiOutputAnalysis {

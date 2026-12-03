@@ -2,6 +2,7 @@ import React from 'react';
 import { DEFAULT_THEME } from '../../core/theme';
 import type { Theme } from '../../core/theme';
 import { DEFAULT_LAYOUT_STYLE } from '../../core/style';
+import { SWISS } from './swissTone';
 import type { LayoutStyle } from '../../core/style';
 
 export interface TableComponentProps {
@@ -28,6 +29,8 @@ export const TableComponent: React.FC<TableComponentProps> = ({ headers, rows, t
         return { table: { borderTop: '2px solid #111827', borderBottom: '2px solid #111827', fontFamily: "Georgia, 'Times New Roman', 'Songti SC', serif" }, th: { borderBottom: '1px solid #D1D5DB', color: '#111827', fontWeight: 'bold' }, td: { borderBottom: 'none', color: '#374151' } };
       case 'dark':
         return { table: { borderTop: '1px solid #334155', borderBottom: '1px solid #334155' }, th: { background: '#1E293B', color: '#F8FAFC', fontWeight: 600 }, td: { borderBottom: '1px solid #334155', color: '#CBD5E1' } };
+      case 'swiss':
+        return { table: { borderTop: `2px solid ${SWISS.rule}`, borderBottom: `1px solid ${SWISS.rule}` }, th: { borderBottom: `1px solid ${SWISS.rule}`, color: SWISS.ink, fontWeight: 700, fontSize: '12px', letterSpacing: '0.04em', padding: '8px 8px 8px 0', textAlign: 'left' as const }, td: { borderBottom: `1px solid ${SWISS.subRule}`, color: SWISS.ink, fontSize: '13px', lineHeight: 1.6, padding: '8px 8px 8px 0' } };
       case 'minimalist':
       default:
         return { table: { width: '100%', borderCollapse: 'collapse' as const }, th: { background: '#F9FAFB', borderBottom: '2px solid #E5E7EB', color: '#374151', fontWeight: 600 }, td: { borderBottom: '1px solid #E5E7EB', color: '#4B5563' } };

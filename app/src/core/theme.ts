@@ -56,6 +56,14 @@ export const THEMES: Record<string, Theme> = {
     secondary: '#F43F5E', // rose-500
     highlight: '#FECDD3', // rose-200
     gradient: 'linear-gradient(135deg, #E11D48, #F43F5E)',
+  },
+  vermilion: {
+    id: 'vermilion',
+    name: '朱砂',
+    primary: '#D9381E',
+    secondary: '#EE4D33',
+    highlight: '#F6D8CF',
+    gradient: 'linear-gradient(135deg, #D9381E, #EE4D33)',
   }
 };
 
