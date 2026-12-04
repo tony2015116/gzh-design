@@ -44,7 +44,7 @@ import { waitForPreviewSettled } from '../components/preview/previewSync';
 import { buildWechatCopyRoot, copyWechatArticle } from '../core/wechatExport';
 import { CheatsheetModal } from '../components/ui/CheatsheetModal';
 import { HeaderMenu } from '../components/ui/HeaderMenu';
-import { useSplitPane } from '../features/layout/splitPane';
+import { useElementWidth, useSplitPane } from '../features/layout/splitPane';
 import { PhoneFrame } from '../features/preview/PhoneFrame';
 import { useArticleLibrary } from '../features/library/useArticleLibrary';
 import { ArticleLibraryPanel } from '../features/library/ArticleLibraryPanel';
@@ -213,6 +213,7 @@ function TypesetterView() {
   const [draftSaveState, setDraftSaveState] = useState<'saving' | 'saved' | 'error'>('saving');
   const [previewWidth, setPreviewWidth] = useState<375 | 677>(375);
   const splitPane = useSplitPane();
+  const styleBar = useElementWidth<HTMLDivElement>();
   const [linkFootnotes, setLinkFootnotesState] = useState(() => {
     try { return localStorage.getItem(LINK_FOOTNOTES_KEY) !== 'off'; } catch { return true; }
   });
@@ -970,7 +971,7 @@ function TypesetterView() {
         <div className="wb-splitter" style={{ left: `${splitPane.split}%` }} {...splitPane.handleProps} />
 
         <section className="wb-preview-pane" aria-label="公众号预览">
-          <div className="wb-pane-bar wb-style-bar" aria-label="文章外观">
+          <div ref={styleBar.ref} className={`wb-pane-bar wb-style-bar${styleBar.width && styleBar.width < 720 ? ' is-narrow' : ''}${styleBar.width && styleBar.width < 600 ? ' is-compact' : ''}`} aria-label="文章外观">
             <div className="wb-bar-group">
               <span className="wb-bar-label" aria-hidden="true">主题</span>
               <div className="wb-theme-dots" role="group" aria-label="主题色">

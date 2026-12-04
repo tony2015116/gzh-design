@@ -87,3 +87,17 @@ export function useSplitPane() {
 
   return { containerRef, split, dragging, handleProps };
 }
+
+/** 盯着一个元素的宽度（工具条按宽度收起分组名用）。不用 CSS 容器查询：它会让下拉面板被压在下面。 */
+export function useElementWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, width };
+}
