@@ -53,7 +53,9 @@ export const BarChart: React.FC<BarChartProps> = ({ title, note, items, percent,
       )}
       {items.map((item, index) => {
         const highlight = index === top;
-        const barColor = highlight ? theme.primary : index === top + 1 || (top > 0 && index === 0) ? tone.ink : tone.faint;
+        // 暗黑风里正文色接近白色，次要条用灰色，免得比强调色还抢眼
+        const second = isDark ? '#94A3B8' : tone.ink;
+        const barColor = highlight ? theme.primary : index === top + 1 || (top > 0 && index === 0) ? second : tone.faint;
         return (
           <section key={index} style={{ marginBottom: index === items.length - 1 ? 0 : '10px' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', border: 'none', marginBottom: '4px' }}>

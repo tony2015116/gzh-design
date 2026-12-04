@@ -185,6 +185,10 @@ export async function pushToDraftBox(options: PushOptions, bridge = getWechatBri
   if (!bridge) throw new Error('推送到草稿箱只能在桌面版里使用。');
   const notes: string[] = [];
   const { root } = buildWechatCopyRoot(options.element);
+  // 去掉复制用的首尾哨兵空行（草稿接口不经过浏览器选区，用不到）
+  for (const edge of [root.firstElementChild, root.lastElementChild]) {
+    if (edge?.tagName === 'P' && edge.textContent === '\u200b') edge.remove();
+  }
 
   // 1. 正文图片逐张上传，换成公众号的图片地址
   const images = [...root.querySelectorAll<HTMLImageElement>('img')].filter((image) => image.getAttribute('src'));

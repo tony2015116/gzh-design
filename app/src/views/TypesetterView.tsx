@@ -199,6 +199,17 @@ function createArticle(title, theme = 'jade') {
 
 const FORMAT_PREFERENCES_STORAGE_KEY = 'ai_format_preferences';
 const LINK_FOOTNOTES_KEY = 'gzh_link_footnotes';
+
+/** 预览区工具条随宽度逐级收起：先藏「预览」，再藏分组名，再只留图标，最后折成两行 */
+const toolbarDensity = (width: number) => {
+  if (!width) return '';
+  return [
+    width < 720 && ' is-narrow',
+    width < 600 && ' is-compact',
+    width < 520 && ' is-tight',
+    width < 450 && ' is-wrap',
+  ].filter(Boolean).join('');
+};
 const FORMAT_CUSTOM_NOTE_STORAGE_KEY = 'ai_format_custom_note';
 
 function TypesetterView() {
@@ -971,7 +982,7 @@ function TypesetterView() {
         <div className="wb-splitter" style={{ left: `${splitPane.split}%` }} {...splitPane.handleProps} />
 
         <section className="wb-preview-pane" aria-label="公众号预览">
-          <div ref={styleBar.ref} className={`wb-pane-bar wb-style-bar${styleBar.width && styleBar.width < 720 ? ' is-narrow' : ''}${styleBar.width && styleBar.width < 600 ? ' is-compact' : ''}`} aria-label="文章外观">
+          <div ref={styleBar.ref} className={`wb-pane-bar wb-style-bar${toolbarDensity(styleBar.width)}`} aria-label="文章外观">
             <div className="wb-bar-group">
               <span className="wb-bar-label" aria-hidden="true">主题</span>
               <div className="wb-theme-dots" role="group" aria-label="主题色">
@@ -1001,6 +1012,7 @@ function TypesetterView() {
                 ))}
               </select>
               <span className="wb-bar-divider" aria-hidden="true" />
+              <span className="wb-bar-break" aria-hidden="true" />
               <StyleSchemeControl
                 activeSchemeId={activeStyleScheme?.id}
                 customSchemes={customStyleSchemes}

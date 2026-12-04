@@ -304,6 +304,9 @@ export const createWechatCopyRoot = (element: HTMLElement): HTMLElement => {
 // 根节点上只有这些样式需要带进公众号（其余如 min-height、max-width 是预览壳子用的）
 const ARTICLE_STYLE_PROPS = ['background', 'font-family', 'color', 'line-height', 'letter-spacing', 'padding'];
 
+/** 复制用的边界哨兵（见 buildWechatCopyRoot）；推送草稿箱不走选区复制，会把首尾这两个空行去掉 */
+const COPY_SENTINEL = `<p style="margin:0;padding:0;font-size:0;line-height:0;height:0;overflow:hidden">&#8203;</p>`;
+
 /** 把预览根节点的排版底色、字体等提取成正文外层 section 的样式 */
 export const pickArticleStyle = (rootStyle: string, cssVariables: Record<string, string>) => resolveCssVariables(
   rootStyle
@@ -322,7 +325,12 @@ export const buildWechatCopyRoot = (element: HTMLElement): { root: HTMLElement; 
   const rootStyle = element.getAttribute('style') || '';
   const cssVariables = extractCssVariables(rootStyle);
   const articleStyle = pickArticleStyle(rootStyle, cssVariables);
-  const html = toWechatCompatibleHtml(`<section style="${articleStyle.replace(/"/g, '&quot;')}">${copyRoot.innerHTML}</section>`, { cssVariables });
+  // 前后各放一个几乎不占高度的空行：Chrome 按选区生成富文本时，会把“紧贴选区边界”的那层容器丢掉，
+  // 外层 section 上的底色（暗黑风）和左右边距就没了。有了这两个哨兵，外层 section 不再是边界。
+  const html = toWechatCompatibleHtml(
+    `${COPY_SENTINEL}<section style="${articleStyle.replace(/"/g, '&quot;')}">${copyRoot.innerHTML}</section>${COPY_SENTINEL}`,
+    { cssVariables },
+  );
   copyRoot.innerHTML = html;
   const issues = validateWechatHtml(html);
   const localImages = [...copyRoot.querySelectorAll<HTMLImageElement>('img')].filter(image => {
