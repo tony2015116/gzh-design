@@ -1,7 +1,29 @@
-import { useEffect, useState, type ReactNode, type RefObject, type UIEvent } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject, type UIEvent } from 'react';
 import { ChevronLeft, MoreHorizontal, Share, ThumbsUp, Heart, MessageSquare } from 'lucide-react';
 
 const ACCOUNT_KEY = 'gzh_account_name';
+/** 手机外框不缩放时的尺寸：屏幕 375 + 两侧边框 11 */
+const PHONE_WIDTH = 397;
+const PHONE_MAX_HEIGHT = 860;
+
+/** 预览区比手机窄时整体等比缩小，不裁掉；高度始终撑满预览区 */
+function usePhoneFit() {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState({ scale: 1, height: PHONE_MAX_HEIGHT });
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (!width || !height) return;
+      const scale = Math.min(1, width / PHONE_WIDTH);
+      setFit({ scale, height: Math.min(PHONE_MAX_HEIGHT / scale, height / scale) });
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+  return { stageRef, ...fit };
+}
 
 function loadAccountName(): string {
   try { return localStorage.getItem(ACCOUNT_KEY) || ''; } catch { return ''; }
@@ -37,11 +59,13 @@ export function PhoneFrame({ title, author, scrollRef, onScroll, children }: Pro
     try { localStorage.setItem(ACCOUNT_KEY, name); } catch { /* 只在本次生效 */ }
   };
 
+  const { stageRef, scale, height } = usePhoneFit();
   const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const displayName = accountName || '我的公众号';
 
   return (
-    <div className="wb-phone" aria-label="手机预览">
+    <div ref={stageRef} className="wb-phone-stage">
+    <div className="wb-phone" aria-label="手机预览" style={{ height: `${height}px`, transform: scale < 1 ? `scale(${scale})` : undefined }}>
       <div className="wb-phone-screen">
         <div className="wb-phone-status" aria-hidden="true">
           <span>{clock}</span>
@@ -86,6 +110,7 @@ export function PhoneFrame({ title, author, scrollRef, onScroll, children }: Pro
         </div>
         <div className="wb-phone-home" aria-hidden="true"><span /></div>
       </div>
+    </div>
     </div>
   );
 }
