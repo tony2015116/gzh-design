@@ -18,7 +18,7 @@ interface Props {
 
 /** 推送时会拦下的正文问题（标题、作者、摘要在这个窗口里改，单独检查） */
 const BLOCKING = new Set(['empty', 'content-long']);
-const STEP_LABEL: Record<PushProgress['step'], string> = { images: '上传正文图片', cover: '上传封面', draft: '创建草稿' };
+const STEP_LABEL: Record<PushProgress['step'], string> = { images: '上传正文图片', cover: '上传封面', draft: '保存草稿' };
 
 const length = (value: string) => [...value.trim()].length;
 
@@ -30,6 +30,7 @@ function Counter({ value, max }: { value: string; max: number }) {
 export function WechatDraftModal({ title: initialTitle, meta, images, report, getPreviewElement, onSaveMeta, onClose }: Props) {
   const bridge = getWechatBridge();
   const [connected, setConnected] = useState(false);
+  const [appId, setAppId] = useState('');
   const [title, setTitle] = useState(initialTitle);
   const [author, setAuthor] = useState(meta.author ?? '');
   const [digest, setDigest] = useState(meta.digest ?? '');
@@ -43,8 +44,13 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
 
   useEffect(() => {
     if (!bridge) return;
-    unwrap(bridge.getCredentials()).then((info) => setConnected(info.configured)).catch(() => setConnected(false));
-  }, [bridge]);
+    unwrap(bridge.getCredentials()).then((info) => { setConnected(info.configured); setAppId(info.appId ?? ''); }).catch(() => setConnected(false));
+  }, [bridge, connected]);
+
+  // 上次推送的草稿属于当前公众号，才能覆盖
+  const previousDraft = meta.draftMediaId && meta.draftAppId && meta.draftAppId === appId ? meta.draftMediaId : '';
+  const [mode, setMode] = useState<'update' | 'new'>('update');
+  const updating = Boolean(previousDraft) && mode === 'update';
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && !pushing) onClose(); };
@@ -79,7 +85,9 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
     setResult(null);
     onSaveMeta({ title, author, digest, sourceUrl, openComment, cover });
     try {
-      setResult(await pushToDraftBox({ element, title, author, digest, sourceUrl, openComment, cover, onProgress: setProgress }));
+      const pushed = await pushToDraftBox({ element, title, author, digest, sourceUrl, openComment, cover, draftMediaId: updating ? previousDraft : undefined, onProgress: setProgress });
+      onSaveMeta({ draftMediaId: pushed.mediaId, draftAppId: appId, draftPushedAt: Date.now() });
+      setResult(pushed);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -107,7 +115,7 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
           <div className="space-y-4 px-6 py-8 text-center">
             <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
             <div>
-              <p className="text-lg font-semibold text-gray-900">已存进草稿箱</p>
+              <p className="text-lg font-semibold text-gray-900">{result.updated ? '已更新草稿箱里的这篇' : '已存进草稿箱'}</p>
               <p className="mt-1 text-sm text-gray-500">上传了 {result.images} 张图片。打开公众号后台「内容与互动 → 草稿箱」就能看到。</p>
             </div>
             {result.notes.length > 0 && <ul className="mx-auto max-w-md space-y-1 text-left text-xs leading-5 text-gray-500">{result.notes.map((note) => <li key={note}>· {note}</li>)}</ul>}
@@ -155,6 +163,19 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
                       </label>
                     </div>
                   </div>
+                  {previousDraft && (
+                    <fieldset className="space-y-1.5 rounded-lg border border-gray-200 px-3 py-2.5">
+                      <legend className="px-1 text-xs font-medium text-gray-600">这篇文章推送过{meta.draftPushedAt ? `（${new Date(meta.draftPushedAt).toLocaleString()}）` : ''}</legend>
+                      <label className="flex items-center gap-2 text-sm text-gray-700">
+                        <input type="radio" name="draft-mode" checked={mode === 'update'} onChange={() => setMode('update')} className="accent-emerald-600" />
+                        覆盖上次推送的草稿<span className="text-xs text-gray-400">（草稿已删除或已发表时会自动新建）</span>
+                      </label>
+                      <label className="flex items-center gap-2 text-sm text-gray-700">
+                        <input type="radio" name="draft-mode" checked={mode === 'new'} onChange={() => setMode('new')} className="accent-emerald-600" />
+                        新建一篇草稿
+                      </label>
+                    </fieldset>
+                  )}
                   <label className="flex items-center gap-2 text-sm text-gray-700">
                     <input type="checkbox" checked={openComment} onChange={(event) => setOpenComment(event.target.checked)} className="h-4 w-4 accent-emerald-600" />
                     打开留言
@@ -180,7 +201,7 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
                 <div className="flex shrink-0 gap-2">
                   <button type="button" disabled={pushing} onClick={onClose} className="rounded-lg px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 disabled:opacity-40">取消</button>
                   <button type="button" disabled={!canPush} onClick={() => void push()} className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-40">
-                    {pushing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}{pushing ? '推送中…' : '推送到草稿箱'}
+                    {pushing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}{pushing ? '推送中…' : updating ? '更新草稿' : '推送到草稿箱'}
                   </button>
                 </div>
               </footer>

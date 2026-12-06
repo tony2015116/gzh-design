@@ -22,7 +22,8 @@ interface WechatBridge {
   fetchImage(url: string): Promise<Result<{ bytes: Uint8Array; mime: string }>>;
   uploadContentImage(file: UploadFile): Promise<Result<string>>;
   uploadCover(file: UploadFile): Promise<Result<{ mediaId: string; url: string }>>;
-  addDraft(article: DraftArticle): Promise<Result<string>>;
+  /** 有 mediaId 就覆盖那篇草稿；它已不在时新建 */
+  saveDraft(article: DraftArticle, mediaId?: string): Promise<Result<{ mediaId: string; updated: boolean }>>;
 }
 export interface DraftArticle {
   title: string;
@@ -171,10 +172,14 @@ export interface PushOptions {
   openComment?: boolean;
   /** 封面图地址；不填就用正文第一张图 */
   cover?: string;
+  /** 上次推送得到的草稿 media_id；给了就覆盖那篇，不新建 */
+  draftMediaId?: string;
   onProgress?: (progress: PushProgress) => void;
 }
 export interface PushResult {
   mediaId: string;
+  /** true：覆盖了上次的草稿；false：新建了一篇 */
+  updated: boolean;
   images: number;
   notes: string[];
 }
@@ -238,9 +243,9 @@ export async function pushToDraftBox(options: PushOptions, bridge = getWechatBri
   const prepared = prepareDraftContent(root.innerHTML);
   const { content } = prepared;
   if (prepared.bytes >= MAX_CONTENT_BYTES) throw new Error(`${describeContentSize(prepared)}，公众号放不下。可以减少组件或拆成两篇。`);
-  const addDraft = async () => {
+  const saveDraft = async () => {
     try {
-      return await unwrap(bridge.addDraft({
+      return await unwrap(bridge.saveDraft({
         title: options.title.trim(),
         author: options.author?.trim(),
         digest: options.digest?.trim(),
@@ -248,7 +253,7 @@ export async function pushToDraftBox(options: PushOptions, bridge = getWechatBri
         sourceUrl: options.sourceUrl?.trim(),
         thumbMediaId,
         openComment: options.openComment,
-      }));
+      }, options.draftMediaId));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       // 45166 不说是哪里不合法，至少把正文大小带上
@@ -256,7 +261,8 @@ export async function pushToDraftBox(options: PushOptions, bridge = getWechatBri
       throw error;
     }
   };
-  const mediaId = await addDraft();
+  const { mediaId, updated } = await saveDraft();
+  if (options.draftMediaId && !updated) notes.push('上次推送的草稿已经不在了（可能已删除或已发表），这次新建了一篇。');
   options.onProgress?.({ step: 'draft', done: 1, total: 1 });
-  return { mediaId, images: sources.length, notes: [...new Set(notes)] };
+  return { mediaId, updated, images: sources.length, notes: [...new Set(notes)] };
 }

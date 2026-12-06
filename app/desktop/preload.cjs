@@ -13,6 +13,6 @@ contextBridge.exposeInMainWorld('gzhDesktop', {
     fetchImage: (url) => invoke('wechat:fetch-image', url),
     uploadContentImage: (file) => invoke('wechat:upload-image', file),
     uploadCover: (file) => invoke('wechat:upload-cover', file),
-    addDraft: (article) => invoke('wechat:add-draft', article),
+    saveDraft: (article, mediaId) => invoke('wechat:save-draft', article, mediaId),
   },
 });

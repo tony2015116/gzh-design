@@ -84,6 +84,25 @@ function createWechatClient({ fetch, FormData, Blob, apiBase = 'https://api.weix
     throw new Error('公众号 access_token 刷新后仍然无效。');
   }
 
+  function jsonInit(payload) {
+    return { method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' }, body: JSON.stringify(payload) };
+  }
+
+  /** 草稿接口里一篇图文的字段 */
+  function toArticle(article) {
+    return {
+      article_type: 'news',
+      title: article.title,
+      author: article.author || '',
+      digest: article.digest || '',
+      content: article.content,
+      content_source_url: article.sourceUrl || '',
+      thumb_media_id: article.thumbMediaId,
+      need_open_comment: article.openComment ? 1 : 0,
+      only_fans_can_comment: 0,
+    };
+  }
+
   function imageForm(file) {
     const form = new FormData();
     form.append('media', new Blob([file.bytes], { type: file.mime }), file.filename);
@@ -111,26 +130,38 @@ function createWechatClient({ fetch, FormData, Blob, apiBase = 'https://api.weix
     },
     /** 新建草稿，返回草稿的 media_id */
     async addDraft(credentials, article) {
-      const payload = {
-        articles: [{
-          article_type: 'news',
-          title: article.title,
-          author: article.author || '',
-          digest: article.digest || '',
-          content: article.content,
-          content_source_url: article.sourceUrl || '',
-          thumb_media_id: article.thumbMediaId,
-          need_open_comment: article.openComment ? 1 : 0,
-          only_fans_can_comment: 0,
-        }],
-      };
-      const body = await call(credentials, '/cgi-bin/draft/add', () => ({
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json; charset=utf-8' },
-        body: JSON.stringify(payload),
-      }));
+      const body = await call(credentials, '/cgi-bin/draft/add', () => jsonInit({ articles: [toArticle(article)] }));
       if (!body.media_id) throw new Error('草稿创建后没有拿到 media_id。');
       return body.media_id;
+    },
+    /** 覆盖已有草稿（只有一篇图文，index 固定 0） */
+    async updateDraft(credentials, mediaId, article) {
+      await call(credentials, '/cgi-bin/draft/update', () => jsonInit({ media_id: mediaId, index: 0, articles: toArticle(article) }));
+      return mediaId;
+    },
+    /** 草稿是否还在（被人在后台删掉、或者已经发表，都会取不到） */
+    async draftExists(credentials, mediaId) {
+      try {
+        await call(credentials, '/cgi-bin/draft/get', () => jsonInit({ media_id: mediaId }));
+        return true;
+      } catch (error) {
+        if (error instanceof WechatError) return false;
+        throw error;
+      }
+    },
+    /**
+     * 有上次的草稿就覆盖它，免得草稿箱里一篇文章堆好几份；
+     * 那篇草稿已经不在了（删了或发表了）就新建一篇。返回 { mediaId, updated }。
+     */
+    async saveDraft(credentials, article, mediaId) {
+      if (mediaId) {
+        try {
+          return { mediaId: await this.updateDraft(credentials, mediaId, article), updated: true };
+        } catch (error) {
+          if (!(error instanceof WechatError) || await this.draftExists(credentials, mediaId)) throw error;
+        }
+      }
+      return { mediaId: await this.addDraft(credentials, article), updated: false };
     },
   };
 }

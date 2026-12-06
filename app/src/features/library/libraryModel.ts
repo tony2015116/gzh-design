@@ -9,6 +9,12 @@ export interface ArticleMeta {
   /** 「阅读原文」链接 */
   sourceUrl?: string;
   openComment?: boolean;
+  /** 上次推送到草稿箱得到的 media_id，下次推送覆盖这篇 */
+  draftMediaId?: string;
+  /** 那篇草稿属于哪个公众号（换了公众号就不能覆盖） */
+  draftAppId?: string;
+  /** 上次推送的时间 */
+  draftPushedAt?: number;
 }
 
 export interface Article {

@@ -63,6 +63,33 @@ test('draft payload matches the draft/add interface', async () => {
   assert.ok(String(calls[1].init.body).includes('正文'), 'Chinese is sent as UTF-8, not escaped');
 });
 
+test('saveDraft overwrites the previous draft when it still exists', async () => {
+  const { client, calls } = fakeWechat([token('T'), () => ({ errcode: 0, errmsg: 'ok' })]);
+  const article = { title: '标题', content: '<p>正文</p>', thumbMediaId: 'COVER' };
+  assert.deepEqual(await client.saveDraft(credentials, article, 'OLD'), { mediaId: 'OLD', updated: true });
+  assert.match(calls[1].url, /draft\/update/);
+  const body = JSON.parse(String(calls[1].init.body));
+  assert.equal(body.media_id, 'OLD');
+  assert.equal(body.index, 0);
+  assert.equal(body.articles.thumb_media_id, 'COVER');
+});
+
+test('saveDraft creates a new draft when the old one is gone, but not on other errors', async () => {
+  const article = { title: '标题', content: '<p>正文</p>', thumbMediaId: 'COVER' };
+  const gone = fakeWechat([token('T'), () => ({ errcode: 40007, errmsg: 'invalid media_id' }), () => ({ errcode: 40007, errmsg: 'invalid media_id' }), () => ({ media_id: 'NEW' })]);
+  assert.deepEqual(await gone.client.saveDraft(credentials, article, 'OLD'), { mediaId: 'NEW', updated: false });
+  assert.match(gone.calls[2].url, /draft\/get/);
+  assert.match(gone.calls[3].url, /draft\/add/);
+
+  // 草稿还在、更新却失败（比如正文不合法）：照实报错，不偷偷新建
+  const invalid = fakeWechat([token('T'), () => ({ errcode: 45166, errmsg: 'invalid content' }), () => ({ news_item: [] })]);
+  await assert.rejects(invalid.client.saveDraft(credentials, article, 'OLD'), /45166/);
+  assert.equal(invalid.calls.length, 3);
+
+  const fresh = fakeWechat([token('T'), () => ({ media_id: 'FIRST' })]);
+  assert.deepEqual(await fresh.client.saveDraft(credentials, article), { mediaId: 'FIRST', updated: false });
+});
+
 test('errors explain what to do, including the IP to whitelist', async () => {
   const { client } = fakeWechat([() => ({ errcode: 40164, errmsg: 'invalid ip 203.0.113.7 ipv6 ::ffff:203.0.113.7, not in whitelist rid: x' })]);
   await assert.rejects(client.testConnection(credentials), /203\.0\.113\.7.*IP 白名单/);

@@ -141,9 +141,9 @@ function registerWechatHandlers() {
   });
   handle('wechat:upload-image', (file) => wechat.uploadContentImage(requireCredentials(), checkFile(file)));
   handle('wechat:upload-cover', (file) => wechat.uploadCover(requireCredentials(), checkFile(file)));
-  handle('wechat:add-draft', (article) => {
+  handle('wechat:save-draft', (article, mediaId) => {
     if (!article?.title || !article?.content || !article?.thumbMediaId) throw new Error('标题、正文和封面都不能为空。');
-    return wechat.addDraft(requireCredentials(), article);
+    return wechat.saveDraft(requireCredentials(), article, typeof mediaId === 'string' && mediaId ? mediaId : undefined);
   });
 }
 
