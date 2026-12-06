@@ -26,6 +26,7 @@ import { WorkbenchShell } from '../components/workbench/WorkbenchShell';
 import { ArticleImages } from '../features/images/ArticleImages';
 import { ImportArticleModal, type PendingArticleImport } from '../components/ui/ImportArticleModal';
 import { ImportUrlDialog } from '../features/import/ImportUrlDialog';
+import { SniffSchemeDialog } from '../features/import/SniffSchemeDialog';
 import { atomicDraftWrite, draftKeys } from '../services/draftScope';
 import { UiSkinControl } from '../components/workbench/UiSkinControl';
 import { analyzeAiTypesetOutput } from '../ai/aiOutputCheck';
@@ -228,6 +229,7 @@ function TypesetterView() {
   const [undoSnapshot, setUndoSnapshot] = useState<UndoSnapshot | null>(()=>loadUndoSnapshot());
   const [pendingImport, setPendingImport] = useState<PendingArticleImport | null>(null);
   const [showUrlImport, setShowUrlImport] = useState(false);
+  const [showSniff, setShowSniff] = useState(false);
   const [importError, setImportError] = useState('');
   const [pendingAiResult, setPendingAiResult] = useState<{
     original: string;
@@ -966,6 +968,7 @@ function TypesetterView() {
                 onSaveAs={handleSaveAsStyleScheme}
                 onResetEditing={handleResetEditingStyleScheme}
                 onImport={handleImportCustomStyleSchemes}
+                onSniff={() => setShowSniff(true)}
                 onExport={handleExportCustomStyleSchemes}
               />
               <TypographyControl
@@ -1058,6 +1061,26 @@ function TypesetterView() {
       </main>
       </WorkbenchShell>
 
+      {showSniff && (
+        <SniffSchemeDialog
+          base={currentStyleSelection}
+          onClose={() => setShowSniff(false)}
+          onSave={(result) => {
+            setShowSniff(false);
+            const selection = result.selection;
+            const scheme = createCustomStyleScheme(`仿·${result.title.slice(0, 14)}`, selection, {
+              paper: selection.layoutId === 'dark' ? '#0F172A' : '#FFFFFF',
+              ink: selection.layoutId === 'dark' ? '#E2E8F0' : '#1F2937',
+              accent: (THEMES[selection.themeId] || DEFAULT_THEME).primary,
+              soft: selection.emphasis.color,
+            });
+            scheme.description = '从公众号文章读出的排版';
+            updateCustomStyleSchemes((current) => [scheme, ...current]);
+            handleApplyStyleScheme(scheme);
+            pushToast('success', '方案已生成并套用', `“${scheme.name}”已加入我的方案，可以继续微调后保存。`);
+          }}
+        />
+      )}
       {showUrlImport && (
         <ImportUrlDialog
           onClose={() => setShowUrlImport(false)}

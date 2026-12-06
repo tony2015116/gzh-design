@@ -12,6 +12,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Palette,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -34,6 +35,8 @@ interface StyleSchemeControlProps {
   onResetEditing: () => void;
   onImport: (raw: string) => void;
   onExport: () => void;
+  /** 打开「从公众号文章生成方案」 */
+  onSniff?: () => void;
 }
 
 interface SchemeCardProps {
@@ -134,6 +137,7 @@ export function StyleSchemeControl({
   onResetEditing,
   onImport,
   onExport,
+  onSniff,
 }: StyleSchemeControlProps) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<'featured' | 'mine'>('featured');
@@ -350,6 +354,17 @@ export function StyleSchemeControl({
                   <Upload className="h-3 w-3" />
                   导入
                 </button>
+                {onSniff && (
+                  <button
+                    type="button"
+                    onClick={() => { setOpen(false); onSniff(); }}
+                    title="粘贴一篇公众号文章链接，照着它的排版生成方案"
+                    className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-medium text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                  >
+                    <Palette className="h-3 w-3" />
+                    从文章生成
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={onExport}
