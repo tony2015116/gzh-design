@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CheckCircle2, Loader2, PlugZap, XCircle } from 'lucide-react';
-import { checkGithubConfig, checkPicgoConfig, githubImageUrls, type GithubConfig, type PicgoConfig } from '../../services/imageUpload';
+import { checkPicgoConfig, type PicgoConfig } from '../../services/imageUpload';
 
 const inputClass = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500';
 
@@ -50,7 +50,7 @@ export function PicgoSettings({ value, onChange }: { value: PicgoConfig; onChang
   return (
     <div className="space-y-3">
       <div className="rounded-lg border border-sky-100 bg-sky-50 p-3 text-xs leading-5 text-sky-800">
-        图片交给正在运行的 PicGo 上传，使用 PicGo 里配好的图床（比如 GitHub）。需要 PicGo 2.4 及以上，并在「PicGo 设置 → 设置 Server」中开启 Server；推荐 PicGo 3.x。
+        正文图片统一交给正在运行的 PicGo 上传，使用 PicGo 里配好的图床（比如 GitHub），正文里只留图片链接。粘贴截图、AI 配图和信息图都走这里；PicGo 没打开时图片不会插入，会提示原因。需要 PicGo 2.4 及以上，并在「PicGo 设置 → 设置 Server」中开启 Server；推荐 PicGo 3.x。
       </div>
       <Field label="PicGo 上传地址" hint="一般不用改。PicGo 里改过端口的话，这里同步改。">
         <input className={inputClass} value={value.url} onChange={(event) => onChange({ ...value, url: event.target.value })} placeholder="http://127.0.0.1:36677/upload" />
@@ -62,36 +62,6 @@ export function PicgoSettings({ value, onChange }: { value: PicgoConfig; onChang
         <input className={inputClass} value={value.configName} onChange={(event) => onChange({ ...value, configName: event.target.value })} />
       </Field>
       <CheckButton run={() => checkPicgoConfig(value)} />
-    </div>
-  );
-}
-
-export function GithubSettings({ value, onChange }: { value: GithubConfig; onChange: (next: GithubConfig) => void }) {
-  const example = value.repo.trim() ? githubImageUrls(value, 'luobo-20261201-120000-abcd.jpg').publicUrl : '';
-  return (
-    <div className="space-y-3">
-      <div className="rounded-lg border border-sky-100 bg-sky-50 p-3 text-xs leading-5 text-sky-800">
-        不需要打开 PicGo，直接上传到 GitHub 仓库。照着 PicGo「GitHub 图床」里的设置填写，生成的链接格式和 PicGo 一样。
-      </div>
-      <Field label="仓库名" hint="格式：用户名/仓库名">
-        <input className={inputClass} value={value.repo} onChange={(event) => onChange({ ...value, repo: event.target.value })} placeholder="tony2015116/images" />
-      </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="分支">
-          <input className={inputClass} value={value.branch} onChange={(event) => onChange({ ...value, branch: event.target.value })} placeholder="main" />
-        </Field>
-        <Field label="存储路径">
-          <input className={inputClass} value={value.path} onChange={(event) => onChange({ ...value, path: event.target.value })} placeholder="img/" />
-        </Field>
-      </div>
-      <Field label="Token" hint="建议用只授权这个图床仓库、只开 Contents 读写权限的 fine-grained token。Token 只保存在本机。">
-        <input className={inputClass} type="password" value={value.token} onChange={(event) => onChange({ ...value, token: event.target.value })} placeholder="github_pat_…" />
-      </Field>
-      <Field label="自定义域名（可选）" hint="例如 https://cdn.jsdelivr.net/gh/用户名/仓库名@main。留空则使用 raw.githubusercontent.com 链接。">
-        <input className={inputClass} value={value.customUrl} onChange={(event) => onChange({ ...value, customUrl: event.target.value })} />
-      </Field>
-      {example && <p className="break-all text-[11px] leading-5 text-gray-500">图片链接示例：{example}</p>}
-      <CheckButton run={() => checkGithubConfig(value)} />
     </div>
   );
 }

@@ -40,7 +40,6 @@ import {
   type UndoSnapshot,
 } from '../services/draftStorage';
 import { Preview } from '../components/preview/Preview';
-import { collectImageSources, inlineCachedImages, isRemoteInlineAvailable, warmRemoteImages } from '../services/remoteImages';
 import { createScrollSync, getTextareaLineTops, type ScrollSyncController } from '../features/layout/scrollSync';
 import { waitForPreviewSettled } from '../components/preview/previewSync';
 import { buildWechatCopyRoot, copyWechatArticle } from '../core/wechatExport';
@@ -65,7 +64,7 @@ import { WriterProfileModal } from '../components/ui/WriterProfileModal';
 import { ProfileFeedback } from '../components/ui/ProfileFeedback';
 import { clearLearningBaseline, setLearningBaseline } from '../profile/writerProfile';
 import { IMAGE_MODEL_KEY, loadImageModel } from '../services/aiImage';
-import { GithubSettings, PicgoSettings } from '../components/ui/ImageHostSettings';
+import { PicgoSettings } from '../components/ui/ImageHostSettings';
 import { SkillCenterModal } from '../components/ui/SkillCenterModal';
 import { SkillResultModal } from '../components/ui/SkillResultModal';
 import { getSkillSource, importSkillFile, removeImportedSkill, saveSkillDraft, setImportedSkillOutput } from '../skills/registry';
@@ -104,17 +103,7 @@ import {
 import type { StyleScheme } from '../core/styleScheme';
 import { DEFAULT_THEME, THEMES } from '../core/theme';
 import type { Theme } from '../core/theme';
-import {
-  loadCdnConfig,
-  loadGithubConfig,
-  loadPicgoConfig,
-  loadUploadMode,
-  saveCdnConfig,
-  saveGithubConfig,
-  savePicgoConfig,
-  saveUploadMode,
-} from '../services/imageUpload';
-import type { UploadMode } from '../services/imageUpload';
+import { loadPicgoConfig, savePicgoConfig } from '../services/imageUpload';
 
 const defaultMarkdown = `# 01 | 完整排版演示 | /// MARKDOWN GUIDE
 
@@ -277,14 +266,7 @@ function TypesetterView() {
   const [editingSchemeId, setEditingSchemeId] = useState<string | null>(null);
   const [settingsTab, setSettingsTab] = useState<'ai' | 'cdn' | 'wechat'>('ai');
 
-  const [uploadMode, setUploadMode] = useState<UploadMode>(loadUploadMode());
-  const savedCdn = loadCdnConfig();
-  const [cdnUploadUrl, setCdnUploadUrl] = useState(savedCdn?.uploadUrl || '');
-  const [cdnFieldName, setCdnFieldName] = useState(savedCdn?.fieldName || 'file');
-  const [cdnHeaders, setCdnHeaders] = useState(savedCdn?.headers || '');
-  const [cdnResponsePath, setCdnResponsePath] = useState(savedCdn?.responsePath || 'data.url');
   const [picgoConfig, setPicgoConfig] = useState(() => loadPicgoConfig());
-  const [githubConfig, setGithubConfig] = useState(() => loadGithubConfig());
 
   const [toastItems, setToastItems] = useState<ToastItem[]>([]);
   const [showImageExportPanel, setShowImageExportPanel] = useState(false);
@@ -347,7 +329,7 @@ function TypesetterView() {
       setDraftSaveState(ok ? 'saved' : 'error');
       if (!ok && !draftSaveFailedRef.current) {
         draftSaveFailedRef.current = true;
-        pushToast('error', '草稿自动保存失败', '浏览器本地存储已满（base64 图片很占空间），建议改用图床上传图片。');
+        pushToast('error', '草稿自动保存失败', '浏览器本地存储已满。正文里如果还有旧的 Base64 图片，可以在「文章图片」里一键传到 PicGo 图床。');
       } else if (ok) {
         draftSaveFailedRef.current = false;
       }
@@ -559,16 +541,6 @@ function TypesetterView() {
 
   useEffect(() => () => scrollSyncRef.current?.dispose(), []);
 
-  // 桌面版：正文里的外链图在后台预取成 data URI，复制时直接内嵌（见 services/remoteImages.ts）
-  useEffect(() => {
-    if (!isRemoteInlineAvailable()) return;
-    const timer = window.setTimeout(() => {
-      const element = document.getElementById('wechat-article-preview');
-      if (element) void warmRemoteImages(collectImageSources(element));
-    }, 800);
-    return () => window.clearTimeout(timer);
-  }, [markdown]);
-
   const handleEditorScroll = () => scrollSyncRef.current?.onEditorScroll();
   const handlePreviewScroll = () => scrollSyncRef.current?.onPreviewScroll();
 
@@ -581,8 +553,6 @@ function TypesetterView() {
     await waitForPreviewSettled(element);
     const { root, issues } = buildWechatCopyRoot(element);
     if (issues.length) console.warn('[公众号兼容检查]', issues);
-    // 外链图换成预取好的 data URI，避开图床防盗链；同步完成，不耽误剪贴板权限
-    const remoteImages = inlineCachedImages(root);
     const method = await copyWechatArticle(root);
     if (method === 'failed') {
       pushToast('error', '复制失败', '请重试，或检查浏览器剪贴板权限。');
@@ -598,8 +568,7 @@ function TypesetterView() {
       const pending = blockingIssues(publishReport);
       pushToast('info', `已复制，发布前还有 ${pending.length} 项要看一下`, pending.slice(0, 2).map((issue) => issue.title).join('；') + '。点编辑区右上角查看。');
     }
-    else if (remoteImages.pending) pushToast('info', '已复制，部分外链图片还在下载', `有 ${remoteImages.pending} 张外链图片这次按原地址复制；稍等几秒再复制一次，就会内嵌进正文，避开图床防盗链。`);
-    else pushToast('success', '复制成功', remoteImages.inlined ? `公众号富文本已复制到剪贴板，${remoteImages.inlined} 张外链图片已内嵌。` : '公众号富文本已复制到剪贴板。');
+    else pushToast('success', '复制成功', '公众号富文本已复制到剪贴板。');
     writerProfile.learnFromEdits(latestMarkdown.current);
   };
 
@@ -795,15 +764,7 @@ function TypesetterView() {
     localStorage.setItem('openai_model', apiModel);
     localStorage.setItem(IMAGE_MODEL_KEY, imageModel.trim());
 
-    saveUploadMode(uploadMode);
     savePicgoConfig(picgoConfig);
-    saveGithubConfig(githubConfig);
-    saveCdnConfig({
-      uploadUrl: cdnUploadUrl,
-      fieldName: cdnFieldName || 'file',
-      headers: cdnHeaders,
-      responsePath: cdnResponsePath || 'data.url',
-    });
 
     setShowSettings(false);
   };
@@ -944,7 +905,7 @@ function TypesetterView() {
               onChange={setMarkdown}
               editorRef={editorRef}
               onScroll={handleEditorScroll}
-              onUploadFallback={(reason) => pushToast('error', '图片没有传到图床', `已先嵌成 Base64。${reason}`)}
+              onUploadError={(reason) => pushToast('error', '图片没有传到 PicGo 图床', reason)}
             />
           </div>
         </section>
@@ -1119,7 +1080,7 @@ function TypesetterView() {
                     : 'text-gray-500 hover:text-gray-700'
                 }`}
               >
-                图片上传
+                PicGo 图床
               </button>
               <button
                 onClick={() => setSettingsTab('wechat')}
@@ -1193,88 +1154,8 @@ function TypesetterView() {
             )}
 
             {settingsTab === 'cdn' && (
-              <div className="mb-4 space-y-3">
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-gray-700">上传模式</label>
-                  <div className="flex space-x-1 rounded-lg bg-gray-100 p-1">
-                    {([
-                      { key: 'base64' as UploadMode, label: 'Base64' },
-                      { key: 'picgo' as UploadMode, label: 'PicGo' },
-                      { key: 'github' as UploadMode, label: 'GitHub 直传' },
-                      { key: 'custom' as UploadMode, label: '自定义接口' },
-                    ]).map((mode) => (
-                      <button
-                        key={mode.key}
-                        onClick={() => setUploadMode(mode.key)}
-                        className={`flex-1 rounded-md py-1.5 text-xs font-medium transition-colors ${
-                          uploadMode === mode.key
-                            ? 'bg-white text-gray-800 shadow-sm'
-                            : 'text-gray-500 hover:text-gray-700'
-                        }`}
-                      >
-                        {mode.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {uploadMode === 'picgo' && <PicgoSettings value={picgoConfig} onChange={setPicgoConfig} />}
-                {uploadMode === 'github' && <GithubSettings value={githubConfig} onChange={setGithubConfig} />}
-
-                {uploadMode === 'custom' && (
-                  <>
-                    <div>
-                      <label className="mb-1 block text-sm font-medium text-gray-700">
-                        上传接口 URL <span className="text-red-400">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        value={cdnUploadUrl}
-                        onChange={(event) => setCdnUploadUrl(event.target.value)}
-                        placeholder="https://upload.example.com/v1/image"
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-sm font-medium text-gray-700">图片字段名</label>
-                      <input
-                        type="text"
-                        value={cdnFieldName}
-                        onChange={(event) => setCdnFieldName(event.target.value)}
-                        placeholder="file"
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-sm font-medium text-gray-700">额外请求头（JSON）</label>
-                      <input
-                        type="text"
-                        value={cdnHeaders}
-                        onChange={(event) => setCdnHeaders(event.target.value)}
-                        placeholder='{"Authorization":"Bearer xxx"}'
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 font-mono text-sm outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-sm font-medium text-gray-700">URL 提取路径</label>
-                      <input
-                        type="text"
-                        value={cdnResponsePath}
-                        onChange={(event) => setCdnResponsePath(event.target.value)}
-                        placeholder="data.url"
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 font-mono text-sm outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
-                      />
-                    </div>
-                  </>
-                )}
-
-                {uploadMode === 'base64' && (
-                  <div className="rounded-lg border border-amber-100 bg-amber-50 p-3">
-                    <p className="text-xs text-amber-700">
-                      Base64 模式无需任何上传配置，但会显著增大文章体积，粘贴到公众号后图片也不一定能显示。用 PicGo 或 GitHub 图床更稳妥。
-                    </p>
-                  </div>
-                )}
+              <div className="mb-4">
+                <PicgoSettings value={picgoConfig} onChange={setPicgoConfig} />
               </div>
             )}
 

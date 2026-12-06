@@ -1,16 +1,10 @@
 /**
- * 外链图片转内嵌（data URI），用在复制到公众号和导出图片之前。
+ * 导出长图 / 切片前，把预览里的外链图临时换成 data URI。
  *
- * 粘贴到公众号时，后台会自己去抓正文里的 https 图片再转存。大多数图床没问题，
- * 但只要有一家开了防盗链，公众号抓不到，粘进去就是一排裂图，往往发布后才发现。
- * 导出长图更严格：html-to-image 只能画出同源或允许跨域的图，外链图常常直接是空白。
- *
- * 页面里读不到跨域图片的字节；桌面版由主进程下载（不受同源策略限制，也不带 Referer），
- * 再转成 data URI。下载不到的保持原样：内嵌只是提高成功率，一张图失败不该拦住整篇复制。
- *
- * 复制走的是浏览器选区 + execCommand('copy')，中间不能 await 网络，否则会丢掉
- * 用户点击带来的剪贴板权限。所以图片在正文变化后就在后台预取（warmRemoteImages），
- * 复制时只用已经取好的（inlineCachedImages），没取到的这次原样复制、下次就有了。
+ * html-to-image 只能画出同源或允许跨域的图片，外链图（包括 PicGo 图床上的图）常常在导出的图里是空白。
+ * 页面里读不到跨域图片的字节；桌面版由主进程下载（不受同源策略限制），转成 data URI 只用于这次绘制，
+ * 画完立刻换回原地址，正文和复制出去的内容里都不会出现 Base64。
+ * 下载不到的保持原样：一张图失败不该拦住整张导出。
  */
 import { getWechatBridge, sniffMime, unwrap } from './wechatDraft';
 import { blobToDataUrl, prepareImage } from './imagePrepare';
@@ -69,35 +63,6 @@ export function warmRemoteImages(sources: Iterable<string>): Promise<void> {
   if (!isRemoteInlineAvailable()) return Promise.resolve();
   const jobs = [...new Set(sources)].filter(needsInline).map((src) => loadRemoteImage(src));
   return Promise.all(jobs).then(() => undefined);
-}
-
-export function collectImageSources(root: ParentNode): string[] {
-  return [...root.querySelectorAll<HTMLImageElement>('img')]
-    .map((image) => image.getAttribute('src'))
-    .filter(needsInline);
-}
-
-/**
- * 把 root（复制用的副本）里已经取好的外链图换成 data URI，同步完成。
- * 返回换了几张、还有几张没取到（顺手开始取，下次复制就能用上）。
- */
-export function inlineCachedImages(root: ParentNode): { inlined: number; pending: number } {
-  let inlined = 0;
-  let pending = 0;
-  root.querySelectorAll<HTMLImageElement>('img').forEach((image) => {
-    const src = image.getAttribute('src');
-    if (!needsInline(src)) return;
-    const dataUrl = cache.get(src);
-    if (dataUrl) {
-      image.setAttribute('src', dataUrl);
-      image.removeAttribute('srcset');
-      inlined++;
-    } else if (dataUrl === undefined && isRemoteInlineAvailable()) {
-      pending++;
-      void loadRemoteImage(src);
-    }
-  });
-  return { inlined, pending };
 }
 
 /**

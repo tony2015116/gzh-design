@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { hasRemoteUpload, uploadImageBlob } from '../../services/imageUpload';
-import { blobToDataUrl, prepareImage } from '../../services/imagePrepare';
+import { uploadImageBlob } from '../../services/imageUpload';
+import { prepareImage } from '../../services/imagePrepare';
 import { getTextareaLineTops } from '../../features/layout/scrollSync';
 
 interface EditorProps {
@@ -8,8 +8,8 @@ interface EditorProps {
   onChange: (value: string) => void;
   editorRef?: React.Ref<HTMLTextAreaElement>;
   onScroll?: React.UIEventHandler<HTMLTextAreaElement>;
-  /** 图床上传失败、已改用 Base64 时通知用户 */
-  onUploadFallback?: (reason: string) => void;
+  /** 图片没能传到 PicGo 图床时通知用户（正文里不会留下这张图） */
+  onUploadError?: (reason: string) => void;
 }
 
 /** 行号栏每行的默认高度，和 textarea 的 leading-6 一致 */
@@ -42,7 +42,7 @@ function replaceRange(textarea: HTMLTextAreaElement, start: number, end: number,
   }
 }
 
-export const Editor: React.FC<EditorProps> = ({ value, onChange, editorRef, onScroll, onUploadFallback }) => {
+export const Editor: React.FC<EditorProps> = ({ value, onChange, editorRef, onScroll, onUploadError }) => {
   const gutterRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [rowHeights, setRowHeights] = useState<number[]>([]);
@@ -89,41 +89,27 @@ export const Editor: React.FC<EditorProps> = ({ value, onChange, editorRef, onSc
   };
 
   /**
-   * 粘贴图片：先插一个占位，处理完再换成真正的图片语法。
-   * Base64 用引用式链接放在文末，正文里只留一行 ![截图][image-xxx]，编辑区不会被几 MB 的字符淹没。
+   * 粘贴图片：先插一个占位，交给 PicGo 上传，拿到链接再换成图片语法。
+   * 上传失败就把占位删掉并提示原因，不再嵌成 Base64。
    */
   const handleImage = async (file: File, textarea: HTMLTextAreaElement, start: number, end: number) => {
     const id = Math.random().toString(36).substring(2, 8);
-    const placeholder = `![处理中...](uploading-${id})`;
+    const placeholder = `![上传中...](uploading-${id})`;
     replaceRange(textarea, start, end, `${placeholder}\n`, onChange);
 
     let blob: Blob = file;
     try {
       blob = await prepareImage(file);
     } catch {
-      // 解码失败就用原文件，至少不丢图
+      // 解码失败就把原文件交给 PicGo，由它判断
     }
 
-    if (hasRemoteUpload()) {
-      try {
-        const remoteUrl = await uploadImageBlob(blob);
-        replacePlaceholder(textarea, placeholder, `![图片](${remoteUrl})`);
-        return;
-      } catch (err) {
-        console.warn('Upload failed, falling back to base64:', err);
-        onUploadFallback?.(err instanceof Error ? err.message : String(err));
-      }
-    }
-
-    const dataUrl = await blobToDataUrl(blob);
-    const refName = `image-${id}`;
-    replacePlaceholder(textarea, placeholder, `![截图][${refName}]`);
-    const tail = textarea.value.length;
-    replaceRange(textarea, tail, tail, `\n\n[${refName}]: ${dataUrl}\n`, onChange);
-    const at = textarea.value.indexOf(`![截图][${refName}]`);
-    if (at >= 0) {
-      const caret = at + `![截图][${refName}]`.length;
-      textarea.setSelectionRange(caret, caret);
+    try {
+      const remoteUrl = await uploadImageBlob(blob);
+      replacePlaceholder(textarea, placeholder, `![图片](${remoteUrl})`);
+    } catch (err) {
+      replacePlaceholder(textarea, `${placeholder}\n`, '');
+      onUploadError?.(err instanceof Error ? err.message : String(err));
     }
   };
 

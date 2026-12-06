@@ -1,7 +1,8 @@
 // AI 生图：调用 OpenAI 兼容的 /images/generations 接口，为场景图、封面图生成插画。
 // 生成的图片和粘贴的截图走同一套处理：压缩；配置了图床就上传换成公开链接，否则嵌成 Base64。
 import type { IllustrationPlanItem } from './illustrationService';
-import { compressImageToBlob, hasRemoteUpload, uploadImageBlob } from './imageUpload';
+import { uploadImageBlob } from './imageUpload';
+import { prepareImage } from './imagePrepare';
 
 export const IMAGE_MODEL_KEY = 'openai_image_model';
 
@@ -52,13 +53,6 @@ function base64ToBlob(data: string, type = 'image/png'): Blob {
   return new Blob([bytes], { type });
 }
 
-const blobToDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve(String(reader.result));
-  reader.onerror = () => reject(new Error('无法读取生成的图片'));
-  reader.readAsDataURL(blob);
-});
-
 export interface GenerateImageOptions {
   apiKey: string;
   baseUrl: string;
@@ -93,16 +87,8 @@ export async function generateImage({ apiKey, baseUrl, model, prompt, size = '15
   return await download.blob();
 }
 
-/** 压缩后上传图床；没有配置图床或上传失败时返回 Base64，并带回失败原因 */
-export async function storeGeneratedImage(blob: Blob): Promise<{ src: string; uploaded: boolean; uploadError?: string }> {
-  const compressed = await compressImageToBlob(new File([blob], 'ai-illustration.png', { type: blob.type || 'image/png' }), 1280, 0.85);
-  let uploadError: string | undefined;
-  if (hasRemoteUpload()) {
-    try {
-      return { src: await uploadImageBlob(compressed), uploaded: true };
-    } catch (error) {
-      uploadError = error instanceof Error ? error.message : String(error);
-    }
-  }
-  return { src: await blobToDataUrl(compressed), uploaded: false, uploadError };
+/** 按预算处理后交给 PicGo 上传，返回图片链接；上传失败直接抛错，不再退回 Base64 */
+export async function storeGeneratedImage(blob: Blob): Promise<string> {
+  const prepared = await prepareImage(blob.type ? blob : new Blob([blob], { type: 'image/png' }));
+  return await uploadImageBlob(prepared);
 }

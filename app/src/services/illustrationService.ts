@@ -1,4 +1,5 @@
-import { hasRemoteUpload, uploadImageBlob } from './imageUpload';
+import { uploadImageBlob } from './imageUpload';
+import { dataUrlToBlob } from '../features/images/uploadEmbedded';
 import { buildImagePrompt, generateImage, loadImageModel, storeGeneratedImage } from './aiImage';
 import { resolveChatEndpoint } from '../ai/chatCompletion';
 
@@ -1562,42 +1563,48 @@ async function createLocalIllustrationJob(request: IllustrationJobRequest): Prom
   const config = getLocalAiConfig();
   const warnings: string[] = [];
 
-  const renderInfographic = async (item: IllustrationPlanItem): Promise<IllustrationJobItem> => {
+  const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+  /** 信息图在本机画好后交给 PicGo；传不上去就跳过这一张，不嵌 Base64 */
+  const renderInfographic = async (item: IllustrationPlanItem): Promise<IllustrationJobItem | null> => {
     const structuredSpec = item.engine === 'html_infographic'
       ? await buildStructuredSpecWithLocalModel(item, request.markdown)
       : undefined;
     const svg = buildInfographicSvg(item, request.markdown, structuredSpec);
     const dataUrl = await rasterizeSvgToPngDataUrl(svg);
-    let imageUrl = dataUrl;
-    if (hasRemoteUpload()) {
-      try {
-        // 信息图保留 PNG（文字清晰），不转 JPEG
-        imageUrl = await uploadImageBlob(await (await fetch(dataUrl)).blob());
-      } catch (error) {
-        warnings.push(`「${item.anchorLabel}」的信息图没有传到图床，已嵌成 Base64：${error instanceof Error ? error.message : String(error)}`);
-      }
+    try {
+      // 信息图保留 PNG（文字清晰），不转 JPEG
+      const imageUrl = await uploadImageBlob(dataUrlToBlob(dataUrl));
+      return { ...item, imageUrl, status: 'completed', source: 'infographic' };
+    } catch (error) {
+      warnings.push(`「${item.anchorLabel}」的信息图没有传到 PicGo 图床，已跳过：${reason(error)}`);
+      return null;
     }
-    return { ...item, imageUrl, status: 'completed', source: 'infographic' };
   };
 
-  const items: IllustrationJobItem[] = await Promise.all(selectedItems.map(async (item) => {
+  const results = await Promise.all(selectedItems.map(async (item): Promise<IllustrationJobItem | null> => {
     if (item.engine !== 'http_image' || !imageModel || !config.apiKey) return renderInfographic(item);
+    let blob: Blob;
     try {
-      const blob = await generateImage({
+      blob = await generateImage({
         apiKey: config.apiKey,
         baseUrl: config.baseUrl,
         model: imageModel,
         prompt: buildImagePrompt(item, request.accentColor),
       });
-      const stored = await storeGeneratedImage(blob);
-      if (stored.uploadError) warnings.push(`「${item.anchorLabel}」的 AI 配图没有传到图床，已嵌成 Base64：${stored.uploadError}`);
-      return { ...item, imageUrl: stored.src, status: 'completed' as const, source: 'ai' as const };
     } catch (error) {
-      warnings.push(`「${item.anchorLabel}」的 AI 生图失败，已改用信息图：${error instanceof Error ? error.message : String(error)}`);
+      warnings.push(`「${item.anchorLabel}」的 AI 生图失败，已改用信息图：${reason(error)}`);
       return renderInfographic(item);
     }
+    try {
+      const imageUrl = await storeGeneratedImage(blob);
+      return { ...item, imageUrl, status: 'completed' as const, source: 'ai' as const };
+    } catch (error) {
+      warnings.push(`「${item.anchorLabel}」的 AI 配图没有传到 PicGo 图床，已跳过：${reason(error)}`);
+      return null;
+    }
   }));
-
+  const items = results.filter((item): item is IllustrationJobItem => item !== null);
 
   return {
     id: `local-job-${Date.now()}`,

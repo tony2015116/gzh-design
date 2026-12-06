@@ -1,4 +1,4 @@
-// 把正文里嵌成 Base64 的图片批量传到图床，换成公开链接。上传函数由调用方注入，便于测试。
+// 把正文里嵌成 Base64 的图片（旧文章或导入的 Markdown 里会有）批量传到 PicGo 图床，换成公开链接。上传函数由调用方注入，便于测试。
 import { findArticleImages, replaceArticleImage } from './imageReferences';
 
 export const isEmbeddedImage = (src: string) => /^data:image\//i.test(src.trim());
@@ -9,7 +9,7 @@ export interface UploadEmbeddedResult {
   failed: string[];
 }
 
-function dataUrlToBlob(dataUrl: string): Blob {
+export function dataUrlToBlob(dataUrl: string): Blob {
   const [header, data = ''] = dataUrl.split(',', 2);
   const type = header.match(/^data:([^;,]+)/i)?.[1] || 'image/png';
   const binary = header.includes(';base64') ? atob(data) : decodeURIComponent(data);

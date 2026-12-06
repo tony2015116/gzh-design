@@ -1,18 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { githubImageUrls, parsePicgoResponse, DEFAULT_GITHUB_CONFIG } from '../src/services/imageUpload';
+import { parsePicgoResponse, uploadImageBlob } from '../src/services/imageUpload';
 import { uploadEmbeddedImages } from '../src/features/images/uploadEmbedded';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
-test('GitHub URLs match PicGo: raw.githubusercontent by default, custom domain when set', () => {
-  const base = { ...DEFAULT_GITHUB_CONFIG, repo: 'tony/images', branch: 'main', path: 'img/', token: 't' };
-  const raw = githubImageUrls(base, 'a b.jpg');
-  assert.equal(raw.publicUrl, 'https://raw.githubusercontent.com/tony/images/main/img/a b.jpg');
-  assert.equal(raw.apiUrl, 'https://api.github.com/repos/tony/images/contents/img/a%20b.jpg');
-  const cdn = githubImageUrls({ ...base, customUrl: 'https://cdn.jsdelivr.net/gh/tony/images@main/' }, 'x.png');
-  assert.equal(cdn.publicUrl, 'https://cdn.jsdelivr.net/gh/tony/images@main/img/x.png');
-  assert.equal(githubImageUrls({ ...base, repo: 'https://github.com/tony/images/', path: '' }, 'x.png').publicUrl, 'https://raw.githubusercontent.com/tony/images/main/x.png');
+test('uploads always go to PicGo and failures throw instead of falling back to Base64', async () => {
+  const original = globalThis.fetch;
+  const calls: string[] = [];
+  try {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return new Response(JSON.stringify({ success: true, result: ['https://img.example/a.png'] }));
+    }) as typeof fetch;
+    assert.equal(await uploadImageBlob(new Blob(['x'], { type: 'image/png' })), 'https://img.example/a.png');
+    assert.equal(calls[0], 'http://127.0.0.1:36677/upload');
+
+    globalThis.fetch = (async () => { throw new TypeError('connect ECONNREFUSED'); }) as typeof fetch;
+    await assert.rejects(uploadImageBlob(new Blob(['x'], { type: 'image/png' })), /PicGo 连接不上/);
+  } finally {
+    globalThis.fetch = original;
+  }
 });
 
 test('PicGo responses', () => {
