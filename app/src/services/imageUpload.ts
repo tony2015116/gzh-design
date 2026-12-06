@@ -151,7 +151,7 @@ export function compressImageToBlob(
 export async function uploadImageToCdn(blob: Blob, config: CdnConfig): Promise<string> {
   const formData = new FormData();
   const fieldName = config.fieldName?.trim() || 'file';
-  formData.append(fieldName, blob, `image-${Date.now()}.jpg`);
+  formData.append(fieldName, blob, defaultImageName(blob));
 
   let extraHeaders: Record<string, string> = {};
   if (config.headers?.trim()) {

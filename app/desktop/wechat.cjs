@@ -25,6 +25,7 @@ function explain(code, errmsg = '') {
     case 45002: return '正文太长，公众号拒收（不能超过 2 万字、1MB）。';
     case 45003: return '标题太长，公众号最多 64 字。';
     case 45004: return '摘要太长，公众号最多 120 字。';
+    case 45166: return '公众号认为正文内容不合法（45166），但没说是哪里。常见原因是手写的 HTML、页内锚点链接或特殊字符，可以先去掉手写 HTML 再推送。';
     case 45110: return '作者名太长，公众号最多 8 个字。';
     case -1: return '公众号服务器繁忙，稍后再试。';
     default: return `公众号接口返回错误 ${code}：${errmsg || '未知错误'}`;

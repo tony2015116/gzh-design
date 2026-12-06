@@ -1,5 +1,6 @@
 import { waitForPreviewSettled } from '../components/preview/previewSync';
 import { toPng, toCanvas } from 'html-to-image';
+import { withInlinedImages } from './remoteImages';
 
 export interface ExportImageOptions {
   pixelRatio?: number;
@@ -16,10 +17,11 @@ export const generateLongImage = async (
   await waitForPreviewSettled(element);
 
   try {
-    return await toPng(element, { 
+    // 外链图先由桌面端下载成 data URI，否则跨域图片在导出的图里是空白
+    return await withInlinedImages(element, () => toPng(element, {
       pixelRatio: options.pixelRatio,
-      backgroundColor: '#ffffff' 
-    });
+      backgroundColor: '#ffffff',
+    }));
   } catch (error) {
     console.error('Failed to generate long image:', error);
     throw new Error('生成长图失败，可能是由于外部图片跨域导致的，请检查图片链接。');
@@ -65,10 +67,10 @@ export const generateSlicedImages = async (
   await waitForPreviewSettled(element);
 
   try {
-    const canvas = await toCanvas(element, { 
+    const canvas = await withInlinedImages(element, () => toCanvas(element, {
       pixelRatio: options.pixelRatio,
-      backgroundColor: '#ffffff'
-    });
+      backgroundColor: '#ffffff',
+    }));
     
     const fullWidth = canvas.width;
     const fullHeight = canvas.height;

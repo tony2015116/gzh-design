@@ -1,5 +1,6 @@
 import MarkdownIt from 'markdown-it';
 import type Token from 'markdown-it/lib/token.mjs';
+import { assignStableIds } from './blockIdentity';
 import type { BlockComponent } from './types';
 import type { Theme } from './theme';
 import type { LayoutStyle } from './style';
@@ -348,7 +349,7 @@ function parseCustomComponent(content: string, env: ParserEnv): BlockComponent |
       : undefined;
 
     return {
-      id: Math.random().toString(36).substring(7),
+      id: '',
       type: 'scroll_card',
       content: md.render(body, env),
       metadata: { title, height, copyMode, hint },
@@ -373,7 +374,7 @@ function parseCustomComponent(content: string, env: ParserEnv): BlockComponent |
     const images = extractMarkdownImages(body, env);
 
     return {
-      id: Math.random().toString(36).substring(7),
+      id: '',
       type: 'long_image_card',
       content: body,
       metadata: { title, height, copyMode, hint, images },
@@ -382,7 +383,7 @@ function parseCustomComponent(content: string, env: ParserEnv): BlockComponent |
 
   if (componentName === 'CoverCard') {
     return {
-      id: Math.random().toString(36).substring(7),
+      id: '',
       type: 'cover_card',
       content: body ? renderInlineLines(body, env) : '',
       metadata: {
@@ -403,7 +404,7 @@ function parseCustomComponent(content: string, env: ParserEnv): BlockComponent |
       .filter(Boolean)
       .map((line) => md.renderInline(line.replace(LIST_MARKER_REGEX, ''), env));
     return {
-      id: Math.random().toString(36).substring(7),
+      id: '',
       type: 'toc_card',
       content: '',
       metadata: { title, items, auto: items.length === 0 },
@@ -413,7 +414,7 @@ function parseCustomComponent(content: string, env: ParserEnv): BlockComponent |
   if (componentName === 'AuthorCard') {
     const ctaRaw = readAttr(rawAttrs, 'cta');
     return {
-      id: Math.random().toString(36).substring(7),
+      id: '',
       type: 'author_card',
       content: body ? renderInlineLines(body, env) : '',
       metadata: {
@@ -437,7 +438,7 @@ function parseCustomComponent(content: string, env: ParserEnv): BlockComponent |
         return { label: md.renderInline(line.slice(0, cut).trim(), env), display, value: Number.isFinite(value) ? value : 0 };
       });
     return {
-      id: Math.random().toString(36).substring(7),
+      id: '',
       type: 'bar_chart',
       content: '',
       metadata: {
@@ -459,7 +460,7 @@ function parseCustomComponent(content: string, env: ParserEnv): BlockComponent |
         return [md.renderInline(a.trim(), env), md.renderInline(b.join('|').trim(), env)] as [string, string];
       });
     return {
-      id: Math.random().toString(36).substring(7),
+      id: '',
       type: 'compare',
       content: '',
       metadata: {
@@ -472,7 +473,7 @@ function parseCustomComponent(content: string, env: ParserEnv): BlockComponent |
 
   if (componentName === 'InfoCard') {
     return {
-      id: Math.random().toString(36).substring(7),
+      id: '',
       type: 'info_card',
       content: renderInlineLines(body, env),
       metadata: { title },
@@ -486,7 +487,7 @@ function parseCustomComponent(content: string, env: ParserEnv): BlockComponent |
   const contentLines = lines.filter((line) => !LIST_MARKER_REGEX.test(line));
 
   return {
-    id: Math.random().toString(36).substring(7),
+    id: '',
     type: 'summary_card',
     content: renderInlineLines(contentLines.join('\n'), env),
     metadata: {
@@ -511,11 +512,18 @@ export const parseMarkdownToJSON = (
   };
   const tokens = md.parse(markdown, env);
   const components: BlockComponent[] = [];
+  let blockLine = 0;
+  const emit = (component: BlockComponent) => {
+    component.line = blockLine;
+    components.push(component);
+  };
   
   // We'll process the flat token array into our Component structure
   let i = 0;
   while (i < tokens.length) {
     const token = tokens[i];
+    // 顶层块的源码起始行（0 起），给滚动同步做锚点
+    if (token.level === 0 && token.map) blockLine = token.map[0];
 
     if (token.type === 'heading_open') {
       const tag = token.tag;
@@ -526,8 +534,8 @@ export const parseMarkdownToJSON = (
       // h3：小节标题，支持可选「标签 | 标题」
       if (tag === 'h3') {
         const hasLabel = parts.length > 1;
-        components.push({
-          id: Math.random().toString(36).substring(7),
+        emit({
+          id: '',
           type: 'heading3',
           content: md.renderInline(hasLabel ? parts.slice(1).join(' | ') : rawText, env),
           metadata: {
@@ -541,8 +549,8 @@ export const parseMarkdownToJSON = (
       // h4-h6：段落小标题，按级别分三档视觉装置
       if (tag !== 'h1' && tag !== 'h2') {
         const level = tag === 'h4' ? 4 : tag === 'h5' ? 5 : 6;
-        components.push({
-          id: Math.random().toString(36).substring(7),
+        emit({
+          id: '',
           type: 'heading4',
           content: md.renderInline(rawText, env),
           metadata: { level },
@@ -571,8 +579,8 @@ export const parseMarkdownToJSON = (
         }
       }
 
-      components.push({
-        id: Math.random().toString(36).substring(7),
+      emit({
+        id: '',
         type: isH1 ? 'title' : 'subtitle',
         content: md.renderInline(mainContent, env),
         metadata: {
@@ -588,15 +596,15 @@ export const parseMarkdownToJSON = (
     if (token.type === 'html_block' || token.type === 'html_inline') {
       const customComponent = parseCustomComponent(token.content, env);
       if (customComponent) {
-        components.push(customComponent);
+        emit(customComponent);
         i++;
         continue;
       }
     }
 
     if (token.type === 'hr') {
-      components.push({
-        id: Math.random().toString(36).substring(7),
+      emit({
+        id: '',
         type: 'divider',
         content: '',
       });
@@ -609,7 +617,7 @@ export const parseMarkdownToJSON = (
 
       const customComponent = parseCustomComponent(contentToken.content, env);
       if (customComponent) {
-        components.push(customComponent);
+        emit(customComponent);
         i += 3;
         continue;
       }
@@ -621,8 +629,8 @@ export const parseMarkdownToJSON = (
           src: safeImageUrl(img.attrGet('src') || ''),
           alt: img.content || ''
         }));
-        components.push({
-          id: Math.random().toString(36).substring(7),
+        emit({
+          id: '',
           type: 'image',
           content: images[0].src,
           metadata: { alt: images[0].alt, images: images.length > 1 ? images : undefined }
@@ -632,8 +640,8 @@ export const parseMarkdownToJSON = (
       }
       
       if (contentToken.content.trim() === '---') {
-         components.push({
-          id: Math.random().toString(36).substring(7),
+         emit({
+          id: '',
           type: 'divider',
           content: '',
         });
@@ -643,8 +651,8 @@ export const parseMarkdownToJSON = (
         // If contentToken has bold (`**`), we might want to flag it or extract it.
         // Or we can let paragraph render inline HTML safely. Let's pass the raw text and parse later, or process children.
         
-        components.push({
-          id: Math.random().toString(36).substring(7),
+        emit({
+          id: '',
           type: 'paragraph',
           content: md.renderInline(contentToken.content, env), 
         });
@@ -667,8 +675,8 @@ export const parseMarkdownToJSON = (
       if (blockquoteContent.endsWith('<br/>')) {
         blockquoteContent = blockquoteContent.slice(0, -5);
       }
-      components.push({
-        id: Math.random().toString(36).substring(7),
+      emit({
+        id: '',
         type: 'quote',
         content: blockquoteContent.trim(),
       });
@@ -687,8 +695,8 @@ export const parseMarkdownToJSON = (
          i++;
       }
       // Combine into a JSON structure for lists
-      components.push({
-        id: Math.random().toString(36).substring(7),
+      emit({
+        id: '',
         type: 'list',
         content: JSON.stringify(listItems),
         metadata: { ordered: isOrdered },
@@ -698,8 +706,8 @@ export const parseMarkdownToJSON = (
     }
 
     if (token.type === 'fence' || token.type === 'code_block') {
-      components.push({
-        id: Math.random().toString(36).substring(7),
+      emit({
+        id: '',
         type: 'code_block',
         content: renderCodeLines(token.content),
         metadata: { language: token.info }
@@ -729,8 +737,8 @@ export const parseMarkdownToJSON = (
           }
           i++;
        }
-       components.push({
-          id: Math.random().toString(36).substring(7),
+       emit({
+          id: '',
           type: 'table',
           content: rows,
           metadata: { headers }
@@ -741,6 +749,9 @@ export const parseMarkdownToJSON = (
     
     i++;
   }
+
+  // 先按内容定 id，再补导读和阅读时长：这两项随全文变化，不该让对应块每次按键都重建
+  assignStableIds(components);
 
   // 空的导读卡用全文二级标题补齐（最多 6 条）
   const headings = components

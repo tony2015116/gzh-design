@@ -40,6 +40,8 @@ import {
   type UndoSnapshot,
 } from '../services/draftStorage';
 import { Preview } from '../components/preview/Preview';
+import { collectImageSources, inlineCachedImages, isRemoteInlineAvailable, warmRemoteImages } from '../services/remoteImages';
+import { createScrollSync, getTextareaLineTops, type ScrollSyncController } from '../features/layout/scrollSync';
 import { waitForPreviewSettled } from '../components/preview/previewSync';
 import { buildWechatCopyRoot, copyWechatArticle } from '../core/wechatExport';
 import { CheatsheetModal } from '../components/ui/CheatsheetModal';
@@ -313,9 +315,11 @@ function TypesetterView() {
 
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const previewScrollRef = useRef<HTMLDivElement>(null);
-  const isSyncingLeft = useRef(false);
-  const isSyncingRight = useRef(false);
-  const scrollSyncRafRef = useRef<number | null>(null);
+  // 按源码行对齐的双向滚动同步；控制器只读 ref，不经过 React state
+  const scrollSyncRef = useRef<ScrollSyncController | null>(null);
+  if (!scrollSyncRef.current) {
+    scrollSyncRef.current = createScrollSync(() => editorRef.current, () => previewScrollRef.current);
+  }
   const dismissToast = (id: string) => {
     setToastItems((current) => current.filter((item) => item.id !== id));
   };
@@ -382,8 +386,9 @@ function TypesetterView() {
     const end = start + (lines[line - 1]?.length ?? 0);
     editor.focus();
     editor.setSelectionRange(start, end);
-    const ratio = editor.value.length ? start / editor.value.length : 0;
-    editor.scrollTop = Math.max(0, ratio * editor.scrollHeight - editor.clientHeight / 3);
+    // 按实际折行后的位置跳，长段落多的文章也不会偏
+    const top = getTextareaLineTops(editor)[line - 1] ?? 0;
+    editor.scrollTop = Math.max(0, top - editor.clientHeight / 3);
   };
 
   /** 打开文章库里的另一篇：换正文，撤销记录和 AI 学习基线都只属于上一篇 */
@@ -552,58 +557,20 @@ function TypesetterView() {
     reader.readAsText(file, 'utf-8');
   };
 
-  useEffect(() => () => {
-    if (scrollSyncRafRef.current !== null) {
-      window.cancelAnimationFrame(scrollSyncRafRef.current);
-    }
-  }, []);
+  useEffect(() => () => scrollSyncRef.current?.dispose(), []);
 
-  const handleEditorScroll = () => {
-    // rAF 节流：一次滚动事件帧内只同步一次预览滚动位置
-    if (scrollSyncRafRef.current !== null) return;
+  // 桌面版：正文里的外链图在后台预取成 data URI，复制时直接内嵌（见 services/remoteImages.ts）
+  useEffect(() => {
+    if (!isRemoteInlineAvailable()) return;
+    const timer = window.setTimeout(() => {
+      const element = document.getElementById('wechat-article-preview');
+      if (element) void warmRemoteImages(collectImageSources(element));
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [markdown]);
 
-    scrollSyncRafRef.current = window.requestAnimationFrame(() => {
-      scrollSyncRafRef.current = null;
-
-      if (isSyncingLeft.current) {
-        isSyncingLeft.current = false;
-        return;
-      }
-
-      const editor = editorRef.current;
-      const preview = previewScrollRef.current;
-      if (!editor || !preview) return;
-
-      const editorScrollableHeight = editor.scrollHeight - editor.clientHeight;
-      if (editorScrollableHeight <= 0) return;
-
-      const percentage = editor.scrollTop / editorScrollableHeight;
-      const previewScrollableHeight = preview.scrollHeight - preview.clientHeight;
-
-      isSyncingRight.current = true;
-      preview.scrollTop = percentage * previewScrollableHeight;
-    });
-  };
-
-  const handlePreviewScroll = () => {
-    if (isSyncingRight.current) {
-      isSyncingRight.current = false;
-      return;
-    }
-
-    const editor = editorRef.current;
-    const preview = previewScrollRef.current;
-    if (!editor || !preview) return;
-
-    const previewScrollableHeight = preview.scrollHeight - preview.clientHeight;
-    if (previewScrollableHeight <= 0) return;
-
-    const percentage = preview.scrollTop / previewScrollableHeight;
-    const editorScrollableHeight = editor.scrollHeight - editor.clientHeight;
-
-    isSyncingLeft.current = true;
-    editor.scrollTop = percentage * editorScrollableHeight;
-  };
+  const handleEditorScroll = () => scrollSyncRef.current?.onEditorScroll();
+  const handlePreviewScroll = () => scrollSyncRef.current?.onPreviewScroll();
 
   const handleCopy = async () => {
     const element = document.getElementById('wechat-article-preview');
@@ -614,6 +581,8 @@ function TypesetterView() {
     await waitForPreviewSettled(element);
     const { root, issues } = buildWechatCopyRoot(element);
     if (issues.length) console.warn('[公众号兼容检查]', issues);
+    // 外链图换成预取好的 data URI，避开图床防盗链；同步完成，不耽误剪贴板权限
+    const remoteImages = inlineCachedImages(root);
     const method = await copyWechatArticle(root);
     if (method === 'failed') {
       pushToast('error', '复制失败', '请重试，或检查浏览器剪贴板权限。');
@@ -629,7 +598,8 @@ function TypesetterView() {
       const pending = blockingIssues(publishReport);
       pushToast('info', `已复制，发布前还有 ${pending.length} 项要看一下`, pending.slice(0, 2).map((issue) => issue.title).join('；') + '。点编辑区右上角查看。');
     }
-    else pushToast('success', '复制成功', '公众号富文本已复制到剪贴板。');
+    else if (remoteImages.pending) pushToast('info', '已复制，部分外链图片还在下载', `有 ${remoteImages.pending} 张外链图片这次按原地址复制；稍等几秒再复制一次，就会内嵌进正文，避开图床防盗链。`);
+    else pushToast('success', '复制成功', remoteImages.inlined ? `公众号富文本已复制到剪贴板，${remoteImages.inlined} 张外链图片已内嵌。` : '公众号富文本已复制到剪贴板。');
     writerProfile.learnFromEdits(latestMarkdown.current);
   };
 
@@ -1086,6 +1056,7 @@ function TypesetterView() {
                 typography={activeTypography}
                 componentStyle={activeComponentStyle}
                 linkFootnotes={linkFootnotes}
+                sourceAnchors
               />
                 </div>
               </PhoneFrame>
@@ -1111,6 +1082,7 @@ function TypesetterView() {
                 typography={activeTypography}
                 componentStyle={activeComponentStyle}
                 linkFootnotes={linkFootnotes}
+                sourceAnchors
               />
               </div>
             </div>

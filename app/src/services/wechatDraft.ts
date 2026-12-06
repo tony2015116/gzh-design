@@ -1,4 +1,5 @@
 import { buildWechatCopyRoot } from '../core/wechatExport';
+import { MAX_CONTENT_BYTES, describeContentSize, prepareDraftContent } from './draftContent';
 
 /** Electron preload 暴露的接口（网页版里不存在） */
 type Result<T> = { ok: true; data: T } | { ok: false; error: string; code?: number };
@@ -233,17 +234,29 @@ export async function pushToDraftBox(options: PushOptions, bridge = getWechatBri
 
   // 3. 创建草稿
   options.onProgress?.({ step: 'draft', done: 0, total: 1 });
-  const content = root.innerHTML;
-  if (new Blob([content]).size >= 1024 * 1024) throw new Error('排版后的正文超过 1MB，公众号放不下。可以减少组件或拆成两篇。');
-  const mediaId = await unwrap(bridge.addDraft({
-    title: options.title.trim(),
-    author: options.author?.trim(),
-    digest: options.digest?.trim(),
-    content,
-    sourceUrl: options.sourceUrl?.trim(),
-    thumbMediaId,
-    openComment: options.openComment,
-  }));
+  // 规整掉草稿接口会回 45166 的写法（页内锚点、style 里的单引号、预览专用属性）
+  const prepared = prepareDraftContent(root.innerHTML);
+  const { content } = prepared;
+  if (prepared.bytes >= MAX_CONTENT_BYTES) throw new Error(`${describeContentSize(prepared)}，公众号放不下。可以减少组件或拆成两篇。`);
+  const addDraft = async () => {
+    try {
+      return await unwrap(bridge.addDraft({
+        title: options.title.trim(),
+        author: options.author?.trim(),
+        digest: options.digest?.trim(),
+        content,
+        sourceUrl: options.sourceUrl?.trim(),
+        thumbMediaId,
+        openComment: options.openComment,
+      }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // 45166 不说是哪里不合法，至少把正文大小带上
+      if (/45166/.test(message)) throw new Error(`${message}（${describeContentSize(prepared)}）`);
+      throw error;
+    }
+  };
+  const mediaId = await addDraft();
   options.onProgress?.({ step: 'draft', done: 1, total: 1 });
   return { mediaId, images: sources.length, notes: [...new Set(notes)] };
 }

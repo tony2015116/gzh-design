@@ -125,7 +125,7 @@ export function toWechatCompatibleHtml(html: string, options: WechatCompatOption
 
     if (token.kind === 'text') {
       const parent = stack[stack.length - 1]?.name;
-      if (parent === 'style' || parent === 'script') return;
+      if (parent === 'style' || parent === 'script' || parent === 'template') return;
       if (!token.text.trim()) {
         if (stack.some(frame => frame.name === 'pre' || frame.name === 'code')) {
           out.push(token.text);
@@ -144,16 +144,17 @@ export function toWechatCompatibleHtml(html: string, options: WechatCompatOption
       for (let i = stack.length - 1; i >= 0; i--) {
         if (stack[i].name !== token.name) continue;
         const closed = stack.splice(i);
-        closed.reverse().forEach((frame) => out.push(`</${frame.outName}>${frame.closeSuffix}`));
+        closed.reverse().forEach((frame) => { if (frame.outName) out.push(`</${frame.outName}>${frame.closeSuffix}`); });
         break;
       }
       return;
     }
 
     const { name } = token;
-    if (name === 'style' || name === 'script') {
-      if (!token.selfClosing) stack.push({ name, outName: name, leaf: false, closeSuffix: '' });
-      out.push('');
+    // template 是预览里的滚动锚点（见 Preview 的 sourceAnchors），不属于正文
+    if (name === 'style' || name === 'script' || name === 'template') {
+      // outName 留空：开、闭标签都不输出（以前会漏出一个孤立的 </style>）
+      if (!token.selfClosing) stack.push({ name, outName: '', leaf: false, closeSuffix: '' });
       return;
     }
 
@@ -191,7 +192,7 @@ export function toWechatCompatibleHtml(html: string, options: WechatCompatOption
     if (!token.selfClosing) stack.push({ name, outName, leaf: isLeaf, closeSuffix: '' });
   });
 
-  stack.reverse().forEach((frame) => out.push(`</${frame.outName}>${frame.closeSuffix}`));
+  stack.reverse().forEach((frame) => { if (frame.outName) out.push(`</${frame.outName}>${frame.closeSuffix}`); });
   return out.join('');
 }
 

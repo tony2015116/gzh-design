@@ -46,6 +46,12 @@ interface PreviewProps {
   elementId?: string;
   /** 外部链接转成文末注释（公众号里外链点不开） */
   linkFootnotes?: boolean;
+  /**
+   * 在每个块前放一个 <template data-line> 锚点，供编辑区与预览按源码行对齐滚动。
+   * template 不渲染、不占位；复制时 toWechatCompatibleHtml 会把它整个去掉。
+   * 只给工作台的主预览开，Skill 产物和 AI 结果预览不需要。
+   */
+  sourceAnchors?: boolean;
 }
 
 const PreviewInner: React.FC<PreviewProps> = ({
@@ -58,6 +64,7 @@ const PreviewInner: React.FC<PreviewProps> = ({
   typography = DEFAULT_TYPOGRAPHY_CONFIG,
   componentStyle = DEFAULT_COMPONENT_STYLE_CONFIG,
   linkFootnotes = false,
+  sourceAnchors = false,
 }) => {
   // 打字时先响应输入框，长文解析放到低优先级渲染里，避免每次按键都卡住主线程
   const deferredMarkdown = useDeferredValue(markdown);
@@ -152,7 +159,14 @@ const PreviewInner: React.FC<PreviewProps> = ({
         ...typographyVariables,
       }}
     >
-      {components.map(renderComponent)}
+      {sourceAnchors
+        ? components.map((comp) => (
+          <React.Fragment key={comp.id}>
+            {comp.line !== undefined && <template data-line={comp.line} />}
+            {renderComponent(comp)}
+          </React.Fragment>
+        ))
+        : components.map(renderComponent)}
     </div>
   );
 };
