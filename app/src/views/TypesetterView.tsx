@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Copy,
   FolderOpen,
+  Globe,
   ImageDown,
   ImagePlus,
   Monitor,
@@ -24,6 +25,7 @@ import {ApiConnectionTest} from '../components/ui/ApiConnectionTest';
 import { WorkbenchShell } from '../components/workbench/WorkbenchShell';
 import { ArticleImages } from '../features/images/ArticleImages';
 import { ImportArticleModal, type PendingArticleImport } from '../components/ui/ImportArticleModal';
+import { ImportUrlDialog } from '../features/import/ImportUrlDialog';
 import { atomicDraftWrite, draftKeys } from '../services/draftScope';
 import { UiSkinControl } from '../components/workbench/UiSkinControl';
 import { analyzeAiTypesetOutput } from '../ai/aiOutputCheck';
@@ -225,6 +227,7 @@ function TypesetterView() {
   };
   const [undoSnapshot, setUndoSnapshot] = useState<UndoSnapshot | null>(()=>loadUndoSnapshot());
   const [pendingImport, setPendingImport] = useState<PendingArticleImport | null>(null);
+  const [showUrlImport, setShowUrlImport] = useState(false);
   const [importError, setImportError] = useState('');
   const [pendingAiResult, setPendingAiResult] = useState<{
     original: string;
@@ -505,8 +508,8 @@ function TypesetterView() {
     recordUndo(snapshot);
     setMarkdown(next);
     setPendingImport(null);
-    if (sourceKind === 'markdown') {
-      pushToast('success', 'Markdown 文件已导入', title);
+    if (sourceKind === 'markdown' || sourceKind === 'url') {
+      pushToast('success', sourceKind === 'url' ? '网页文章已导入' : 'Markdown 文件已导入', title);
     } else {
       pushToast(
         'info',
@@ -888,6 +891,9 @@ function TypesetterView() {
               <button className="wb-bar-button" onClick={() => fileInputRef.current?.click()} title="打开本地 .md / .txt 文件">
                 <FolderOpen className="h-3.5 w-3.5" />打开
               </button>
+              <button className="wb-bar-button" onClick={() => setShowUrlImport(true)} title="从网页链接导入文章（公众号文章、博客等）">
+                <Globe className="h-3.5 w-3.5" />链接
+              </button>
               <ArticleImages markdown={markdown} onReplace={(expected,next)=>{
                 if(latestMarkdown.current!==expected)throw Error('正文已变化，请重新选择图片');
                 const snapshot={label:'替换文章图片',markdown:expected,savedAt:Date.now()};
@@ -1052,6 +1058,18 @@ function TypesetterView() {
       </main>
       </WorkbenchShell>
 
+      {showUrlImport && (
+        <ImportUrlDialog
+          onClose={() => setShowUrlImport(false)}
+          onImported={(result) => {
+            setShowUrlImport(false);
+            handleExternalImport(result.title, result.markdown, 'url');
+            if (!result.images.skipped && result.images.failed) {
+              pushToast('error', `${result.images.failed} 张图片没有传到 PicGo 图床`, `这些图片保留了原地址。${result.images.firstError ?? ''}`);
+            }
+          }}
+        />
+      )}
       {pendingImport && <ImportArticleModal source={pendingImport} error={importError} hasContent={Boolean(markdown.trim())} onImport={confirmExternalImport} onClose={() => { setPendingImport(null); setImportError(''); }} />}
 
       {showSettings && (

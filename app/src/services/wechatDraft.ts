@@ -35,9 +35,14 @@ export interface DraftArticle {
   openComment?: boolean;
 }
 
+/** 从链接导入用：由桌面端取网页 HTML */
+export interface DesktopWebBridge {
+  fetchPage(url: string): Promise<Result<{ html: string; url: string }>>;
+}
+
 declare global {
   interface Window {
-    gzhDesktop?: { wechat?: WechatBridge };
+    gzhDesktop?: { wechat?: WechatBridge; web?: DesktopWebBridge };
   }
 }
 

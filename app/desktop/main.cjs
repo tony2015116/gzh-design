@@ -147,6 +147,32 @@ function registerWechatHandlers() {
   });
 }
 
+// —— 从链接导入 ——
+// 由桌面端直接取网页：公众号文章要用普通浏览器的 UA，否则会被当成爬虫弹「环境异常」验证页。
+const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+const MAX_PAGE_BYTES = 10 * 1024 * 1024;
+
+function registerWebHandlers() {
+  handle('web:fetch-page', async (url) => {
+    const parsed = new URL(String(url));
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('只能导入 http / https 网页。');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+      const response = await net.fetch(parsed.href, { signal: controller.signal, headers: { 'User-Agent': BROWSER_UA, Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'zh-CN,zh;q=0.9' } });
+      if (!response.ok) throw new Error(`网页打不开（HTTP ${response.status}）。`);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.length > MAX_PAGE_BYTES) throw new Error('网页超过 10MB，太大了。');
+      return { html: new TextDecoder('utf-8').decode(bytes), url: response.url || parsed.href };
+    } catch (error) {
+      if (error?.name === 'AbortError') throw new Error('网页加载超时（20 秒）。');
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+}
+
 function createWindow() {
   const window = new BrowserWindow({
     width: 1360,
@@ -181,6 +207,7 @@ if (!app.requestSingleInstanceLock()) {
     // PicGo、AI 服务商不返回 CORS 头也能直接调用（见 cors.cjs）
     installCors(session.defaultSession, appOrigin);
     registerWechatHandlers();
+    registerWebHandlers();
     createWindow();
   });
   app.on('window-all-closed', () => app.quit());
