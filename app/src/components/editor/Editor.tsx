@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { uploadImageBlob } from '../../services/imageUpload';
-import { prepareImage } from '../../services/imagePrepare';
+import { insertImages, pickImageFiles, type EditorAdapter } from '../../features/images/insertImages';
 import { getTextareaLineTops } from '../../features/layout/scrollSync';
 
 interface EditorProps {
@@ -9,7 +8,7 @@ interface EditorProps {
   editorRef?: React.Ref<HTMLTextAreaElement>;
   onScroll?: React.UIEventHandler<HTMLTextAreaElement>;
   /** 图片没能传到 PicGo 图床时通知用户（正文里不会留下这张图） */
-  onUploadError?: (reason: string) => void;
+  onUploadError?: (name: string, reason: string) => void;
 }
 
 /** 行号栏每行的默认高度，和 textarea 的 leading-6 一致 */
@@ -40,6 +39,15 @@ function replaceRange(textarea: HTMLTextAreaElement, start: number, end: number,
     fallback(next);
     requestAnimationFrame(() => textarea.setSelectionRange(start + text.length, start + text.length));
   }
+}
+
+/** 鼠标位置对应的 textarea 字符偏移；浏览器不支持时返回 null */
+function caretFromPoint(textarea: HTMLTextAreaElement, x: number, y: number): number | null {
+  // textarea 内部不暴露文字节点，caretPositionFromPoint 拿到的是 textarea 本身和偏移
+  const doc = document as Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
+  const position = doc.caretPositionFromPoint?.(x, y);
+  if (position && position.offsetNode === textarea) return position.offset;
+  return null;
 }
 
 export const Editor: React.FC<EditorProps> = ({ value, onChange, editorRef, onScroll, onUploadError }) => {
@@ -81,56 +89,33 @@ export const Editor: React.FC<EditorProps> = ({ value, onChange, editorRef, onSc
     onScroll?.(event);
   };
 
-  /** 在 textarea 当前内容里找到占位符并替换；找不到（用户已删掉）就什么都不做 */
-  const replacePlaceholder = (textarea: HTMLTextAreaElement, placeholder: string, replacement: string) => {
-    const at = textarea.value.indexOf(placeholder);
-    if (at < 0) return;
-    replaceRange(textarea, at, at + placeholder.length, replacement, onChange);
-  };
+  const adapterFor = (textarea: HTMLTextAreaElement): EditorAdapter => ({
+    getValue: () => textarea.value,
+    replaceRange: (from, to, text) => replaceRange(textarea, from, to, text, onChange),
+  });
 
-  /**
-   * 粘贴图片：先插一个占位，交给 PicGo 上传，拿到链接再换成图片语法。
-   * 上传失败就把占位删掉并提示原因，不再嵌成 Base64。
-   */
-  const handleImage = async (file: File, textarea: HTMLTextAreaElement, start: number, end: number) => {
-    const id = Math.random().toString(36).substring(2, 8);
-    const placeholder = `![上传中...](uploading-${id})`;
-    replaceRange(textarea, start, end, `${placeholder}\n`, onChange);
-
-    let blob: Blob = file;
-    try {
-      blob = await prepareImage(file);
-    } catch {
-      // 解码失败就把原文件交给 PicGo，由它判断
-    }
-
-    try {
-      const remoteUrl = await uploadImageBlob(blob);
-      replacePlaceholder(textarea, placeholder, `![图片](${remoteUrl})`);
-    } catch (err) {
-      replacePlaceholder(textarea, `${placeholder}\n`, '');
-      onUploadError?.(err instanceof Error ? err.message : String(err));
-    }
-  };
-
+  /** 粘贴：剪贴板里有图片文件就全部按顺序上传；只有文字时交给浏览器默认处理 */
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const items = e.clipboardData.items;
-    let imageItem: DataTransferItem | null = null;
-
-    for (let i = 0; i < items.length; i++) {
-      if (items[i].type.indexOf('image/') === 0) {
-        imageItem = items[i];
-        break;
-      }
-    }
-    if (!imageItem) return;
-
+    const files = pickImageFiles(e.clipboardData.files);
+    if (!files.length) return;
     e.preventDefault();
-    const file = imageItem.getAsFile();
-    if (!file) return;
-
     const textarea = e.currentTarget;
-    void handleImage(file, textarea, textarea.selectionStart, textarea.selectionEnd);
+    void insertImages(files, adapterFor(textarea), textarea.selectionStart, textarea.selectionEnd, { onError: onUploadError });
+  };
+
+  const [dragging, setDragging] = useState(false);
+  const hasFiles = (event: React.DragEvent) => Array.from(event.dataTransfer.types).includes('Files');
+
+  /** 拖入图片：插在松手的位置（取不到就插在光标处） */
+  const handleDrop = (e: React.DragEvent<HTMLTextAreaElement>) => {
+    setDragging(false);
+    const files = pickImageFiles(e.dataTransfer.files);
+    if (!files.length) return;
+    e.preventDefault();
+    const textarea = e.currentTarget;
+    textarea.focus();
+    const at = caretFromPoint(textarea, e.clientX, e.clientY) ?? textarea.selectionStart;
+    void insertImages(files, adapterFor(textarea), at, at, { onError: onUploadError });
   };
 
   return (
@@ -151,7 +136,10 @@ export const Editor: React.FC<EditorProps> = ({ value, onChange, editorRef, onSc
         ref={setTextarea}
         onScroll={handleScroll}
         onPaste={handlePaste}
-        className="h-full w-full resize-none p-6 font-mono text-sm leading-6 text-gray-800 !border-0 focus:outline-none focus:ring-0"
+        onDragOver={(event) => { if (hasFiles(event)) { event.preventDefault(); setDragging(true); } }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={handleDrop}
+        className={`h-full w-full resize-none p-6${dragging ? ' bg-emerald-50/60' : ''} font-mono text-sm leading-6 text-gray-800 !border-0 focus:outline-none focus:ring-0`}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder="在此输入 Markdown..."

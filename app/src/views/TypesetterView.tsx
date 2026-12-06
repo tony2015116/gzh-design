@@ -905,7 +905,7 @@ function TypesetterView() {
               onChange={setMarkdown}
               editorRef={editorRef}
               onScroll={handleEditorScroll}
-              onUploadError={(reason) => pushToast('error', '图片没有传到 PicGo 图床', reason)}
+              onUploadError={(name, reason) => pushToast('error', `「${name}」没有传到 PicGo 图床`, reason)}
             />
           </div>
         </section>
