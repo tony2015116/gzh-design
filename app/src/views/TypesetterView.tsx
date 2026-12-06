@@ -82,6 +82,7 @@ import { TypographyControl } from '../components/ui/TypographyControl';
 import { ComponentStyleControl } from '../components/ui/ComponentStyleControl';
 import { StyleSchemeControl } from '../components/ui/StyleSchemeControl';
 import { Editor, type EditorHandle } from '../components/editor/Editor';
+import { EditorToolbar } from '../components/editor/EditorToolbar';
 import { IMAGE_STYLES, LAYOUT_STYLES } from '../core/style';
 import { createCustomStyleScheme } from '../core/styleScheme';
 import { DEFAULT_THEME, THEMES } from '../core/theme';
@@ -674,6 +675,7 @@ function TypesetterView() {
             </div>
             <PublishCheck report={publishReport} onJump={jumpToLine} />
           </div>
+          <EditorToolbar onFormat={(action) => editorRef.current?.format(action)} />
           <div className="wb-editor-body">
             <Editor
               value={markdown}

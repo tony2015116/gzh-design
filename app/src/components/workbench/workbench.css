@@ -180,3 +180,17 @@
 .wb-bar-break{display:none}
 .wb-style-bar.is-wrap .wb-bar-break{display:block;flex-basis:100%;height:0}
 .wb-style-bar.is-wrap>.wb-segmented{margin-left:auto}
+
+/* 编辑区格式工具栏 */
+.md-toolbar{flex:none;display:flex;align-items:center;gap:2px;height:38px;padding:0 10px;border-bottom:1px solid var(--wb-line);background:var(--wb-surface);overflow-x:auto;scrollbar-width:none;position:relative;z-index:20}
+.md-toolbar::-webkit-scrollbar{display:none}
+.md-toolbar-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:28px;border:0;border-radius:7px;background:transparent;color:var(--wb-muted);cursor:pointer}
+.md-toolbar-btn:hover,.md-toolbar-btn[aria-expanded=true]{background:var(--wb-hover);color:var(--wb-ink)}
+.md-toolbar-btn:focus-visible{outline:2px solid var(--wb-green);outline-offset:1px}
+.md-toolbar-divider{flex:none;width:1px;height:16px;margin:0 6px;background:var(--wb-line)}
+.md-toolbar-menu-root{position:relative;flex:none}
+.md-toolbar-menu{position:fixed;margin-top:4px;min-width:190px;max-height:min(420px,70vh);overflow:auto;padding:5px;border:1px solid var(--wb-line);border-radius:10px;background:var(--wb-surface);box-shadow:0 14px 38px #1d33281f;z-index:60}
+.md-toolbar-menu-item{display:flex;align-items:center;gap:8px;width:100%;padding:7px 9px;border:0;border-radius:7px;background:transparent;color:var(--wb-text);font-size:13px;text-align:left;cursor:pointer;white-space:nowrap}
+.md-toolbar-menu-item:hover{background:var(--wb-hover);color:var(--wb-ink)}
+.md-toolbar-menu-tag{display:inline-block;min-width:24px;font-size:11px;font-weight:700;color:var(--wb-green)}
+.md-toolbar-menu-group{padding:8px 9px 3px;font-size:11px;color:var(--wb-muted);letter-spacing:1px}

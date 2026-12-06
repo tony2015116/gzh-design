@@ -8,7 +8,7 @@
  * 免得 Ctrl+Z 把一篇文章撤回成上一篇；用户自己的输入照常可以撤销。
  */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Annotation, EditorSelection, EditorState, RangeSetBuilder, Transaction } from '@codemirror/state';
+import { Annotation, EditorState, RangeSetBuilder, Transaction } from '@codemirror/state';
 import {
   Decoration,
   EditorView,
@@ -23,7 +23,8 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from '@codemirror/commands';
+import { insertBlock, insertLink, setHeading, toggleLinePrefix, toggleWrap } from './formatCommands';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { markdown } from '@codemirror/lang-markdown';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
@@ -39,6 +40,8 @@ export interface EditorHandle extends SyncEditor {
   /** 跳到第 line 行（1 起）并选中整行，滚到可视区上方三分之一处 */
   selectLine(line: number): void;
   scrollToTop(): void;
+  /** 工具栏上的格式操作 */
+  format(action: FormatAction): void;
 }
 
 interface EditorProps {
@@ -137,22 +140,32 @@ const dataUrlFolding = ViewPlugin.fromClass(class {
   }
 }, { decorations: (plugin) => plugin.decorations });
 
-/* ---------------- 加粗 / 斜体快捷键 ---------------- */
+/* ---------------- 格式操作（工具栏和快捷键共用） ---------------- */
 
-function wrapSelection(marker: string) {
-  return (view: EditorView) => {
-    view.dispatch(view.state.changeByRange((range) => {
-      const text = view.state.sliceDoc(range.from, range.to);
-      const wrapped = text.length >= marker.length * 2 && text.startsWith(marker) && text.endsWith(marker);
-      const insert = wrapped ? text.slice(marker.length, text.length - marker.length) : `${marker}${text}${marker}`;
-      return {
-        changes: { from: range.from, to: range.to, insert },
-        range: range.empty ? EditorSelection.cursor(range.from + marker.length) : EditorSelection.range(range.from, range.from + insert.length),
-      };
-    }));
-    return true;
-  };
+export type FormatAction =
+  | { type: 'wrap'; marker: string }
+  | { type: 'heading'; level: number }
+  | { type: 'prefix'; kind: 'quote' | 'bullet' | 'ordered' }
+  | { type: 'block'; text: string; cursorOffset?: number }
+  | { type: 'link' }
+  | { type: 'undo' }
+  | { type: 'redo' };
+
+function applyFormat(view: EditorView, action: FormatAction) {
+  const { state } = view;
+  switch (action.type) {
+    case 'wrap': view.dispatch(state.update(toggleWrap(state, action.marker), { userEvent: 'input.format' })); break;
+    case 'heading': view.dispatch(state.update(setHeading(state, action.level), { userEvent: 'input.format' })); break;
+    case 'prefix': view.dispatch(state.update(toggleLinePrefix(state, action.kind), { userEvent: 'input.format' })); break;
+    case 'block': view.dispatch(state.update(insertBlock(state, action.text, action.cursorOffset), { userEvent: 'input.format' })); break;
+    case 'link': view.dispatch(state.update(insertLink(state), { userEvent: 'input.format' })); break;
+    case 'undo': undo(view); break;
+    case 'redo': redo(view); break;
+  }
+  view.focus();
 }
+
+const formatKey = (action: FormatAction) => (view: EditorView) => { applyFormat(view, action); return true; };
 
 /* ---------------- 中文界面文字 ---------------- */
 
@@ -211,8 +224,9 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ va
           dataUrlFolding,
           EditorView.contentAttributes.of({ 'aria-label': 'Markdown 正文', spellcheck: 'false' }),
           keymap.of([
-            { key: 'Mod-b', run: wrapSelection('**') },
-            { key: 'Mod-i', run: wrapSelection('*') },
+            { key: 'Mod-b', run: formatKey({ type: 'wrap', marker: '**' }) },
+            { key: 'Mod-i', run: formatKey({ type: 'wrap', marker: '*' }) },
+            { key: 'Mod-e', run: formatKey({ type: 'wrap', marker: '`' }) },
             ...searchKeymap,
             ...historyKeymap,
             ...defaultKeymap,
@@ -317,6 +331,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ va
       });
     },
     scrollToTop() { viewRef.current?.scrollDOM.scrollTo({ top: 0 }); },
+    format(action: FormatAction) { if (viewRef.current) applyFormat(viewRef.current, action); },
   }), []);
 
   return <div ref={host} className="h-full w-full" data-editor data-dragging={dragging ? '' : undefined} />;

@@ -16,7 +16,7 @@ test('shortcuts match on Windows and Mac, with exact modifiers', () => {
 });
 
 test('shortcuts never collide with the editor or with each other', () => {
-  const editorKeys = new Set(['b', 'i', 'f', 'z', 'y', 'a', 'd', '/', '[', ']', 'g', 'u']);
+  const editorKeys = new Set(['b', 'i', 'e', 'f', 'z', 'y', 'a', 'd', '/', '[', ']', 'g', 'u']);
   const seen = new Set<string>();
   for (const binding of Object.values(SHORTCUTS)) {
     const id = `${binding.mod}-${binding.shift}-${binding.alt ?? false}-${binding.key}`;
