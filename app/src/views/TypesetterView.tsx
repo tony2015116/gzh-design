@@ -21,14 +21,17 @@ import {
 } from 'lucide-react';
 
 import { getAITypesetMarkdown } from '../ai/formatter';
-import {ApiConnectionTest} from '../components/ui/ApiConnectionTest';
 import { WorkbenchShell } from '../components/workbench/WorkbenchShell';
+import { SettingsDialog } from './workbench/SettingsDialog';
+import { useWorkbenchSettings } from './workbench/useWorkbenchSettings';
+import { defaultMarkdown } from './workbench/defaultMarkdown';
+import { useStyleSchemes } from './workbench/useStyleSchemes';
+import { useToasts } from './workbench/useToasts';
 import { ArticleImages } from '../features/images/ArticleImages';
 import { ImportArticleModal, type PendingArticleImport } from '../components/ui/ImportArticleModal';
 import { ImportUrlDialog } from '../features/import/ImportUrlDialog';
 import { SniffSchemeDialog } from '../features/import/SniffSchemeDialog';
 import { atomicDraftWrite, draftKeys } from '../services/draftScope';
-import { UiSkinControl } from '../components/workbench/UiSkinControl';
 import { analyzeAiTypesetOutput } from '../ai/aiOutputCheck';
 import type { AiOutputAnalysis } from '../ai/aiOutputCheck';
 import { AiResultReviewModal } from '../components/ui/AiResultReviewModal';
@@ -57,7 +60,6 @@ import type { Article, ArticleVersion } from '../features/library/libraryModel';
 import { PublishCheck } from '../features/publish/PublishCheck';
 import { blockingIssues, imageSources, runPublishChecks } from '../features/publish/publishChecks';
 import { WechatDraftModal } from '../features/publish/WechatDraftModal';
-import { WechatCredentialsForm } from '../features/publish/WechatCredentialsForm';
 import { IllustrationJobPanel } from '../components/ui/IllustrationJobPanel';
 import { IllustrationPlanModal } from '../components/ui/IllustrationPlanModal';
 import { useIllustration } from '../features/illustration/useIllustration';
@@ -66,130 +68,20 @@ import { useWriterProfile } from '../features/profile/useWriterProfile';
 import { WriterProfileModal } from '../components/ui/WriterProfileModal';
 import { ProfileFeedback } from '../components/ui/ProfileFeedback';
 import { clearLearningBaseline, setLearningBaseline } from '../profile/writerProfile';
-import { IMAGE_MODEL_KEY, loadImageModel } from '../services/aiImage';
-import { PicgoSettings } from '../components/ui/ImageHostSettings';
 import { SkillCenterModal } from '../components/ui/SkillCenterModal';
 import { SkillResultModal } from '../components/ui/SkillResultModal';
 import { getSkillSource, importSkillFile, removeImportedSkill, saveSkillDraft, setImportedSkillOutput } from '../skills/registry';
 import { markdownFileName } from '../features/library/libraryModel';
 import { ImageExportPanel } from '../components/ui/ImageExportPanel';
-import { ToastStack, type ToastItem, type ToastTone } from '../components/ui/ToastStack';
+import { ToastStack } from '../components/ui/ToastStack';
 import { TypographyControl } from '../components/ui/TypographyControl';
 import { ComponentStyleControl } from '../components/ui/ComponentStyleControl';
 import { StyleSchemeControl } from '../components/ui/StyleSchemeControl';
 import { Editor } from '../components/editor/Editor';
-import { DEFAULT_IMAGE_STYLE, DEFAULT_LAYOUT_STYLE, IMAGE_STYLES, LAYOUT_STYLES } from '../core/style';
-import type { ImageStyle, LayoutStyle } from '../core/style';
-import { DEFAULT_EMPHASIS_CONFIG } from '../core/emphasis';
-import type { EmphasisConfig } from '../core/emphasis';
-import {
-  DEFAULT_TYPOGRAPHY_CONFIG,
-  createTypographyConfigForLayout,
-} from '../core/typography';
-import type { TypographyConfig } from '../core/typography';
-import {
-  DEFAULT_COMPONENT_STYLE_CONFIG,
-} from '../core/componentStyle';
-import type { ComponentStyleConfig } from '../core/componentStyle';
-import {
-  STYLE_SCHEMES,
-  createCustomStyleScheme,
-  duplicateAsCustomStyleScheme,
-  findActiveStyleScheme,
-  loadCustomStyleSchemes,
-  parseImportedStyleSchemes,
-  saveCustomStyleSchemes,
-  serializeCustomStyleSchemes,
-  styleSchemeMatchesSelection,
-  updateCustomStyleScheme,
-} from '../core/styleScheme';
-import type { StyleScheme } from '../core/styleScheme';
+import { IMAGE_STYLES, LAYOUT_STYLES } from '../core/style';
+import { createCustomStyleScheme } from '../core/styleScheme';
 import { DEFAULT_THEME, THEMES } from '../core/theme';
-import type { Theme } from '../core/theme';
-import { loadPicgoConfig, savePicgoConfig } from '../services/imageUpload';
 
-const defaultMarkdown = `# 01 | 完整排版演示 | /// MARKDOWN GUIDE
-
-这份演示覆盖当前支持的常用 Markdown 语法和公众号高级组件。你可以直接修改左侧内容，右侧会实时呈现效果。
-
-## STEP01 | 标题层级
-
-### 小节标签 | 三级标题支持可选标签
-
-#### 四级标题适合段落内分层
-
-##### 五级标题沿用轻量小标题样式
-
-###### 六级标题适合细节备注
-
-## STEP02 | 行内文字效果
-
-普通正文中可以使用 **重点加粗**、*轻量斜体*、~~删除内容~~、\`行内代码\`，也可以插入[文字链接](https://mp.weixin.qq.com)。
-
-连续书写的第一行会保留换行，
-第二行仍然属于同一个段落。
-
-## STEP03 | 列表、引用与分割线
-
-无序列表适合并列信息：
-
-- 主题、版式和图片样式可以自由组合
-- 加粗内容支持多种强调效果
-- 个人方案支持保存和导入导出
-
-有序列表适合步骤说明：
-
-1. 输入或导入 Markdown 内容
-2. 选择风格方案并微调排版
-3. 复制结果到公众号编辑器
-
-> 好的排版会帮助读者理解内容层级，也会让重点信息更容易被看到。
-
----
-
-## STEP04 | 信息卡片与总结卡片
-
-<InfoCard title="关键提示">
-信息卡片适合展示提醒、背景信息和单段重点，内部支持 **加粗**、*斜体* 与 \`行内代码\`。
-</InfoCard>
-
-<SummaryCard title="本节总结">
-总结卡片适合放在章节结尾，也可以同时包含说明和列表。
-- 标题负责建立层级
-- 强调负责突出关键内容
-- 卡片负责收纳结构化信息
-</SummaryCard>
-
-<ScrollCard title="长文滑动容器" height="180" hint="滑动查看">
-长文容器适合放置接口返回、日志、代码、数据说明和资料摘录。
-预览时会限制容器高度，读者可以在卡片内部滑动查看更多内容。
-复制到公众号时默认保留内部滚动；如果需要复制后展开全文，可以加入 \`copy="expand"\`。
-</ScrollCard>
-
-## STEP05 | 表格与代码块
-
-| 能力 | 当前状态 | 适用场景 |
-| :--- | :---: | ---: |
-| 标准 Markdown | 已支持 | 日常写作 |
-| 高级排版组件 | 已支持 | 总结与提示 |
-| 风格方案 | 已支持 | 快速切换整套视觉 |
-
-\`\`\`javascript
-function createArticle(title, theme = 'jade') {
-  return { title, theme, ready: true };
-}
-\`\`\`
-
-## STEP06 | 单图与横排图组
-
-单独一行插入一张图片：
-
-![玉石绿抽象插图](/syntax-demo-jade.svg)
-
-同一行连续插入多张图片，会自动组成横排图组：
-
-![蓝色图组示例](/syntax-demo-blue.svg) ![暖色图组示例](/syntax-demo-warm.svg)
-`;
 
 const FORMAT_PREFERENCES_STORAGE_KEY = 'ai_format_preferences';
 const LINK_FOOTNOTES_KEY = 'gzh_link_footnotes';
@@ -255,51 +147,47 @@ function TypesetterView() {
       return '';
     }
   });
-  const [apiKey, setApiKey] = useState(localStorage.getItem('openai_api_key') || '');
-  const [apiBaseUrl, setApiBaseUrl] = useState(localStorage.getItem('openai_api_base') || '');
-  const [apiModel, setApiModel] = useState(localStorage.getItem('openai_model') || '');
-  const [imageModel, setImageModel] = useState(() => loadImageModel());
-  const [showSettings, setShowSettings] = useState(() => new URLSearchParams(location.search).get('settings') === '1');
+  const settings = useWorkbenchSettings();
+  const { apiKey, apiBaseUrl, apiModel, imageModel, setShowSettings } = settings;
   const [showCheatsheet, setShowCheatsheet] = useState(false);
-  const [activeTheme, setActiveTheme] = useState<Theme>(DEFAULT_THEME);
-  const [activeLayoutStyle, setActiveLayoutStyle] = useState<LayoutStyle>(DEFAULT_LAYOUT_STYLE);
-  const [activeImageStyle, setActiveImageStyle] = useState<ImageStyle>(DEFAULT_IMAGE_STYLE);
-  const [activeEmphasis, setActiveEmphasis] = useState<EmphasisConfig>(DEFAULT_EMPHASIS_CONFIG);
-  const [activeTypography, setActiveTypography] = useState<TypographyConfig>(DEFAULT_TYPOGRAPHY_CONFIG);
-  const [activeComponentStyle, setActiveComponentStyle] = useState<ComponentStyleConfig>(DEFAULT_COMPONENT_STYLE_CONFIG);
-  const [customStyleSchemes, setCustomStyleSchemes] = useState<StyleScheme[]>(loadCustomStyleSchemes);
-  const [editingSchemeId, setEditingSchemeId] = useState<string | null>(null);
-  const [settingsTab, setSettingsTab] = useState<'ai' | 'cdn' | 'wechat'>('ai');
-
-  const [picgoConfig, setPicgoConfig] = useState(() => loadPicgoConfig());
-
-  const [toastItems, setToastItems] = useState<ToastItem[]>([]);
-  const [showImageExportPanel, setShowImageExportPanel] = useState(false);
-  const currentStyleSelection = {
-    themeId: activeTheme.id,
-    layoutId: activeLayoutStyle.id,
-    imageStyleId: activeImageStyle.id,
-    emphasis: activeEmphasis,
-    typography: activeTypography,
-    componentStyle: activeComponentStyle,
-  };
-  const activeStyleScheme = findActiveStyleScheme(
+  const { toastItems, dismissToast, pushToast } = useToasts();
+  const {
+    activeStyleScheme,
     currentStyleSelection,
-    [...customStyleSchemes, ...STYLE_SCHEMES],
-  );
-  const editingScheme = editingSchemeId
-    ? customStyleSchemes.find((scheme) => scheme.id === editingSchemeId)
-    : undefined;
-  const editingDirty = Boolean(
-    editingScheme && !styleSchemeMatchesSelection(editingScheme, currentStyleSelection),
-  );
-  const currentSchemePreview = {
-    paper: activeLayoutStyle.id === 'dark' ? '#0F172A' : '#FFFFFF',
-    ink: activeLayoutStyle.id === 'dark' ? '#E2E8F0' : '#1F2937',
-    accent: activeTheme.primary,
-    soft: activeEmphasis.color,
-  };
+    editingDirty,
+    editingScheme,
+    handleApplyStyleScheme,
+    handleCreateCustomStyleScheme,
+    handleDeleteCustomStyleScheme,
+    handleDuplicateStyleScheme,
+    handleEditCustomStyleScheme,
+    handleEditFeaturedStyleScheme,
+    handleExportCustomStyleSchemes,
+    handleImportCustomStyleSchemes,
+    handleLayoutSelect,
+    handleMoveCustomStyleScheme,
+    handleResetEditingStyleScheme,
+    handleSaveAsStyleScheme,
+    handleSaveEditingStyleScheme,
+    handleThemeSelect,
+    updateCustomStyleSchemes,
+    activeComponentStyle,
+    setActiveComponentStyle,
+    activeEmphasis,
+    setActiveEmphasis,
+    activeImageStyle,
+    setActiveImageStyle,
+    activeLayoutStyle,
+    activeTheme,
+    activeTypography,
+    setActiveTypography,
+    customStyleSchemes,
+    editingSchemeId,
+    setEditingSchemeId,
+  } = useStyleSchemes(pushToast);
 
+
+  const [showImageExportPanel, setShowImageExportPanel] = useState(false);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const previewScrollRef = useRef<HTMLDivElement>(null);
   // 按源码行对齐的双向滚动同步；控制器只读 ref，不经过 React state
@@ -307,18 +195,6 @@ function TypesetterView() {
   if (!scrollSyncRef.current) {
     scrollSyncRef.current = createScrollSync(() => editorRef.current, () => previewScrollRef.current);
   }
-  const dismissToast = (id: string) => {
-    setToastItems((current) => current.filter((item) => item.id !== id));
-  };
-
-  const pushToast = (tone: ToastTone, title: string, message?: string) => {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    setToastItems((current) => [...current, { id, tone, title, message }]);
-    window.setTimeout(() => {
-      setToastItems((current) => current.filter((item) => item.id !== id));
-    }, 3600);
-  };
-
   // 草稿自动保存：停止输入 800ms 后写入本地；存储写满时只提醒一次
   useEffect(()=>{
     const flush=()=>saveDraft(latestMarkdown.current);
@@ -340,7 +216,7 @@ function TypesetterView() {
       }
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [markdown]);
+  }, [markdown, pushToast]);
 
   // 停止输入后把正文同步进文章库（并按规则存历史版本）
   const { scheduleSync } = library;
@@ -625,154 +501,6 @@ function TypesetterView() {
     pushToast('success', `${label}结果已采用`, '如需恢复原文，可在「AI 助手」菜单中撤销。');
   };
 
-  const handleThemeSelect = (theme: Theme) => {
-    setActiveTheme(theme);
-    setActiveEmphasis((current) => ({
-      ...current,
-      color: (theme.emphasis || theme.highlight).toUpperCase(),
-    }));
-  };
-
-  const handleLayoutSelect = (layoutStyle: LayoutStyle) => {
-    setActiveLayoutStyle(layoutStyle);
-    setActiveTypography(createTypographyConfigForLayout(layoutStyle.id));
-    setActiveComponentStyle(DEFAULT_COMPONENT_STYLE_CONFIG);
-  };
-
-  const handleApplyStyleScheme = (scheme: StyleScheme, keepEditing = false) => {
-    if (!keepEditing && editingSchemeId && editingDirty) {
-      const shouldDiscard = window.confirm('当前方案有未保存修改，确定放弃吗？');
-      if (!shouldDiscard) return;
-    }
-    setEditingSchemeId(keepEditing ? scheme.id : null);
-    setActiveTheme(THEMES[scheme.themeId] || DEFAULT_THEME);
-    setActiveLayoutStyle(LAYOUT_STYLES[scheme.layoutId] || DEFAULT_LAYOUT_STYLE);
-    setActiveImageStyle(IMAGE_STYLES[scheme.imageStyleId] || DEFAULT_IMAGE_STYLE);
-    setActiveEmphasis({ ...scheme.emphasis });
-    setActiveTypography({ ...scheme.typography });
-    setActiveComponentStyle({ ...scheme.componentStyle });
-  };
-
-  const updateCustomStyleSchemes = (
-    updater: (current: StyleScheme[]) => StyleScheme[],
-  ) => {
-    setCustomStyleSchemes((current) => {
-      const next = updater(current).slice(0, 30);
-      saveCustomStyleSchemes(next);
-      return next;
-    });
-  };
-
-  const handleCreateCustomStyleScheme = (name: string) => {
-    const scheme = createCustomStyleScheme(name, currentStyleSelection, currentSchemePreview);
-
-    updateCustomStyleSchemes((current) => [scheme, ...current]);
-    setEditingSchemeId(scheme.id);
-    pushToast('success', '方案已创建', `“${scheme.name}”已保存到当前浏览器。`);
-  };
-
-  const handleEditCustomStyleScheme = (scheme: StyleScheme) => {
-    handleApplyStyleScheme(scheme, true);
-    setEditingSchemeId(scheme.id);
-    pushToast('success', '已进入编辑', `现在可以调整“${scheme.name}”的排版配置。`);
-  };
-
-  const handleEditFeaturedStyleScheme = (scheme: StyleScheme) => {
-    const duplicated = duplicateAsCustomStyleScheme(scheme);
-    updateCustomStyleSchemes((current) => [duplicated, ...current]);
-    handleApplyStyleScheme(duplicated, true);
-    setEditingSchemeId(duplicated.id);
-    pushToast('success', '已复制并进入编辑', `“${duplicated.name}”已加入我的方案。`);
-  };
-
-  const handleSaveEditingStyleScheme = () => {
-    if (!editingSchemeId || !editingScheme) return;
-    const updated = updateCustomStyleScheme(editingScheme, currentStyleSelection, currentSchemePreview);
-    updateCustomStyleSchemes((current) => current.map((scheme) => (
-      scheme.id === updated.id ? updated : scheme
-    )));
-    pushToast('success', '修改已保存', `“${updated.name}”已更新。`);
-  };
-
-  const handleSaveAsStyleScheme = (name: string) => {
-    const scheme = createCustomStyleScheme(name, currentStyleSelection, currentSchemePreview);
-    updateCustomStyleSchemes((current) => [scheme, ...current]);
-    setEditingSchemeId(scheme.id);
-    pushToast('success', '方案已另存', `“${scheme.name}”已加入我的方案。`);
-  };
-
-  const handleResetEditingStyleScheme = () => {
-    if (!editingScheme) return;
-    handleApplyStyleScheme(editingScheme, true);
-    pushToast('success', '已恢复保存版本', `“${editingScheme.name}”的未保存修改已撤销。`);
-  };
-
-  const handleDuplicateStyleScheme = (scheme: StyleScheme) => {
-    const duplicated = duplicateAsCustomStyleScheme(scheme);
-    updateCustomStyleSchemes((current) => [duplicated, ...current]);
-    pushToast('success', '方案已复制', `“${duplicated.name}”已加入我的方案。`);
-  };
-
-  const handleDeleteCustomStyleScheme = (schemeId: string) => {
-    const scheme = customStyleSchemes.find((item) => item.id === schemeId);
-    updateCustomStyleSchemes((current) => current.filter((item) => item.id !== schemeId));
-    if (editingSchemeId === schemeId) setEditingSchemeId(null);
-    pushToast('success', '方案已删除', scheme ? `“${scheme.name}”已从当前浏览器移除。` : undefined);
-  };
-
-  const handleMoveCustomStyleScheme = (schemeId: string, direction: -1 | 1) => {
-    updateCustomStyleSchemes((current) => {
-      const index = current.findIndex((item) => item.id === schemeId);
-      const targetIndex = index + direction;
-      if (index < 0 || targetIndex < 0 || targetIndex >= current.length) return current;
-
-      const next = [...current];
-      [next[index], next[targetIndex]] = [next[targetIndex], next[index]];
-      return next;
-    });
-  };
-
-  const handleImportCustomStyleSchemes = (raw: string) => {
-    try {
-      const imported = parseImportedStyleSchemes(raw);
-      if (imported.length === 0) {
-        pushToast('error', '导入失败', '文件中没有可用的风格方案。');
-        return;
-      }
-
-      updateCustomStyleSchemes((current) => [...imported, ...current]);
-      setEditingSchemeId(null);
-      pushToast('success', '方案已导入', `已加入 ${imported.length} 套风格方案。`);
-    } catch {
-      pushToast('error', '导入失败', '请选择有效的 JSON 方案文件。');
-    }
-  };
-
-  const handleExportCustomStyleSchemes = () => {
-    if (customStyleSchemes.length === 0) return;
-
-    const blob = new Blob([serializeCustomStyleSchemes(customStyleSchemes)], {
-      type: 'application/json;charset=utf-8',
-    });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `wechat-style-schemes-${new Date().toISOString().slice(0, 10)}.json`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-    pushToast('success', '方案已导出', `已导出 ${customStyleSchemes.length} 套个人方案。`);
-  };
-
-  const saveSettings = () => {
-    localStorage.setItem('openai_api_key', apiKey.trim());
-    localStorage.setItem('openai_api_base', apiBaseUrl);
-    localStorage.setItem('openai_model', apiModel);
-    localStorage.setItem(IMAGE_MODEL_KEY, imageModel.trim());
-
-    savePicgoConfig(picgoConfig);
-
-    setShowSettings(false);
-  };
 
 
   return (
@@ -1095,128 +823,7 @@ function TypesetterView() {
       )}
       {pendingImport && <ImportArticleModal source={pendingImport} error={importError} hasContent={Boolean(markdown.trim())} onImport={confirmExternalImport} onClose={() => { setPendingImport(null); setImportError(''); }} />}
 
-      {showSettings && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-md animate-in fade-in duration-200">
-          <div data-ui-surface role="dialog" aria-modal="true" aria-labelledby="workbench-settings-title" className="m-4 max-h-[calc(100dvh-2rem)] w-[480px] max-w-full overflow-y-auto rounded-[20px] bg-white/95 p-8 shadow-2xl ring-1 ring-black/5 animate-in zoom-in-95 duration-200">
-            <div className="mb-6 flex items-center justify-between gap-3"><h3 id="workbench-settings-title" className="text-xl font-bold text-gray-900">工作台设置</h3><button type="button" aria-label="关闭工作台设置" onClick={() => setShowSettings(false)} className="rounded-lg px-2 py-1 text-xl text-gray-500 hover:bg-gray-100">×</button></div>
-
-            <UiSkinControl />
-
-            <div className="mb-5 flex space-x-1 rounded-lg bg-gray-100 p-1">
-              <button
-                onClick={() => setSettingsTab('ai')}
-                className={`flex-1 rounded-md py-1.5 text-sm font-medium transition-colors ${
-                  settingsTab === 'ai'
-                    ? 'bg-white text-gray-800 shadow-sm'
-                    : 'text-gray-500 hover:text-gray-700'
-                }`}
-              >
-                AI 排版
-              </button>
-              <button
-                onClick={() => setSettingsTab('cdn')}
-                className={`flex-1 rounded-md py-1.5 text-sm font-medium transition-colors ${
-                  settingsTab === 'cdn'
-                    ? 'bg-white text-gray-800 shadow-sm'
-                    : 'text-gray-500 hover:text-gray-700'
-                }`}
-              >
-                PicGo 图床
-              </button>
-              <button
-                onClick={() => setSettingsTab('wechat')}
-                className={`flex-1 rounded-md py-1.5 text-sm font-medium transition-colors ${
-                  settingsTab === 'wechat'
-                    ? 'bg-white text-gray-800 shadow-sm'
-                    : 'text-gray-500 hover:text-gray-700'
-                }`}
-              >
-                公众号
-              </button>
-            </div>
-
-            {settingsTab === 'wechat' && (
-              <div className="mb-4 space-y-3">
-                <p className="text-sm leading-6 text-gray-500">连接公众号后，可以从「复制到公众号」旁边的箭头把文章直接推送到草稿箱，图片会自动上传。</p>
-                <WechatCredentialsForm />
-              </div>
-            )}
-
-            {settingsTab === 'ai' && (
-              <div className="mb-4 space-y-4">
-                <p className="text-sm leading-6 text-gray-500">配置保存在本机，请求直接发送到你填写的服务商；调用费用由你的 API 账户承担。</p>
-                <div>
-                  <label htmlFor="personal-ai-key" className="mb-1 block text-sm font-medium text-gray-700">OpenAI 兼容 API Key</label>
-                  <input
-                    id="personal-ai-key"
-                    autoComplete="off"
-                    type="password"
-                    value={apiKey}
-                    onChange={(event) => setApiKey(event.target.value)}
-                    placeholder="sk-..."
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="personal-ai-base" className="mb-1 block text-sm font-medium text-gray-700">接口地址（Base URL）</label>
-                  <input
-                    id="personal-ai-base"
-                    type="text"
-                    value={apiBaseUrl}
-                    onChange={(event) => setApiBaseUrl(event.target.value)}
-                    placeholder="默认: https://api.openai.com/v1"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="personal-ai-model" className="mb-1 block text-sm font-medium text-gray-700">模型名称（Model）</label>
-                  <input
-                    id="personal-ai-model"
-                    type="text"
-                    value={apiModel}
-                    onChange={(event) => setApiModel(event.target.value)}
-                    placeholder="默认: gpt-4o"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-gray-600">生图模型（可选）</label>
-                  <input
-                    type="text"
-                    value={imageModel}
-                    onChange={(event) => setImageModel(event.target.value)}
-                    placeholder="例如 gpt-image-2；留空则不使用 AI 生图"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
-                  />
-                  <p className="mt-1 text-[11px] leading-5 text-gray-400">智能配图里的场景图、封面图会用它生成插画（按张计费，使用上面的 Key 和接口地址）；留空或生成失败时改用本机信息图。</p>
-                </div>
-                <ApiConnectionTest apiKey={apiKey} baseUrl={apiBaseUrl} model={apiModel}/>
-              </div>
-            )}
-
-            {settingsTab === 'cdn' && (
-              <div className="mb-4">
-                <PicgoSettings value={picgoConfig} onChange={setPicgoConfig} />
-              </div>
-            )}
-
-            <div className="mt-6 flex justify-end space-x-3">
-              <button
-                onClick={() => setShowSettings(false)}
-                className="rounded-xl px-5 py-2.5 text-sm font-medium text-gray-600 transition-all hover:bg-gray-100/80 hover:text-gray-900"
-              >
-                取消
-              </button>
-              <button
-                onClick={saveSettings}
-                className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-medium text-white shadow-md transition-all hover:bg-emerald-700 hover:shadow-lg"
-              >
-                保存设置
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {settings.showSettings && <SettingsDialog settings={settings} />}
 
       {showLibrary && (
         <ArticleLibraryPanel

@@ -1,0 +1,245 @@
+/**
+ * 文章外观的状态：主题色、版式、图片样式、强调、字体排版、组件样式，以及「我的方案」的增删改。
+ * 从 TypesetterView 拆出来，只搬代码、不改行为。
+ */
+import { useState } from 'react';
+import type { ToastTone } from '../../components/ui/ToastStack';
+import { DEFAULT_IMAGE_STYLE, DEFAULT_LAYOUT_STYLE, IMAGE_STYLES, LAYOUT_STYLES } from '../../core/style';
+import type { ImageStyle, LayoutStyle } from '../../core/style';
+import { DEFAULT_EMPHASIS_CONFIG } from '../../core/emphasis';
+import type { EmphasisConfig } from '../../core/emphasis';
+import { DEFAULT_TYPOGRAPHY_CONFIG, createTypographyConfigForLayout } from '../../core/typography';
+import type { TypographyConfig } from '../../core/typography';
+import { DEFAULT_COMPONENT_STYLE_CONFIG } from '../../core/componentStyle';
+import type { ComponentStyleConfig } from '../../core/componentStyle';
+import {
+  STYLE_SCHEMES,
+  createCustomStyleScheme,
+  duplicateAsCustomStyleScheme,
+  findActiveStyleScheme,
+  loadCustomStyleSchemes,
+  parseImportedStyleSchemes,
+  saveCustomStyleSchemes,
+  serializeCustomStyleSchemes,
+  styleSchemeMatchesSelection,
+  updateCustomStyleScheme,
+} from '../../core/styleScheme';
+import type { StyleScheme } from '../../core/styleScheme';
+import { DEFAULT_THEME, THEMES } from '../../core/theme';
+import type { Theme } from '../../core/theme';
+
+type PushToast = (tone: ToastTone, title: string, message?: string) => void;
+
+export function useStyleSchemes(pushToast: PushToast) {
+  const [activeTheme, setActiveTheme] = useState<Theme>(DEFAULT_THEME);
+  const [activeLayoutStyle, setActiveLayoutStyle] = useState<LayoutStyle>(DEFAULT_LAYOUT_STYLE);
+  const [activeImageStyle, setActiveImageStyle] = useState<ImageStyle>(DEFAULT_IMAGE_STYLE);
+  const [activeEmphasis, setActiveEmphasis] = useState<EmphasisConfig>(DEFAULT_EMPHASIS_CONFIG);
+  const [activeTypography, setActiveTypography] = useState<TypographyConfig>(DEFAULT_TYPOGRAPHY_CONFIG);
+  const [activeComponentStyle, setActiveComponentStyle] = useState<ComponentStyleConfig>(DEFAULT_COMPONENT_STYLE_CONFIG);
+  const [customStyleSchemes, setCustomStyleSchemes] = useState<StyleScheme[]>(loadCustomStyleSchemes);
+  const [editingSchemeId, setEditingSchemeId] = useState<string | null>(null);
+
+  const currentStyleSelection = {
+    themeId: activeTheme.id,
+    layoutId: activeLayoutStyle.id,
+    imageStyleId: activeImageStyle.id,
+    emphasis: activeEmphasis,
+    typography: activeTypography,
+    componentStyle: activeComponentStyle,
+  };
+  const activeStyleScheme = findActiveStyleScheme(
+    currentStyleSelection,
+    [...customStyleSchemes, ...STYLE_SCHEMES],
+  );
+  const editingScheme = editingSchemeId
+    ? customStyleSchemes.find((scheme) => scheme.id === editingSchemeId)
+    : undefined;
+  const editingDirty = Boolean(
+    editingScheme && !styleSchemeMatchesSelection(editingScheme, currentStyleSelection),
+  );
+  const currentSchemePreview = {
+    paper: activeLayoutStyle.id === 'dark' ? '#0F172A' : '#FFFFFF',
+    ink: activeLayoutStyle.id === 'dark' ? '#E2E8F0' : '#1F2937',
+    accent: activeTheme.primary,
+    soft: activeEmphasis.color,
+  };
+
+  const handleThemeSelect = (theme: Theme) => {
+    setActiveTheme(theme);
+    setActiveEmphasis((current) => ({
+      ...current,
+      color: (theme.emphasis || theme.highlight).toUpperCase(),
+    }));
+  };
+
+  const handleLayoutSelect = (layoutStyle: LayoutStyle) => {
+    setActiveLayoutStyle(layoutStyle);
+    setActiveTypography(createTypographyConfigForLayout(layoutStyle.id));
+    setActiveComponentStyle(DEFAULT_COMPONENT_STYLE_CONFIG);
+  };
+
+  const handleApplyStyleScheme = (scheme: StyleScheme, keepEditing = false) => {
+    if (!keepEditing && editingSchemeId && editingDirty) {
+      const shouldDiscard = window.confirm('当前方案有未保存修改，确定放弃吗？');
+      if (!shouldDiscard) return;
+    }
+    setEditingSchemeId(keepEditing ? scheme.id : null);
+    setActiveTheme(THEMES[scheme.themeId] || DEFAULT_THEME);
+    setActiveLayoutStyle(LAYOUT_STYLES[scheme.layoutId] || DEFAULT_LAYOUT_STYLE);
+    setActiveImageStyle(IMAGE_STYLES[scheme.imageStyleId] || DEFAULT_IMAGE_STYLE);
+    setActiveEmphasis({ ...scheme.emphasis });
+    setActiveTypography({ ...scheme.typography });
+    setActiveComponentStyle({ ...scheme.componentStyle });
+  };
+
+  const updateCustomStyleSchemes = (
+    updater: (current: StyleScheme[]) => StyleScheme[],
+  ) => {
+    setCustomStyleSchemes((current) => {
+      const next = updater(current).slice(0, 30);
+      saveCustomStyleSchemes(next);
+      return next;
+    });
+  };
+
+  const handleCreateCustomStyleScheme = (name: string) => {
+    const scheme = createCustomStyleScheme(name, currentStyleSelection, currentSchemePreview);
+
+    updateCustomStyleSchemes((current) => [scheme, ...current]);
+    setEditingSchemeId(scheme.id);
+    pushToast('success', '方案已创建', `“${scheme.name}”已保存到当前浏览器。`);
+  };
+
+  const handleEditCustomStyleScheme = (scheme: StyleScheme) => {
+    handleApplyStyleScheme(scheme, true);
+    setEditingSchemeId(scheme.id);
+    pushToast('success', '已进入编辑', `现在可以调整“${scheme.name}”的排版配置。`);
+  };
+
+  const handleEditFeaturedStyleScheme = (scheme: StyleScheme) => {
+    const duplicated = duplicateAsCustomStyleScheme(scheme);
+    updateCustomStyleSchemes((current) => [duplicated, ...current]);
+    handleApplyStyleScheme(duplicated, true);
+    setEditingSchemeId(duplicated.id);
+    pushToast('success', '已复制并进入编辑', `“${duplicated.name}”已加入我的方案。`);
+  };
+
+  const handleSaveEditingStyleScheme = () => {
+    if (!editingSchemeId || !editingScheme) return;
+    const updated = updateCustomStyleScheme(editingScheme, currentStyleSelection, currentSchemePreview);
+    updateCustomStyleSchemes((current) => current.map((scheme) => (
+      scheme.id === updated.id ? updated : scheme
+    )));
+    pushToast('success', '修改已保存', `“${updated.name}”已更新。`);
+  };
+
+  const handleSaveAsStyleScheme = (name: string) => {
+    const scheme = createCustomStyleScheme(name, currentStyleSelection, currentSchemePreview);
+    updateCustomStyleSchemes((current) => [scheme, ...current]);
+    setEditingSchemeId(scheme.id);
+    pushToast('success', '方案已另存', `“${scheme.name}”已加入我的方案。`);
+  };
+
+  const handleResetEditingStyleScheme = () => {
+    if (!editingScheme) return;
+    handleApplyStyleScheme(editingScheme, true);
+    pushToast('success', '已恢复保存版本', `“${editingScheme.name}”的未保存修改已撤销。`);
+  };
+
+  const handleDuplicateStyleScheme = (scheme: StyleScheme) => {
+    const duplicated = duplicateAsCustomStyleScheme(scheme);
+    updateCustomStyleSchemes((current) => [duplicated, ...current]);
+    pushToast('success', '方案已复制', `“${duplicated.name}”已加入我的方案。`);
+  };
+
+  const handleDeleteCustomStyleScheme = (schemeId: string) => {
+    const scheme = customStyleSchemes.find((item) => item.id === schemeId);
+    updateCustomStyleSchemes((current) => current.filter((item) => item.id !== schemeId));
+    if (editingSchemeId === schemeId) setEditingSchemeId(null);
+    pushToast('success', '方案已删除', scheme ? `“${scheme.name}”已从当前浏览器移除。` : undefined);
+  };
+
+  const handleMoveCustomStyleScheme = (schemeId: string, direction: -1 | 1) => {
+    updateCustomStyleSchemes((current) => {
+      const index = current.findIndex((item) => item.id === schemeId);
+      const targetIndex = index + direction;
+      if (index < 0 || targetIndex < 0 || targetIndex >= current.length) return current;
+
+      const next = [...current];
+      [next[index], next[targetIndex]] = [next[targetIndex], next[index]];
+      return next;
+    });
+  };
+
+  const handleImportCustomStyleSchemes = (raw: string) => {
+    try {
+      const imported = parseImportedStyleSchemes(raw);
+      if (imported.length === 0) {
+        pushToast('error', '导入失败', '文件中没有可用的风格方案。');
+        return;
+      }
+
+      updateCustomStyleSchemes((current) => [...imported, ...current]);
+      setEditingSchemeId(null);
+      pushToast('success', '方案已导入', `已加入 ${imported.length} 套风格方案。`);
+    } catch {
+      pushToast('error', '导入失败', '请选择有效的 JSON 方案文件。');
+    }
+  };
+
+  const handleExportCustomStyleSchemes = () => {
+    if (customStyleSchemes.length === 0) return;
+
+    const blob = new Blob([serializeCustomStyleSchemes(customStyleSchemes)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `wechat-style-schemes-${new Date().toISOString().slice(0, 10)}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    pushToast('success', '方案已导出', `已导出 ${customStyleSchemes.length} 套个人方案。`);
+  };
+
+
+  return {
+    activeStyleScheme,
+    currentSchemePreview,
+    currentStyleSelection,
+    editingDirty,
+    editingScheme,
+    handleApplyStyleScheme,
+    handleCreateCustomStyleScheme,
+    handleDeleteCustomStyleScheme,
+    handleDuplicateStyleScheme,
+    handleEditCustomStyleScheme,
+    handleEditFeaturedStyleScheme,
+    handleExportCustomStyleSchemes,
+    handleImportCustomStyleSchemes,
+    handleLayoutSelect,
+    handleMoveCustomStyleScheme,
+    handleResetEditingStyleScheme,
+    handleSaveAsStyleScheme,
+    handleSaveEditingStyleScheme,
+    handleThemeSelect,
+    updateCustomStyleSchemes,
+    activeComponentStyle,
+    setActiveComponentStyle,
+    activeEmphasis,
+    setActiveEmphasis,
+    activeImageStyle,
+    setActiveImageStyle,
+    activeLayoutStyle,
+    setActiveLayoutStyle,
+    activeTheme,
+    setActiveTheme,
+    activeTypography,
+    setActiveTypography,
+    customStyleSchemes,
+    setCustomStyleSchemes,
+    editingSchemeId,
+    setEditingSchemeId,
+  };
+}
