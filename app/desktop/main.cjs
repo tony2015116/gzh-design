@@ -1,11 +1,13 @@
-const { app, BrowserWindow, ipcMain, net, protocol, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, net, protocol, safeStorage, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createWechatClient } = require('./wechat.cjs');
+const { installCors } = require('./cors.cjs');
 const { pathToFileURL } = require('node:url');
 
 const scheme = 'luobo';
-const entry = `${scheme}://workbench/index.html`;
+const appOrigin = `${scheme}://workbench`;
+const entry = `${appOrigin}/index.html`;
 const assets = path.join(__dirname, '..', 'dist');
 
 protocol.registerSchemesAsPrivileged([{
@@ -176,6 +178,8 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.whenReady().then(() => {
     protocol.handle(scheme, serveAsset);
+    // PicGo、AI 服务商不返回 CORS 头也能直接调用（见 cors.cjs）
+    installCors(session.defaultSession, appOrigin);
     registerWechatHandlers();
     createWindow();
   });

@@ -91,7 +91,7 @@ const readCompletionContent = async (response: Response): Promise<string> => {
 
 /**
  * 使用个人API调用 OpenAI 兼容 chat/completions，返回 message content。
- * 模型服务需要允许应用发起跨域请求。
+ * 桌面版不受跨域限制（desktop/cors.cjs）；网页版需要模型服务允许跨域请求。
  */
 export const ossChatCompletion = async ({
   endpoint,

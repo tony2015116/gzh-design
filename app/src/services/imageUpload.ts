@@ -52,7 +52,7 @@ export function parsePicgoResponse(body: unknown): string {
   throw new Error(data?.message ? `PicGo 上传失败：${data.message}` : 'PicGo 上传失败，请在 PicGo 里查看日志。');
 }
 
-const picgoNetworkHint = 'PicGo 连接不上：请确认 PicGo 已打开，并在「PicGo 设置 → 设置 Server」中开启了 Server。PicGo 2.x 可能不允许本软件直接调用，可以升级到 3.x。';
+const picgoNetworkHint = 'PicGo 连接不上：请确认 PicGo 已打开，并在「PicGo 设置 → 设置 Server」中开启了 Server。网页版里 PicGo 2.x 可能不允许直接调用，可以升级到 3.x 或改用桌面版。';
 
 export async function uploadImageToPicgo(blob: Blob, config: PicgoConfig, fileName = defaultImageName(blob)): Promise<string> {
   const form = new FormData();

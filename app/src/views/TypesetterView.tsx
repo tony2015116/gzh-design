@@ -1103,7 +1103,7 @@ function TypesetterView() {
 
             {settingsTab === 'ai' && (
               <div className="mb-4 space-y-4">
-                <p className="text-sm leading-6 text-gray-500">配置保存在本机，请求直接发送到你填写的服务商；调用费用由你的 API 账户承担。接口需支持跨域访问。</p>
+                <p className="text-sm leading-6 text-gray-500">配置保存在本机，请求直接发送到你填写的服务商；调用费用由你的 API 账户承担。</p>
                 <div>
                   <label htmlFor="personal-ai-key" className="mb-1 block text-sm font-medium text-gray-700">OpenAI 兼容 API Key</label>
                   <input

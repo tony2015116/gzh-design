@@ -32,7 +32,7 @@ export async function testPersonalApi(settings:PersonalApiSettings,options:Conne
    if(status>=500)throw new Error(`服务商暂时异常（HTTP ${status}），请稍后重试。`);
    throw new Error(`服务商不接受当前请求（HTTP ${status}），请检查模型与接口兼容性。`);
   }
-  if(error instanceof TypeError)throw new Error('无法连接服务商，请检查网络、接口地址或浏览器跨域设置。');
+  if(error instanceof TypeError)throw new Error('无法连接服务商，请检查网络和接口地址（网页版还要求服务商允许跨域访问）。');
   // Do not expose a provider response, reflected key or arbitrary upstream error.
   throw new Error('接口未返回有效的模型内容，请检查接口地址和模型名称。');
  }finally{clearTimeout(timer);options.signal?.removeEventListener('abort',cancel);}
