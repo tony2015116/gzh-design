@@ -31,6 +31,10 @@ import { ArticleImages } from '../features/images/ArticleImages';
 import { ImportArticleModal, type PendingArticleImport } from '../components/ui/ImportArticleModal';
 import { ImportUrlDialog } from '../features/import/ImportUrlDialog';
 import { SniffSchemeDialog } from '../features/import/SniffSchemeDialog';
+import { CommandPalette } from '../features/commands/CommandPalette';
+import type { Command } from '../features/commands/commands';
+import { shortcutHint, useShortcuts } from '../features/commands/shortcuts';
+import { STYLE_SCHEMES } from '../core/styleScheme';
 import { atomicDraftWrite, draftKeys } from '../services/draftScope';
 import { analyzeAiTypesetOutput } from '../ai/aiOutputCheck';
 import type { AiOutputAnalysis } from '../ai/aiOutputCheck';
@@ -122,6 +126,7 @@ function TypesetterView() {
   const [pendingImport, setPendingImport] = useState<PendingArticleImport | null>(null);
   const [showUrlImport, setShowUrlImport] = useState(false);
   const [showSniff, setShowSniff] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
   const [importError, setImportError] = useState('');
   const [pendingAiResult, setPendingAiResult] = useState<{
     original: string;
@@ -491,6 +496,51 @@ function TypesetterView() {
 
 
 
+  const openLibrary = () => { void library.refresh(); setShowLibrary(true); };
+  useShortcuts({
+    palette: () => setShowPalette(true),
+    copy: () => void handleCopy(),
+    publish: () => setShowDraftPush(true),
+    exportImage: () => setShowImageExportPanel(true),
+    aiTypeset: () => void handleAITypeset(),
+    settings: () => setShowSettings(true),
+    library: openLibrary,
+    newArticle: () => void createArticle(),
+    history: () => setShowHistory(true),
+    cheatsheet: () => setShowCheatsheet(true),
+  });
+
+  /** 命令面板里的全部命令：常用操作、Skill、风格方案、主题色、版式 */
+  const buildCommands = (): Command[] => [
+    { id: 'copy', group: '操作', label: '复制到公众号', hint: shortcutHint('copy'), keywords: 'fuzhi copy', run: () => void handleCopy() },
+    { id: 'publish', group: '操作', label: '推送到公众号草稿箱', hint: shortcutHint('publish'), keywords: 'tuisong caogao publish draft', run: () => setShowDraftPush(true) },
+    { id: 'export', group: '操作', label: '导出图片（长图、切片、封面、小红书）', hint: shortcutHint('exportImage'), keywords: 'daochu export changtu', run: () => setShowImageExportPanel(true) },
+    { id: 'ai-typeset', group: '操作', label: 'AI 一键排版', hint: shortcutHint('aiTypeset'), keywords: 'ai paiban', disabled: isTypesetting, run: () => void handleAITypeset() },
+    { id: 'illustrate', group: '操作', label: '智能配图', keywords: 'peitu illustration', disabled: illustration.isPlanning, run: () => void illustration.requestPlan() },
+    ...(undoSnapshot ? [{ id: 'undo-replace', group: '操作', label: `撤销：${undoSnapshot.label}`, keywords: 'chexiao undo', run: handleUndoReplace }] : []),
+    { id: 'new', group: '文章', label: '新建文章', hint: shortcutHint('newArticle'), keywords: 'xinjian new', run: () => void createArticle() },
+    { id: 'library', group: '文章', label: '我的文章', hint: shortcutHint('library'), keywords: 'wenzhang library', run: openLibrary },
+    { id: 'history', group: '文章', label: '历史版本', hint: shortcutHint('history'), keywords: 'lishi banben history', run: () => setShowHistory(true) },
+    { id: 'open-file', group: '文章', label: '打开本地 .md / .txt 文件', keywords: 'dakai open file', run: () => fileInputRef.current?.click() },
+    { id: 'import-url', group: '文章', label: '从链接导入文章', keywords: 'lianjie daoru url import', run: () => setShowUrlImport(true) },
+    { id: 'sniff', group: '外观', label: '从公众号文章生成方案', keywords: 'fangan shengcheng', run: () => setShowSniff(true) },
+    { id: 'width', group: '外观', label: previewWidth === 375 ? '预览切到宽屏 677px' : '预览切到手机 375px', keywords: 'yulan kuandu preview', run: () => setPreviewWidth(previewWidth === 375 ? 677 : 375) },
+    { id: 'skill-center', group: 'AI 助手', label: 'Skill 中心', keywords: 'skill', run: () => setShowSkillCenter('list') },
+    { id: 'skill-new', group: 'AI 助手', label: '新建 Skill', keywords: 'skill xinjian', run: () => setShowSkillCenter('create') },
+    { id: 'profile', group: 'AI 助手', label: '我的写作档案', keywords: 'xiezuo dangan profile', run: () => { writerProfile.refresh(); setShowWriterProfile(true); } },
+    ...skillRunner.skills.map((entry) => ({
+      id: `skill-${entry.id}`, group: '运行 Skill', label: entry.skill.displayName, keywords: `skill ${entry.skill.description ?? ''}`,
+      disabled: skillRunner.runningId !== null, run: () => void skillRunner.runSkill(entry),
+    })),
+    ...[...customStyleSchemes, ...STYLE_SCHEMES].map((scheme) => ({
+      id: `scheme-${scheme.id}`, group: '套用风格方案', label: scheme.name, keywords: `fangan scheme ${scheme.description}`, run: () => handleApplyStyleScheme(scheme),
+    })),
+    ...Object.values(THEMES).map((theme) => ({ id: `theme-${theme.id}`, group: '主题色', label: theme.name, keywords: 'zhutise theme', run: () => handleThemeSelect(theme) })),
+    ...Object.values(LAYOUT_STYLES).map((layout) => ({ id: `layout-${layout.id}`, group: '版式', label: layout.name, keywords: 'banshi layout', run: () => handleLayoutSelect(layout) })),
+    { id: 'settings', group: '设置与帮助', label: '工作台设置', hint: shortcutHint('settings'), keywords: 'shezhi settings', run: () => setShowSettings(true) },
+    { id: 'cheatsheet', group: '设置与帮助', label: '语法速查', hint: shortcutHint('cheatsheet'), keywords: 'yufa help', run: () => setShowCheatsheet(true) },
+  ];
+
   return (
     <div className="typesetter-root">
       <ToastStack items={toastItems} onDismiss={dismissToast} position="bottom" />
@@ -504,6 +554,7 @@ function TypesetterView() {
         )}
         onHistory={() => setShowHistory(true)}
         onSettings={() => setShowSettings(true)}
+        onCommand={() => setShowPalette(true)}
         onHelp={() => setShowCheatsheet(true)}
         actions={(<>
           <HeaderMenu
@@ -561,7 +612,7 @@ function TypesetterView() {
             ]}
           />
           <div className="wb-split-button">
-            <button onClick={handleCopy} className="wb-button wb-primary-button">
+            <button onClick={handleCopy} className="wb-button wb-primary-button" title={`复制到公众号（${shortcutHint('copy')}）`}>
               <Copy className="h-4 w-4" />
               复制到公众号
             </button>
@@ -777,6 +828,7 @@ function TypesetterView() {
       </main>
       </WorkbenchShell>
 
+      {showPalette && <CommandPalette commands={buildCommands()} onClose={() => setShowPalette(false)} />}
       {showSniff && (
         <SniffSchemeDialog
           base={currentStyleSelection}

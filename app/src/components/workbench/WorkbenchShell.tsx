@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { CircleHelp, History, Maximize2, Minimize2, PenTool, Settings } from 'lucide-react';
+import { CircleHelp, Command, History, Maximize2, Minimize2, PenTool, Settings } from 'lucide-react';
 import './workbench.css';
+import { shortcutHint } from '../../features/commands/shortcuts';
 
 interface WorkbenchShellProps {
   children: ReactNode;
@@ -11,9 +12,11 @@ interface WorkbenchShellProps {
   draftState: 'saving' | 'saved' | 'error';
   onSettings: () => void;
   onHelp: () => void;
+  /** 打开命令面板 */
+  onCommand?: () => void;
 }
 
-export function WorkbenchShell({ children, actions, title, onHistory, draftState, onSettings, onHelp }: WorkbenchShellProps) {
+export function WorkbenchShell({ children, actions, title, onHistory, draftState, onSettings, onHelp, onCommand }: WorkbenchShellProps) {
   const [focusMode, setFocusMode] = useState(false);
   const [focusBusy, setFocusBusy] = useState(false);
   const focusRequestedRef = useRef(false);
@@ -77,10 +80,11 @@ export function WorkbenchShell({ children, actions, title, onHistory, draftState
         <div className="wb-actions">
           {actions}
           <span className="wb-appbar-divider" aria-hidden="true" />
-          {onHistory && <button className="wb-icon-button" onClick={onHistory} aria-label="历史版本" title="历史版本"><History size={16} /></button>}
+          {onHistory && <button className="wb-icon-button" onClick={onHistory} aria-label="历史版本" title={`历史版本（${shortcutHint('history')}）`}><History size={16} /></button>}
           <button className="wb-icon-button" onClick={() => void (focusMode ? leaveFocus() : enterFocus())} disabled={focusBusy} aria-label={focusMode ? '退出专注全屏' : '进入专注全屏'} aria-pressed={focusMode} title={focusMode ? '退出专注全屏（Esc）' : '专注全屏'}>{focusMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
-          <button className="wb-icon-button" onClick={onHelp} aria-label="语法与帮助" title="语法与帮助"><CircleHelp size={16} /></button>
-          <button className="wb-icon-button" onClick={onSettings} aria-label="工作台设置" title="工作台设置"><Settings size={16} /></button>
+          {onCommand && <button className="wb-icon-button" onClick={onCommand} aria-label="命令面板" title={`命令面板：搜索全部功能（${shortcutHint('palette')}）`}><Command size={16} /></button>}
+          <button className="wb-icon-button" onClick={onHelp} aria-label="语法与帮助" title={`语法与帮助（${shortcutHint('cheatsheet')}）`}><CircleHelp size={16} /></button>
+          <button className="wb-icon-button" onClick={onSettings} aria-label="工作台设置" title={`工作台设置（${shortcutHint('settings')}）`}><Settings size={16} /></button>
         </div>
       </header>
       {children}
