@@ -1,150 +1,323 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+/**
+ * Markdown 编辑区（CodeMirror 6）。
+ *
+ * 换掉 textarea 带来的：Markdown 语法高亮、Ctrl+F 搜索替换、可靠的撤销、长文流畅（只渲染可见部分）、
+ * 自动折行后行号仍然对齐。对外只暴露 EditorHandle 这几个操作，工作台不直接碰 CodeMirror。
+ *
+ * 受控方式：value 变了（导入、AI 改写、切换文章）就整体替换文档，这次替换不进撤销记录，
+ * 免得 Ctrl+Z 把一篇文章撤回成上一篇；用户自己的输入照常可以撤销。
+ */
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { Annotation, EditorSelection, EditorState, RangeSetBuilder, Transaction } from '@codemirror/state';
+import {
+  Decoration,
+  EditorView,
+  ViewPlugin,
+  WidgetType,
+  drawSelection,
+  highlightActiveLine,
+  highlightSpecialChars,
+  keymap,
+  lineNumbers,
+  placeholder,
+  type DecorationSet,
+  type ViewUpdate,
+} from '@codemirror/view';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import { markdown } from '@codemirror/lang-markdown';
+import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
+import { tags } from '@lezer/highlight';
 import { insertImages, pickImageFiles, type EditorAdapter } from '../../features/images/insertImages';
-import { getTextareaLineTops } from '../../features/layout/scrollSync';
+import type { SyncEditor } from '../../features/layout/scrollSync';
+
+export interface EditorHandle extends SyncEditor {
+  getValue(): string;
+  focus(): void;
+  /** 选中 [from, to) */
+  select(from: number, to: number): void;
+  /** 跳到第 line 行（1 起）并选中整行，滚到可视区上方三分之一处 */
+  selectLine(line: number): void;
+  scrollToTop(): void;
+}
 
 interface EditorProps {
   value: string;
   onChange: (value: string) => void;
-  editorRef?: React.Ref<HTMLTextAreaElement>;
-  onScroll?: React.UIEventHandler<HTMLTextAreaElement>;
+  onScroll?: () => void;
   /** 图片没能传到 PicGo 图床时通知用户（正文里不会留下这张图） */
   onUploadError?: (name: string, reason: string) => void;
 }
 
-/** 行号栏每行的默认高度，和 textarea 的 leading-6 一致 */
-const ROW_HEIGHT = 24;
+/** 文档顶部到滚动区内容顶部的距离（上内边距）；lineBlock 的坐标从文档顶部算起，加上它就是 scrollTop 坐标 */
+const contentOffset = (view: EditorView) => view.documentTop - view.scrollDOM.getBoundingClientRect().top + view.scrollDOM.scrollTop;
 
-function assignRef<T>(ref: React.Ref<T> | undefined, value: T | null) {
-  if (!ref) return;
-  if (typeof ref === 'function') ref(value);
-  else (ref as React.MutableRefObject<T | null>).current = value;
-}
+/** 来自外部（value 属性）的整体替换，不回调 onChange */
+const External = Annotation.define<boolean>();
 
-/**
- * 在 textarea 里替换一段文字，并保留浏览器自带的撤销记录。
- * 直接 onChange(新正文) 会让 textarea 整体换值，Ctrl+Z 就撤不回粘贴图片之前的状态了；
- * execCommand('insertText') 走的是正常的输入路径，撤销栈完整。不支持时再退回整体替换。
- */
-function replaceRange(textarea: HTMLTextAreaElement, start: number, end: number, text: string, fallback: (next: string) => void) {
-  textarea.focus();
-  textarea.setSelectionRange(start, end);
-  let ok = false;
-  try {
-    ok = document.execCommand('insertText', false, text);
-  } catch {
-    ok = false;
+/* ---------------- 外观 ---------------- */
+
+const theme = EditorView.theme({
+  '&': { height: '100%', fontSize: '13px', color: 'var(--wb-text)', backgroundColor: 'var(--wb-surface)' },
+  '&.cm-focused': { outline: 'none' },
+  '.cm-scroller': {
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace',
+    lineHeight: '26px',
+    overflow: 'auto',
+  },
+  '.cm-content': { padding: '22px 24px 22px 8px', caretColor: 'var(--wb-text)' },
+  '.cm-gutters': { backgroundColor: 'var(--wb-surface)', border: 'none', color: '#b5c4ba', fontSize: '11px' },
+  '.cm-lineNumbers .cm-gutterElement': { padding: '0 6px 0 14px', minWidth: '34px' },
+  '.cm-activeLine': { backgroundColor: 'rgba(16, 120, 92, 0.045)' },
+  '.cm-selectionBackground, &.cm-focused .cm-selectionBackground, ::selection': { backgroundColor: 'rgba(16, 120, 92, 0.18) !important' },
+  '.cm-placeholder': { color: '#9ca3af' },
+  '.cm-searchMatch': { backgroundColor: 'rgba(250, 204, 21, 0.35)' },
+  '.cm-searchMatch-selected': { backgroundColor: 'rgba(250, 204, 21, 0.7)' },
+  '.cm-panels': { backgroundColor: 'var(--wb-surface)', color: 'var(--wb-text)' },
+  '.cm-panels-top': { borderBottom: '1px solid rgba(0, 0, 0, 0.08)' },
+  '.cm-dataurl': { color: '#9ca3af', fontStyle: 'italic', cursor: 'default' },
+});
+
+const markdownHighlight = HighlightStyle.define([
+  { tag: tags.heading1, fontWeight: '700', color: '#0f6e54' },
+  { tag: [tags.heading2, tags.heading3], fontWeight: '700', color: '#147a5e' },
+  { tag: [tags.heading4, tags.heading5, tags.heading6], fontWeight: '600', color: '#1f8a6b' },
+  { tag: tags.strong, fontWeight: '700' },
+  { tag: tags.emphasis, fontStyle: 'italic' },
+  { tag: tags.strikethrough, textDecoration: 'line-through' },
+  { tag: [tags.link, tags.url], color: '#2563eb' },
+  { tag: tags.quote, color: '#6b7280' },
+  { tag: tags.monospace, color: '#b45309' },
+  { tag: [tags.processingInstruction, tags.meta, tags.contentSeparator], color: '#9ca3af' },
+  { tag: [tags.angleBracket, tags.tagName, tags.attributeName], color: '#7c3aed' },
+  { tag: tags.attributeValue, color: '#0f766e' },
+]);
+
+/* ---------------- 旧文章里的 Base64 图片：折叠成一小段提示 ---------------- */
+
+class DataUrlWidget extends WidgetType {
+  readonly size: number;
+  constructor(size: number) { super(); this.size = size; }
+  eq(other: DataUrlWidget) { return other.size === this.size; }
+  toDOM() {
+    const span = document.createElement('span');
+    span.className = 'cm-dataurl';
+    const kb = (this.size * 0.75) / 1024;
+    span.textContent = `data:…（Base64 图片约 ${kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.round(kb)} KB`}，可在「文章图片」里传到 PicGo）`;
+    return span;
   }
-  if (!ok) {
-    const next = textarea.value.slice(0, start) + text + textarea.value.slice(end);
-    fallback(next);
-    requestAnimationFrame(() => textarea.setSelectionRange(start + text.length, start + text.length));
+  ignoreEvent() { return false; }
+}
+
+const DATA_URL = /data:image\/[a-z+.-]+;base64,[A-Za-z0-9+/=\s]{200,}/g;
+
+function foldDataUrls(view: EditorView): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  let last = -1;
+  for (const { from, to } of view.visibleRanges) {
+    // 超长的单行要整行扫，visibleRanges 可能只截了其中一段
+    const start = Math.max(view.state.doc.lineAt(from).from, last);
+    const end = view.state.doc.lineAt(to).to;
+    if (end <= start) continue;
+    const text = view.state.sliceDoc(start, end);
+    for (const match of text.matchAll(DATA_URL)) {
+      const at = start + match.index!;
+      builder.add(at, at + match[0].length, Decoration.replace({ widget: new DataUrlWidget(match[0].length) }));
+    }
+    last = end;
   }
+  return builder.finish();
 }
 
-/** 鼠标位置对应的 textarea 字符偏移；浏览器不支持时返回 null */
-function caretFromPoint(textarea: HTMLTextAreaElement, x: number, y: number): number | null {
-  // textarea 内部不暴露文字节点，caretPositionFromPoint 拿到的是 textarea 本身和偏移
-  const doc = document as Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
-  const position = doc.caretPositionFromPoint?.(x, y);
-  if (position && position.offsetNode === textarea) return position.offset;
-  return null;
+const dataUrlFolding = ViewPlugin.fromClass(class {
+  decorations: DecorationSet;
+  constructor(view: EditorView) { this.decorations = foldDataUrls(view); }
+  update(update: ViewUpdate) {
+    if (update.docChanged || update.viewportChanged) this.decorations = foldDataUrls(update.view);
+  }
+}, { decorations: (plugin) => plugin.decorations });
+
+/* ---------------- 加粗 / 斜体快捷键 ---------------- */
+
+function wrapSelection(marker: string) {
+  return (view: EditorView) => {
+    view.dispatch(view.state.changeByRange((range) => {
+      const text = view.state.sliceDoc(range.from, range.to);
+      const wrapped = text.length >= marker.length * 2 && text.startsWith(marker) && text.endsWith(marker);
+      const insert = wrapped ? text.slice(marker.length, text.length - marker.length) : `${marker}${text}${marker}`;
+      return {
+        changes: { from: range.from, to: range.to, insert },
+        range: range.empty ? EditorSelection.cursor(range.from + marker.length) : EditorSelection.range(range.from, range.from + insert.length),
+      };
+    }));
+    return true;
+  };
 }
 
-export const Editor: React.FC<EditorProps> = ({ value, onChange, editorRef, onScroll, onUploadError }) => {
-  const gutterRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const [rowHeights, setRowHeights] = useState<number[]>([]);
-  const [width, setWidth] = useState(0);
+/* ---------------- 中文界面文字 ---------------- */
 
-  const setTextarea = useCallback((node: HTMLTextAreaElement | null) => {
-    textareaRef.current = node;
-    assignRef(editorRef, node);
-  }, [editorRef]);
+const phrases = EditorState.phrases.of({
+  Find: '查找',
+  Replace: '替换为',
+  next: '下一个',
+  previous: '上一个',
+  all: '全部',
+  'match case': '区分大小写',
+  'by word': '全词匹配',
+  regexp: '正则',
+  replace: '替换',
+  'replace all': '全部替换',
+  close: '关闭',
+  'current match': '当前匹配',
+  'on line': '在第几行',
+  'Go to line': '跳到行',
+  go: '跳转',
+});
 
-  // 宽度变了折行就变，行号栏要重新量
+export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ value, onChange, onScroll, onUploadError }, ref) {
+  const host = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  // 回调放进 ref：编辑器只创建一次，但总能调到最新的回调
+  const callbacks = useRef({ onChange, onScroll, onUploadError });
+  useEffect(() => { callbacks.current = { onChange, onScroll, onUploadError }; });
+  const initialValue = useRef(value);
+  const [dragging, setDragging] = useState(false);
+
   useEffect(() => {
-    const textarea = textareaRef.current;
-    if (!textarea || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => setWidth(textarea.clientWidth));
-    observer.observe(textarea);
-    return () => observer.disconnect();
+    const adapter = (view: EditorView): EditorAdapter => ({
+      getValue: () => view.state.doc.toString(),
+      replaceRange: (from, to, insert) => view.dispatch({ changes: { from, to, insert }, userEvent: 'input' }),
+    });
+    const onError = (name: string, reason: string) => callbacks.current.onUploadError?.(name, reason);
+
+    const view = new EditorView({
+      parent: host.current!,
+      state: EditorState.create({
+        doc: initialValue.current,
+        extensions: [
+          lineNumbers(),
+          highlightSpecialChars(),
+          history(),
+          drawSelection(),
+          highlightActiveLine(),
+          highlightSelectionMatches(),
+          EditorView.lineWrapping,
+          markdown(),
+          syntaxHighlighting(markdownHighlight),
+          search({ top: true }),
+          placeholder('在此输入 Markdown...'),
+          phrases,
+          theme,
+          dataUrlFolding,
+          EditorView.contentAttributes.of({ 'aria-label': 'Markdown 正文', spellcheck: 'false' }),
+          keymap.of([
+            { key: 'Mod-b', run: wrapSelection('**') },
+            { key: 'Mod-i', run: wrapSelection('*') },
+            ...searchKeymap,
+            ...historyKeymap,
+            ...defaultKeymap,
+            indentWithTab,
+          ]),
+          EditorView.updateListener.of((update) => {
+            if (!update.docChanged) return;
+            if (update.transactions.some((tr) => tr.annotation(External))) return;
+            callbacks.current.onChange(update.state.doc.toString());
+          }),
+          EditorView.domEventHandlers({
+            paste(event, view) {
+              const files = pickImageFiles(event.clipboardData?.files);
+              if (!files.length) return false;
+              event.preventDefault();
+              const { from, to } = view.state.selection.main;
+              void insertImages(files, adapter(view), from, to, { onError });
+              return true;
+            },
+            dragover(event) {
+              if (!Array.from(event.dataTransfer?.types ?? []).includes('Files')) return false;
+              event.preventDefault();
+              setDragging(true);
+              return true;
+            },
+            dragleave() { setDragging(false); return false; },
+            drop(event, view) {
+              setDragging(false);
+              const files = pickImageFiles(event.dataTransfer?.files);
+              if (!files.length) return false;
+              event.preventDefault();
+              view.focus();
+              const at = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.selection.main.head;
+              void insertImages(files, adapter(view), at, at, { onError });
+              return true;
+            },
+          }),
+        ],
+      }),
+    });
+    viewRef.current = view;
+    const scroller = view.scrollDOM;
+    const handleScroll = () => callbacks.current.onScroll?.();
+    scroller.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      scroller.removeEventListener('scroll', handleScroll);
+      view.destroy();
+      viewRef.current = null;
+    };
   }, []);
 
-  // 行号对齐自动折行后的逻辑行：一个长段落折成三行，行号栏这一格也是三行高
-  useLayoutEffect(() => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-    const tops = getTextareaLineTops(textarea);
-    const heights = tops.map((top, index) => (index + 1 < tops.length ? tops[index + 1] - top : ROW_HEIGHT));
-    setRowHeights(heights);
-    if (gutterRef.current) gutterRef.current.scrollTop = textarea.scrollTop;
-  }, [value, width]);
+  // 外部改了正文（导入、AI 改写、切换文章）：整体替换，不进撤销记录
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const current = view.state.doc.toString();
+    if (current === value) return;
+    const head = Math.min(view.state.selection.main.head, value.length);
+    view.dispatch({
+      changes: { from: 0, to: current.length, insert: value },
+      selection: { anchor: head },
+      annotations: [External.of(true), Transaction.addToHistory.of(false)],
+    });
+  }, [value]);
 
-  const lineCount = value.split('\n').length;
+  useImperativeHandle(ref, () => ({
+    get scroller() { return viewRef.current!.scrollDOM; },
+    lineCount: () => viewRef.current?.state.doc.lines ?? 0,
+    positionAt(scrollTop: number) {
+      const view = viewRef.current;
+      if (!view) return 0;
+      const block = view.lineBlockAtHeight(Math.max(0, scrollTop - contentOffset(view)));
+      const line = view.state.doc.lineAt(block.from).number - 1;
+      const fraction = block.height > 0 ? (scrollTop - contentOffset(view) - block.top) / block.height : 0;
+      return line + Math.min(1, Math.max(0, fraction));
+    },
+    scrollTopFor(position: number) {
+      const view = viewRef.current;
+      if (!view) return 0;
+      const doc = view.state.doc;
+      const line = Math.max(0, Math.min(doc.lines - 1, Math.floor(position)));
+      const block = view.lineBlockAt(doc.line(line + 1).from);
+      return block.top + (position - line) * block.height + contentOffset(view);
+    },
+    getValue: () => viewRef.current?.state.doc.toString() ?? '',
+    focus: () => viewRef.current?.focus(),
+    select(from: number, to: number) {
+      const view = viewRef.current;
+      if (!view) return;
+      const length = view.state.doc.length;
+      view.focus();
+      view.dispatch({ selection: { anchor: Math.min(from, length), head: Math.min(to, length) }, scrollIntoView: true });
+    },
+    selectLine(line: number) {
+      const view = viewRef.current;
+      if (!view) return;
+      const target = view.state.doc.line(Math.max(1, Math.min(line, view.state.doc.lines)));
+      view.focus();
+      view.dispatch({
+        selection: { anchor: target.from, head: target.to },
+        effects: EditorView.scrollIntoView(target.from, { y: 'start', yMargin: view.scrollDOM.clientHeight / 3 }),
+      });
+    },
+    scrollToTop() { viewRef.current?.scrollDOM.scrollTo({ top: 0 }); },
+  }), []);
 
-  const handleScroll: React.UIEventHandler<HTMLTextAreaElement> = (event) => {
-    if (gutterRef.current) {
-      gutterRef.current.scrollTop = event.currentTarget.scrollTop;
-    }
-    onScroll?.(event);
-  };
-
-  const adapterFor = (textarea: HTMLTextAreaElement): EditorAdapter => ({
-    getValue: () => textarea.value,
-    replaceRange: (from, to, text) => replaceRange(textarea, from, to, text, onChange),
-  });
-
-  /** 粘贴：剪贴板里有图片文件就全部按顺序上传；只有文字时交给浏览器默认处理 */
-  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const files = pickImageFiles(e.clipboardData.files);
-    if (!files.length) return;
-    e.preventDefault();
-    const textarea = e.currentTarget;
-    void insertImages(files, adapterFor(textarea), textarea.selectionStart, textarea.selectionEnd, { onError: onUploadError });
-  };
-
-  const [dragging, setDragging] = useState(false);
-  const hasFiles = (event: React.DragEvent) => Array.from(event.dataTransfer.types).includes('Files');
-
-  /** 拖入图片：插在松手的位置（取不到就插在光标处） */
-  const handleDrop = (e: React.DragEvent<HTMLTextAreaElement>) => {
-    setDragging(false);
-    const files = pickImageFiles(e.dataTransfer.files);
-    if (!files.length) return;
-    e.preventDefault();
-    const textarea = e.currentTarget;
-    textarea.focus();
-    const at = caretFromPoint(textarea, e.clientX, e.clientY) ?? textarea.selectionStart;
-    void insertImages(files, adapterFor(textarea), at, at, { onError: onUploadError });
-  };
-
-  return (
-    <div className="flex h-[calc(100%-2.5rem)] w-full">
-      <div
-        ref={gutterRef}
-        aria-hidden
-        className="w-12 flex-none select-none overflow-hidden border-r border-gray-100 bg-gray-50 py-6 pl-2 pr-3 text-right font-mono text-sm leading-6 text-gray-400"
-      >
-        {Array.from({ length: lineCount }, (_, index) => (
-          <div key={index} style={{ height: `${rowHeights[index] ?? ROW_HEIGHT}px` }}>
-            {index + 1}
-          </div>
-        ))}
-      </div>
-      <textarea
-        aria-label="Markdown 正文"
-        ref={setTextarea}
-        onScroll={handleScroll}
-        onPaste={handlePaste}
-        onDragOver={(event) => { if (hasFiles(event)) { event.preventDefault(); setDragging(true); } }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={handleDrop}
-        className={`h-full w-full resize-none p-6${dragging ? ' bg-emerald-50/60' : ''} font-mono text-sm leading-6 text-gray-800 !border-0 focus:outline-none focus:ring-0`}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="在此输入 Markdown..."
-        spellCheck={false}
-      />
-    </div>
-  );
-};
+  return <div ref={host} className="h-full w-full" data-editor data-dragging={dragging ? '' : undefined} />;
+});

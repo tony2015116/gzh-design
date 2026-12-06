@@ -68,8 +68,7 @@
 /* 编辑区与预览区 */
 .wb-editor-body{flex:1;min-height:0;overflow:hidden}
 .wb-editor-body>div{height:100%}
-.wb-editor-body textarea{font-size:13px;color:var(--wb-text);line-height:26px;background:var(--wb-surface);padding:22px 24px;min-width:0}
-.wb-editor-body>div>div{font-size:11px;background:var(--wb-surface);border-color:transparent;color:#b5c4ba}
+.wb-editor-body [data-dragging] .cm-editor{background:rgba(16,185,129,.06)}
 .wb-preview-scroll{flex:1;min-height:0;overflow:auto;padding:28px 20px 40px;overscroll-behavior:contain;scrollbar-width:thin}
 .wb-preview-frame{margin:0 auto;min-height:700px;flex:none;overflow:hidden;background:#fff;border-radius:10px;box-shadow:0 1px 2px #1d33280d,0 8px 28px #1d33280f}
 
@@ -88,7 +87,7 @@
   .wb-preview-frame[data-width="677"]{max-width:none}
   .workbench-shell .wb-control-popover{position:fixed;top:64px;left:12px;right:12px;width:auto;max-width:none;max-height:calc(100dvh - 88px);overflow-y:auto;z-index:60}
 }
-@media(max-width:450px){.wb-preview-scroll{padding:16px 8px}.wb-preview-frame{max-width:100%}.wb-editor-body textarea{padding:18px 14px}.wb-actions .wb-primary-button{padding:0 10px}}
+@media(max-width:450px){.wb-preview-scroll{padding:16px 8px}.wb-preview-frame{max-width:100%}.wb-editor-body .cm-content{padding:18px 14px 18px 4px}.wb-actions .wb-primary-button{padding:0 10px}}
 
 /* 专注全屏：铺满窗口（Electron 下就是整窗全屏），布局本身已经足够紧凑 */
 .workbench-shell.is-focus-mode{position:fixed;inset:0;z-index:40;height:100dvh;min-height:0}

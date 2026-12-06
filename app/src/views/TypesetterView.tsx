@@ -46,7 +46,7 @@ import {
   type UndoSnapshot,
 } from '../services/draftStorage';
 import { Preview } from '../components/preview/Preview';
-import { createScrollSync, getTextareaLineTops, type ScrollSyncController } from '../features/layout/scrollSync';
+import { createScrollSync, type ScrollSyncController } from '../features/layout/scrollSync';
 import { waitForPreviewSettled } from '../components/preview/previewSync';
 import { buildWechatCopyRoot, copyWechatArticle } from '../core/wechatExport';
 import { CheatsheetModal } from '../components/ui/CheatsheetModal';
@@ -77,7 +77,7 @@ import { ToastStack } from '../components/ui/ToastStack';
 import { TypographyControl } from '../components/ui/TypographyControl';
 import { ComponentStyleControl } from '../components/ui/ComponentStyleControl';
 import { StyleSchemeControl } from '../components/ui/StyleSchemeControl';
-import { Editor } from '../components/editor/Editor';
+import { Editor, type EditorHandle } from '../components/editor/Editor';
 import { IMAGE_STYLES, LAYOUT_STYLES } from '../core/style';
 import { createCustomStyleScheme } from '../core/styleScheme';
 import { DEFAULT_THEME, THEMES } from '../core/theme';
@@ -188,7 +188,7 @@ function TypesetterView() {
 
 
   const [showImageExportPanel, setShowImageExportPanel] = useState(false);
-  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<EditorHandle>(null);
   const previewScrollRef = useRef<HTMLDivElement>(null);
   // 按源码行对齐的双向滚动同步；控制器只读 ref，不经过 React state
   const scrollSyncRef = useRef<ScrollSyncController | null>(null);
@@ -241,18 +241,7 @@ function TypesetterView() {
   }), [deferredMarkdown, articleTitle, articleAuthor, articleDigest, linkFootnotes]);
 
   /** 编辑器跳到第 line 行并选中这一行 */
-  const jumpToLine = (line: number) => {
-    const editor = editorRef.current;
-    if (!editor) return;
-    const lines = editor.value.split('\n');
-    const start = lines.slice(0, line - 1).reduce((sum, text) => sum + text.length + 1, 0);
-    const end = start + (lines[line - 1]?.length ?? 0);
-    editor.focus();
-    editor.setSelectionRange(start, end);
-    // 按实际折行后的位置跳，长段落多的文章也不会偏
-    const top = getTextareaLineTops(editor)[line - 1] ?? 0;
-    editor.scrollTop = Math.max(0, top - editor.clientHeight / 3);
-  };
+  const jumpToLine = (line: number) => editorRef.current?.selectLine(line);
 
   /** 打开文章库里的另一篇：换正文，撤销记录和 AI 学习基线都只属于上一篇 */
   const showArticle = (article: Article) => {
@@ -262,7 +251,7 @@ function TypesetterView() {
     saveUndoSnapshot(null);
     clearLearningBaseline();
     setPendingAiResult(null);
-    editorRef.current?.scrollTo({ top: 0 });
+    editorRef.current?.scrollToTop();
     previewScrollRef.current?.scrollTo({ top: 0 });
   };
   const libraryAction = async (action: () => Promise<void>, failure: string) => {
@@ -278,8 +267,7 @@ function TypesetterView() {
     showArticle(await library.create());
     setShowLibrary(false);
     window.setTimeout(() => {
-      const editor = editorRef.current;
-      if (editor) { editor.focus(); editor.setSelectionRange(2, 5); }
+      editorRef.current?.select(2, 5);
     }, 50);
   }, '新建文章失败');
   const deleteArticle = (id: string) => libraryAction(async () => {
@@ -639,7 +627,7 @@ function TypesetterView() {
             <Editor
               value={markdown}
               onChange={setMarkdown}
-              editorRef={editorRef}
+              ref={editorRef}
               onScroll={handleEditorScroll}
               onUploadError={(name, reason) => pushToast('error', `「${name}」没有传到 PicGo 图床`, reason)}
             />

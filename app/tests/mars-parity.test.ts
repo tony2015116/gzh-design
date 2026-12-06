@@ -58,21 +58,22 @@ test('template anchors and style blocks leave nothing behind in WeChat HTML', ()
 
 // —— 滚动同步 ——
 
-test('anchor interpolation is monotonic and lands both ends exactly', () => {
-  const pairs = buildAnchorPairs([0, 24, 48, 72, 96], [[0, 0], [2, 400], [4, 900]], 200, 2000);
+test('anchor table maps source lines to preview pixels and lands both ends exactly', () => {
+  const pairs = buildAnchorPairs([[0, 0], [10, 400], [20, 900]], 30, 2000);
   assert.deepEqual(pairs[0], [0, 0]);
-  assert.deepEqual(pairs[pairs.length - 1], [200, 2000]);
-  assert.equal(interpolate(pairs, 48, 0), 400);
-  assert.equal(interpolate(pairs, 24, 0), 200);
-  assert.equal(interpolate(pairs, 400, 1), 48);
-  assert.equal(interpolate(pairs, 200, 0), 2000);
+  assert.deepEqual(pairs[pairs.length - 1], [30, 2000]);
+  assert.equal(interpolate(pairs, 10, 0), 400);
+  assert.equal(interpolate(pairs, 15, 0), 650, '两个锚点之间按行插值');
+  assert.equal(interpolate(pairs, 650, 1), 15);
+  assert.equal(interpolate(pairs, 30, 0), 2000);
 });
 
 test('out-of-order or out-of-range anchors are dropped', () => {
-  const pairs = buildAnchorPairs([0, 100, 50, 300], [[1, 500], [2, 400], [3, 9000]], 250, 1000);
+  const pairs = buildAnchorPairs([[5, 500], [3, 400], [8, 300], [12, 9000]], 20, 1000);
   for (let i = 1; i < pairs.length; i++) {
     assert.ok(pairs[i][0] > pairs[i - 1][0] && pairs[i][1] > pairs[i - 1][1]);
   }
+  assert.deepEqual(pairs.at(-1), [20, 1000]);
 });
 
 // —— 图片处理 ——
