@@ -11,11 +11,11 @@ function explain(code, errmsg = '') {
   switch (code) {
     case 40164: {
       const ip = /invalid ip ([0-9a-f.:]+)/i.exec(errmsg)?.[1];
-      return `这台电脑的 IP${ip ? `（${ip}）` : ''}不在公众号的 IP 白名单里。到公众号后台「设置与开发 → 基本配置 → IP 白名单」加上它，几分钟后再试。家用宽带的 IP 可能会变，变了要重新加。`;
+      return `这台电脑的出口 IP${ip ? `（${ip}）` : ''}不在公众号的 IP 白名单里。到微信开发者平台「我的业务 → 公众号」的「IP 白名单」里加上它，几分钟后再试。家用宽带的 IP 可能会变，变了要重新加。`;
     }
-    case 40013: return 'AppID 不对，请到公众号后台「设置与开发 → 基本配置」复制开发者 ID（AppID）。';
-    case 40125: return 'AppSecret 不对。到公众号后台「设置与开发 → 基本配置」重置 AppSecret，再填进来。';
-    case 40243: return 'AppSecret 被冻结了，到公众号后台「设置与开发 → 基本配置」解冻后再试。';
+    case 40013: return 'AppID 不对，请到微信开发者平台「我的业务 → 公众号」复制 AppID。';
+    case 40125: return 'AppSecret 不对。到微信开发者平台「我的业务 → 公众号」重置 AppSecret，再填进来。';
+    case 40243: return 'AppSecret 被冻结了，到微信开发者平台「我的业务 → 公众号」解冻后再试。';
     case 48001: return '这个公众号没有草稿箱接口权限。个人主体或未认证的公众号可能已被收回接口权限，只能用「复制到公众号」。';
     case 45009: return '今天调用接口的次数用完了，明天再试。';
     case 45001: return '图片太大，公众号拒收（正文图片要小于 1MB）。';
@@ -166,4 +166,33 @@ function createWechatClient({ fetch, FormData, Blob, apiBase = 'https://api.weix
   };
 }
 
-module.exports = { createWechatClient, WechatError, explain };
+/**
+ * 这台电脑访问外网时的出口 IP，也就是公众号接口看到的 IP，要填进 IP 白名单。
+ * 依次问几个查询服务，第一个答出 IPv4 的为准：国内服务排前面（海外服务在国内可能很慢），
+ * 只认 IPv4（公众号白名单填的是 IPv4）。每个服务最多等 5 秒。
+ * 走的是和公众号接口相同的网络（同一个 net.fetch、同样的系统代理），所以开着代理时查到的是代理的出口，
+ * 这正是公众号看到的地址。
+ */
+const EGRESS_IP_SERVICES = ['https://4.ipw.cn', 'https://api.ipify.org', 'https://myip.ipip.net'];
+const IPV4 = /\b((?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3})\b/;
+
+async function fetchEgressIp(fetchImpl, services = EGRESS_IP_SERVICES, timeoutMs = 5000) {
+  const failures = [];
+  for (const service of services) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetchImpl(service, { signal: controller.signal, headers: { Accept: 'text/plain' } });
+      const ip = IPV4.exec(await response.text())?.[1];
+      if (response.ok && ip) return ip;
+      failures.push(new URL(service).hostname);
+    } catch {
+      failures.push(new URL(service).hostname);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw new Error(`查不到出口 IP（试过 ${failures.join('、')}），请检查网络。也可以直接点「保存并测试」，公众号的报错里会写出它看到的 IP。`);
+}
+
+module.exports = { createWechatClient, WechatError, explain, fetchEgressIp };

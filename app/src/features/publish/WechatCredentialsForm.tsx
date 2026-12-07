@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, KeyRound, Loader2 } from 'lucide-react';
 import { getWechatBridge, unwrap, type WechatCredentialsInfo } from '../../services/wechatDraft';
+import { IpWhitelistSection } from './IpWhitelistSection';
+import { WECHAT_CONSOLE_URL, ipFromError } from './wechatConsole';
 
 interface Props {
   /** 保存并测试通过后回调 */
@@ -90,9 +92,9 @@ export function WechatCredentialsForm({ onReady, compact }: Props) {
           <div className="text-xs leading-5 text-gray-500">
             <p className="mb-1 font-medium text-gray-700">第一次使用需要连接公众号：</p>
             <ol className="list-decimal space-y-0.5 pl-4">
-              <li>登录 <span className="font-mono">mp.weixin.qq.com</span>，进入「设置与开发 → 基本配置」。</li>
-              <li>复制「开发者 ID（AppID）」；「开发者密码（AppSecret）」点启用或重置后复制。</li>
-              <li>在同一页的「IP 白名单」里加上这台电脑的公网 IP。不知道 IP 的话先点下面的按钮，报错信息里会告诉你。</li>
+              <li>扫码登录 <a href={WECHAT_CONSOLE_URL} target="_blank" rel="noreferrer" className="text-emerald-700 underline decoration-emerald-300 underline-offset-2">微信开发者平台</a>，进入「我的业务 → 公众号」。</li>
+              <li>复制 AppID；AppSecret 点启用或重置后复制。</li>
+              <li>在同一页的「IP 白名单」里加上这台电脑的出口 IP（下方一键获取）。</li>
             </ol>
           </div>
           <label className="block">
@@ -118,6 +120,10 @@ export function WechatCredentialsForm({ onReady, compact }: Props) {
         <p className={`flex items-start gap-1.5 text-xs leading-5 ${message.tone === 'ok' ? 'text-emerald-600' : 'text-red-600'}`}>
           {message.tone === 'ok' && <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />}{message.text}
         </p>
+      )}
+      {/* 还没连通，或者刚因为 IP 被拒：把白名单这一步摆在眼前 */}
+      {(editing || message?.tone === 'error') && (
+        <IpWhitelistSection knownIp={message?.tone === 'error' ? ipFromError(message.text) : null} />
       )}
     </div>
   );

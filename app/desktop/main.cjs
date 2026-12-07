@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, net, protocol, safeStorage, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createWechatClient } = require('./wechat.cjs');
+const { createWechatClient, fetchEgressIp } = require('./wechat.cjs');
 const { installCors } = require('./cors.cjs');
 const { pathToFileURL } = require('node:url');
 
@@ -121,6 +121,7 @@ function registerWechatHandlers() {
     return { configured: false };
   });
   handle('wechat:test', () => wechat.testConnection(requireCredentials()));
+  handle('wechat:egress-ip', () => fetchEgressIp(net.fetch.bind(net)));
   handle('wechat:fetch-image', async (url) => {
     const parsed = new URL(String(url));
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('只能下载网络图片。');

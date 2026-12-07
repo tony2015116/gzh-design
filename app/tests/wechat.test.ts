@@ -113,3 +113,25 @@ test('data URLs are decoded without fetch (the desktop CSP blocks fetching data:
   const svg = decodeDataUrl('data:image/svg+xml,%3Csvg%20xmlns%3D%22x%22%2F%3E');
   assert.equal(new TextDecoder().decode(svg), '<svg xmlns="x"/>');
 });
+
+test('egress IP: first service that answers with an IPv4 wins; failures fall through', async () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { fetchEgressIp } = require('../desktop/wechat.cjs');
+  const asked: string[] = [];
+  const fake = (answers: Record<string, string | Error>) => async (url: string) => {
+    asked.push(url);
+    const answer = answers[url];
+    if (answer instanceof Error) throw answer;
+    return new Response(answer ?? '', { status: answer ? 200 : 500 });
+  };
+  const ip = await fetchEgressIp(fake({ 'https://a.example': new Error('timeout'), 'https://b.example': 'not an ip', 'https://c.example': '当前 IP：172.233.129.94  来自于：中国' }), ['https://a.example', 'https://b.example', 'https://c.example']);
+  assert.equal(ip, '172.233.129.94');
+  assert.deepEqual(asked, ['https://a.example', 'https://b.example', 'https://c.example']);
+  await assert.rejects(fetchEgressIp(fake({}), ['https://x.example']), /查不到出口 IP（试过 x\.example）/);
+});
+
+test('the IP WeChat rejected is pulled out of the 40164 explanation', async () => {
+  const { ipFromError } = await import('../src/features/publish/wechatConsole');
+  assert.equal(ipFromError(explain(40164, 'invalid ip 1.2.3.4 ipv6 ::ffff:1.2.3.4, not in whitelist')), '1.2.3.4');
+  assert.equal(ipFromError('AppSecret 不对'), null);
+});
