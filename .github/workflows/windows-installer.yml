@@ -31,23 +31,14 @@ jobs:
       - run: npm test
         working-directory: app
 
-  build:
-    needs: check
-    runs-on: windows-latest
+  # 版本号：打 desktop-v* 标签时用标签里的版本（不必先改 package.json）；其余构建用 主.次 版本 + 运行序号，便于区分
+  version:
+    runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-      - run: npm ci
-        working-directory: app
-      # 打 desktop-v* 标签时用标签里的版本（不必先改 package.json）；其余构建用 主.次 版本 + 运行序号，便于区分
-      - name: Set version
-        id: version
+      - id: version
         shell: bash
         working-directory: app
         run: |
@@ -58,21 +49,79 @@ jobs:
             base=$(node -p "require('./package.json').version.split('.').slice(0, 2).join('.')")
             version="$base.$GITHUB_RUN_NUMBER"
           fi
-          npm version "$version" --no-git-tag-version --allow-same-version
           echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  # 正式版：Tauri（约 3 MB，用系统自带的 WebView2）
+  build-tauri:
+    needs: [check, version]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - run: npm ci
+        working-directory: app
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Set version
+        shell: bash
+        working-directory: app
+        run: npm version "${{ needs.version.outputs.version }}" --no-git-tag-version --allow-same-version
+      - run: cargo test --release
+        working-directory: app/src-tauri
+      - name: Build NSIS installer
+        working-directory: app
+        run: npx tauri build --bundles nsis
+      - name: Rename installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cp app/src-tauri/target/release/bundle/nsis/*.exe "out/LuoboGzh-Setup-${{ needs.version.outputs.version }}-x64.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-installer
+          path: out/LuoboGzh-Setup-*-x64.exe
+          if-no-files-found: error
+          compression-level: 0
+
+  # 备用版：Electron（自带浏览器内核，约 110 MB）。新版在个别电脑上显示或复制不正常时的退路
+  build-electron:
+    needs: [check, version]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+        working-directory: app
+      - name: Set version
+        shell: bash
+        working-directory: app
+        run: npm version "${{ needs.version.outputs.version }}" --no-git-tag-version --allow-same-version
       - run: npm run package:win -- --publish never
         working-directory: app
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-x64-installer
-          path: app/release/LuoboGzh-Setup-*-x64.exe
+          name: windows-x64-electron-installer
+          path: app/release/LuoboGzh-Electron-Setup-*-x64.exe
           if-no-files-found: error
           compression-level: 0
 
   # 只有推送 desktop-v* 标签时才发布；推送 development 和 PR 只构建，安装包在 Actions 的 Artifacts 里
   release:
     if: startsWith(github.ref, 'refs/tags/desktop-v')
-    needs: build
+    needs: [version, build-tauri, build-electron]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -81,28 +130,52 @@ jobs:
         with:
           name: windows-x64-installer
           path: installer
-      - name: Publish installer
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64-electron-installer
+          path: installer
+      - name: Publish installers
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           TAG="desktop-v$VERSION"
-          exe="installer/LuoboGzh-Setup-$VERSION-x64.exe"
-          test -s "$exe"
-          digest=$(sha256sum "$exe" | cut -d ' ' -f 1)
-          asset=$(basename "$exe")
-          printf 'Windows x64 安装包（未签名）。下载 EXE 后按安装向导操作。\n\n提交：%s\nSHA-256: %s\n' "${SHA:0:7}" "$digest" > notes.md
+          main="installer/LuoboGzh-Setup-$VERSION-x64.exe"
+          backup="installer/LuoboGzh-Electron-Setup-$VERSION-x64.exe"
+          test -s "$main"
+          test -s "$backup"
+          mb() { awk -v b="$(stat -c %s "$1")" 'BEGIN { printf "%.1f MB", b / 1048576 }'; }
+          {
+            echo "Windows 10 / 11 x64 安装包（未签名）。下载后双击按向导安装。"
+            echo ""
+            echo "| 安装包 | 大小 | 说明 |"
+            echo "| --- | --- | --- |"
+            echo "| \`$(basename "$main")\` | $(mb "$main") | **推荐**。用系统自带的 WebView2，没有的电脑安装时会自动下载 |"
+            echo "| \`$(basename "$backup")\` | $(mb "$backup") | 备用。自带浏览器内核，功能相同；推荐版在你的电脑上显示或复制不正常时再用 |"
+            echo ""
+            echo "提交：${SHA:0:7}"
+            echo ""
+            echo "SHA-256："
+            echo ""
+            echo "- \`$(basename "$main")\`: \`$(sha256sum "$main" | cut -d ' ' -f 1)\`"
+            echo "- \`$(basename "$backup")\`: \`$(sha256sum "$backup" | cut -d ' ' -f 1)\`"
+          } > notes.md
           if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
-            remote=$(gh release view "$TAG" -R "$REPO" --json assets | jq -r --arg name "$asset" '.assets[] | select(.name == $name) | .digest')
-            if [[ -z "$remote" ]]; then
-              gh release upload "$TAG" "$exe" -R "$REPO"
-            else
-              test "$remote" = "sha256:$digest"
-            fi
+            # 在网页上先建了 Release：补传还没有的安装包；已有的必须和这次构建一致
+            for exe in "$main" "$backup"; do
+              asset=$(basename "$exe")
+              digest=$(sha256sum "$exe" | cut -d ' ' -f 1)
+              remote=$(gh release view "$TAG" -R "$REPO" --json assets | jq -r --arg name "$asset" '.assets[] | select(.name == $name) | .digest')
+              if [[ -z "$remote" ]]; then
+                gh release upload "$TAG" "$exe" -R "$REPO"
+              else
+                test "$remote" = "sha256:$digest"
+              fi
+            done
             gh release edit "$TAG" -R "$REPO" --draft=false --notes-file notes.md
           else
-            gh release create "$TAG" "$exe" -R "$REPO" --verify-tag --title "$TAG" --notes-file notes.md --latest
+            gh release create "$TAG" "$main" "$backup" -R "$REPO" --verify-tag --title "$TAG" --notes-file notes.md --latest
           fi

@@ -412,17 +412,6 @@ function TypesetterView() {
 
   useEffect(() => () => scrollSyncRef.current?.dispose(), []);
 
-  // Tauri 版第一次打开：数据目录和旧版（Electron）不同，提醒老用户从备份导入
-  useEffect(() => {
-    if (!('__TAURI_INTERNALS__' in window)) return;
-    try {
-      if (localStorage.getItem('luobo_tauri_welcome')) return;
-      localStorage.setItem('luobo_tauri_welcome', '1');
-    } catch {
-      return;
-    }
-    pushToast('info', '从旧版升级过来的？', '文章和设置不会自动带过来：在旧版里「工作台设置 → 数据」导出备份，再在这里同一个位置导入。');
-  }, [pushToast]);
 
   const handleEditorScroll = () => scrollSyncRef.current?.onEditorScroll();
   const handlePreviewScroll = () => scrollSyncRef.current?.onPreviewScroll();

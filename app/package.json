@@ -77,7 +77,7 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "LuoboGzh-Setup-${version}-${arch}.${ext}"
+      "artifactName": "LuoboGzh-Electron-Setup-${version}-${arch}.${ext}"
     }
   }
 }

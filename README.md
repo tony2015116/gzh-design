@@ -12,14 +12,15 @@
 
 ## 下载安装
 
-1. 打开 [Releases](https://github.com/tony2015116/gzh-design/releases)，下载最新的 `LuoboGzh-Setup-<版本>-x64.exe`。
-2. 双击运行，按向导选择安装目录。
+1. 打开 [Releases](https://github.com/tony2015116/gzh-design/releases)，下载最新的 `LuoboGzh-Setup-<版本>-x64.exe`（约 3 MB）。
+2. 双击运行，按向导安装（装在当前用户下，不需要管理员权限）。
 3. 从开始菜单或桌面打开「公众号排版工作台」。
 
 说明：
 
-- 仅支持 Windows x64。安装包已自带运行环境，不需要另装 Node.js 或浏览器。
+- 仅支持 Windows 10 / 11 x64。软件用系统自带的 WebView2 显示界面，所以安装包很小；极少数没有 WebView2 的电脑，安装时会自动联网下载。
 - 安装包没有数字签名，Windows 可能提示“未知发布者”或被 SmartScreen 拦截，点「更多信息 → 仍要运行」即可。
+- 同一个 Release 里还有一个 `LuoboGzh-Electron-Setup-<版本>-x64.exe`（约 110 MB），是自带浏览器内核的备用版本，功能相同。只有新版在你的电脑上显示或复制不正常时才需要它，并且请告诉我们是哪里不正常。两个版本的数据互不相通。
 - 升级时直接安装新版本覆盖即可，草稿、方案和设置都会保留。
 
 ## 五分钟上手
@@ -50,15 +51,6 @@
 - **撤销整篇替换**：导入替换、AI 排版、应用配图这类整篇改动之后，「AI 助手」菜单里会出现「撤销：……」，可以恢复到改动前。
 - **语法参考**：右上角的「?」图标会打开速查表，每个语法都有示例，并带「复制语法」按钮。
 - **调整两栏宽度**：拖动编辑区和预览区中间的分隔线；双击恢复对半。选中分隔线后也可以用方向键微调。
-
-### Tauri 版（试验中）
-
-分支 `feat/tauri` 上有一个用 [Tauri 2](https://v2.tauri.app/) 打包的版本：界面和功能与 Electron 版相同，安装包从一百多 MB 降到几 MB（用系统自带的 WebView2，不再自带浏览器内核）。
-
-- 数据目录和 Electron 版不同，**文章和设置不会自动带过来**：先在旧版「工作台设置 → 数据」导出备份，再在 Tauri 版的同一位置导入。公众号 AppSecret 要重新填。
-- AppSecret 存进 Windows 凭据管理器；换取 access_token 在 Rust 里完成，AppSecret 不经过页面。
-- 推送到 `feat/tauri*` 分支时，CI 会打一个 Windows 安装包（Actions → Tauri preview），运行结果里会列出它和 Electron 正式版安装包的大小。
-- 本地开发：装好 [Rust](https://www.rust-lang.org/tools/install) 后，在 `app/` 下运行 `npx tauri dev`；打包用 `npx tauri build`。
 
 ### 备份与迁移
 
@@ -192,7 +184,7 @@ Mac 上把 `Ctrl` 换成 `⌘`。开着弹窗时这些快捷键不响应。
 说明：
 
 - 只有桌面版能用，网页版请用「复制到公众号」（公众号接口不允许网页直接调用）。
-- AppSecret 用 Windows 系统加密保存在本机，页面读不到，也不会写进导出的文件。也可以在「工作台设置 → 公众号」里修改或清除。
+- AppSecret 保存在 Windows 凭据管理器里，换取接口凭证（access_token）也在桌面端后台完成，页面读不到 AppSecret，也不会写进导出的文件。也可以在「工作台设置 → 公众号」里修改或清除。
 - 个人主体或未认证的公众号可能已经没有草稿箱接口权限（报错会写「没有草稿箱接口权限」），这时只能用复制粘贴。
 
 ### 图片导出中心
@@ -553,9 +545,14 @@ npm run lint
 npm test
 ```
 
-在 Windows 的 `app/` 目录运行 `npm run package:win`，可以在本地打出 x64 安装包，产物在 `app/release/`。首次构建需要联网下载 Electron 和 NSIS。
+桌面端用 [Tauri 2](https://v2.tauri.app/) 打包。装好 [Rust](https://www.rust-lang.org/tools/install) 后，在 Windows 的 `app/` 目录：
 
-**自动打包与发布**：推送到 `development` 分支或提交 PR 时，GitHub Actions 会检查并打包，安装包在对应运行页面的 Artifacts 里，但不会发布 Release。要发布 Release，推送一个 `desktop-v` 开头的标签，版本号直接取自标签：
+- `npx tauri dev`：开发模式，改了页面代码会自动刷新；
+- `npx tauri build`：打出安装包，产物在 `app/src-tauri/target/release/bundle/nsis/`。
+
+备用的 Electron 版：`npm run package:win`，产物在 `app/release/`，首次构建需要联网下载 Electron 和 NSIS。
+
+**自动打包与发布**：推送到 `development` 分支或提交 PR 时，GitHub Actions 会检查并打出两个安装包（Tauri 正式版和 Electron 备用版），在对应运行页面的 Artifacts 里，但不会发布 Release。要发布 Release，推送一个 `desktop-v` 开头的标签（或在 GitHub 的 Releases 页面新建这个标签），版本号直接取自标签，两个安装包会一起发布：
 
 ```bash
 git tag desktop-v0.2.0
@@ -568,8 +565,10 @@ git push origin desktop-v0.2.0
 
 | 目录 | 内容 |
 | --- | --- |
-| `app/` | 桌面版源码（React + TypeScript + Vite + Electron） |
-| `app/desktop/` | Electron 主进程 |
+| `app/` | 桌面版源码（React + TypeScript + Vite） |
+| `app/src-tauri/` | 桌面端（Tauri / Rust）：凭据存储、另存为、跨域请求 |
+| `app/src/desktop/` | 页面里的桌面端桥接（Tauri） |
+| `app/desktop/` | 公众号接口（两版共用的 `wechat-core.mjs`）和备用 Electron 版的主进程 |
 | `skills/luobo-gzh-design/` | 排版 Skill |
 | `docs/` | 语法参考与截图 |
 
