@@ -1,0 +1,46 @@
+/** wechat-core.mjs 的类型声明（给 Tauri 版页面代码用） */
+type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+export interface WechatCredentials { appId: string; secret: string }
+export interface WechatImageFile { bytes: Uint8Array; mime: string; filename: string }
+export interface WechatArticle {
+  title: string;
+  author?: string;
+  digest?: string;
+  content: string;
+  sourceUrl?: string;
+  thumbMediaId: string;
+  openComment?: boolean;
+}
+
+export class WechatError extends Error {
+  code: number;
+  errmsg: string;
+}
+
+export interface WechatClient {
+  getToken(credentials: WechatCredentials, options?: { forceRefresh?: boolean }): Promise<string>;
+  testConnection(credentials: WechatCredentials): Promise<boolean>;
+  uploadContentImage(credentials: WechatCredentials, file: WechatImageFile): Promise<string>;
+  uploadCover(credentials: WechatCredentials, file: WechatImageFile): Promise<{ mediaId: string; url: string }>;
+  addDraft(credentials: WechatCredentials, article: WechatArticle): Promise<string>;
+  updateDraft(credentials: WechatCredentials, mediaId: string, article: WechatArticle): Promise<string>;
+  draftExists(credentials: WechatCredentials, mediaId: string): Promise<boolean>;
+  saveDraft(credentials: WechatCredentials, article: WechatArticle, mediaId?: string): Promise<{ mediaId: string; updated: boolean }>;
+}
+
+export function createWechatClient(options: {
+  fetch: FetchLike;
+  FormData: typeof FormData;
+  Blob: typeof Blob;
+  apiBase?: string;
+  now?: () => number;
+  requestToken?: (credentials: WechatCredentials, options: { forceRefresh: boolean }) => Promise<Response>;
+}): WechatClient;
+
+export function explain(code: number, errmsg?: string): string;
+export function fetchEgressIp(fetchImpl: FetchLike, services?: string[], timeoutMs?: number): Promise<string>;
+export function checkImageFile(file: unknown): WechatImageFile;
+export function fetchImageBytes(fetchImpl: FetchLike, url: string): Promise<{ bytes: Uint8Array; mime: string }>;
+export function fetchPageHtml(fetchImpl: FetchLike, url: string): Promise<{ html: string; url: string }>;
+export const BROWSER_UA: string;

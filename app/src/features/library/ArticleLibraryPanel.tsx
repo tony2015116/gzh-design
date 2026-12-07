@@ -1,14 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Download, FilePlus2, Pencil, Search, Trash2, X } from 'lucide-react';
 import { countVersionChars, formatTime, markdownFileName, type Article } from './libraryModel';
+import { saveFile } from '../../services/saveFile';
 
 function downloadMarkdown(article: Article) {
-  const url = URL.createObjectURL(new Blob([article.markdown], { type: 'text/markdown;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = markdownFileName(article.title);
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  void saveFile(article.markdown, markdownFileName(article.title), 'text/markdown;charset=utf-8');
 }
 
 interface Props {

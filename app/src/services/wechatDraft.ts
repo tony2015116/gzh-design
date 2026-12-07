@@ -14,7 +14,7 @@ export interface UploadFile {
   mime: string;
   filename: string;
 }
-interface WechatBridge {
+export interface WechatBridge {
   getCredentials(): Promise<Result<WechatCredentialsInfo>>;
   saveCredentials(value: { appId: string; secret?: string }): Promise<Result<WechatCredentialsInfo>>;
   clearCredentials(): Promise<Result<WechatCredentialsInfo>>;

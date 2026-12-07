@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, net, protocol, safeStorage, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createWechatClient, fetchEgressIp } = require('./wechat.cjs');
+const { checkImageFile, createWechatClient, fetchEgressIp, fetchImageBytes, fetchPageHtml } = require('./wechat.cjs');
 const { installCors } = require('./cors.cjs');
 const { pathToFileURL } = require('node:url');
 
@@ -98,14 +98,6 @@ function handle(channel, fn) {
   });
 }
 
-const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
-
-function checkFile(file) {
-  if (!file || !(file.bytes instanceof Uint8Array) || !file.bytes.length) throw new Error('图片数据是空的。');
-  if (!/^image\/(png|jpe?g|gif|bmp)$/.test(file.mime)) throw new Error(`不支持的图片格式：${file.mime}`);
-  return { bytes: file.bytes, mime: file.mime, filename: String(file.filename || 'image').replace(/[^\w.-]/g, '_').slice(0, 60) };
-}
-
 function registerWechatHandlers() {
   handle('wechat:get-credentials', () => publicCredentials());
   handle('wechat:save-credentials', (value) => {
@@ -122,26 +114,9 @@ function registerWechatHandlers() {
   });
   handle('wechat:test', () => wechat.testConnection(requireCredentials()));
   handle('wechat:egress-ip', () => fetchEgressIp(net.fetch.bind(net)));
-  handle('wechat:fetch-image', async (url) => {
-    const parsed = new URL(String(url));
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('只能下载网络图片。');
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
-    try {
-      const response = await net.fetch(parsed.href, { signal: controller.signal });
-      if (!response.ok) throw new Error(`图片下载失败（HTTP ${response.status}）：${parsed.href}`);
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if (bytes.length > MAX_IMAGE_BYTES) throw new Error('图片超过 20MB，太大了。');
-      return { bytes, mime: (response.headers.get('content-type') || '').split(';')[0].trim() };
-    } catch (error) {
-      if (error?.name === 'AbortError') throw new Error(`图片下载超时：${parsed.href}`);
-      throw error;
-    } finally {
-      clearTimeout(timer);
-    }
-  });
-  handle('wechat:upload-image', (file) => wechat.uploadContentImage(requireCredentials(), checkFile(file)));
-  handle('wechat:upload-cover', (file) => wechat.uploadCover(requireCredentials(), checkFile(file)));
+  handle('wechat:fetch-image', (url) => fetchImageBytes(net.fetch.bind(net), url));
+  handle('wechat:upload-image', (file) => wechat.uploadContentImage(requireCredentials(), checkImageFile(file)));
+  handle('wechat:upload-cover', (file) => wechat.uploadCover(requireCredentials(), checkImageFile(file)));
   handle('wechat:save-draft', (article, mediaId) => {
     if (!article?.title || !article?.content || !article?.thumbMediaId) throw new Error('标题、正文和封面都不能为空。');
     return wechat.saveDraft(requireCredentials(), article, typeof mediaId === 'string' && mediaId ? mediaId : undefined);
@@ -149,29 +124,8 @@ function registerWechatHandlers() {
 }
 
 // —— 从链接导入 ——
-// 由桌面端直接取网页：公众号文章要用普通浏览器的 UA，否则会被当成爬虫弹「环境异常」验证页。
-const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
-const MAX_PAGE_BYTES = 10 * 1024 * 1024;
-
 function registerWebHandlers() {
-  handle('web:fetch-page', async (url) => {
-    const parsed = new URL(String(url));
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('只能导入 http / https 网页。');
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
-    try {
-      const response = await net.fetch(parsed.href, { signal: controller.signal, headers: { 'User-Agent': BROWSER_UA, Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'zh-CN,zh;q=0.9' } });
-      if (!response.ok) throw new Error(`网页打不开（HTTP ${response.status}）。`);
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if (bytes.length > MAX_PAGE_BYTES) throw new Error('网页超过 10MB，太大了。');
-      return { html: new TextDecoder('utf-8').decode(bytes), url: response.url || parsed.href };
-    } catch (error) {
-      if (error?.name === 'AbortError') throw new Error('网页加载超时（20 秒）。');
-      throw error;
-    } finally {
-      clearTimeout(timer);
-    }
-  });
+  handle('web:fetch-page', (url) => fetchPageHtml(net.fetch.bind(net), url));
 }
 
 function createWindow() {

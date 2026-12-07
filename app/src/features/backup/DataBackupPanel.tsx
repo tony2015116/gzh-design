@@ -29,6 +29,7 @@ export function DataBackupPanel() {
 
   const exportNow = () => run('export', async () => {
     const stats = await exportAllData(includeSecrets);
+    if (!stats) return;
     setMessage({ tone: 'ok', text: `已导出 ${stats.articles} 篇文章、${stats.versions} 个历史版本和 ${stats.settings} 项设置（${formatBytes(stats.bytes)}）。` });
   });
 

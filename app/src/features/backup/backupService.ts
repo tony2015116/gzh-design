@@ -1,6 +1,7 @@
 /** 备份与恢复的实际读写：IndexedDB + localStorage。规则在 backup.ts。 */
 import { exportLibrary, importLibrary, listArticles } from '../library/libraryStore';
 import { draftKeys } from '../../services/draftScope';
+import { saveFile } from '../../services/saveFile';
 import { backupFileName, buildBackup, parseBackup, planImport, type BackupFile, type ImportMode, type ImportPlan } from './backup';
 
 function readStorage(): Record<string, string> {
@@ -14,23 +15,12 @@ function readStorage(): Record<string, string> {
   return entries;
 }
 
-function download(text: string, fileName: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 /** 导出全部数据并下载，返回统计 */
-export async function exportAllData(includeSecrets: boolean): Promise<{ articles: number; versions: number; settings: number; bytes: number }> {
+export async function exportAllData(includeSecrets: boolean): Promise<{ articles: number; versions: number; settings: number; bytes: number } | null> {
   const { articles, versions } = await exportLibrary();
   const backup = buildBackup({ articles, versions, storage: readStorage() }, { includeSecrets });
   const text = JSON.stringify(backup);
-  download(text, backupFileName());
+  if (await saveFile(text, backupFileName(), 'application/json;charset=utf-8') === 'cancelled') return null;
   return { articles: articles.length, versions: versions.length, settings: Object.keys(backup.storage).length, bytes: new Blob([text]).size };
 }
 

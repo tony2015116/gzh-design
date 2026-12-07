@@ -51,6 +51,15 @@
 - **语法参考**：右上角的「?」图标会打开速查表，每个语法都有示例，并带「复制语法」按钮。
 - **调整两栏宽度**：拖动编辑区和预览区中间的分隔线；双击恢复对半。选中分隔线后也可以用方向键微调。
 
+### Tauri 版（试验中）
+
+分支 `feat/tauri` 上有一个用 [Tauri 2](https://v2.tauri.app/) 打包的版本：界面和功能与 Electron 版相同，安装包从一百多 MB 降到几 MB（用系统自带的 WebView2，不再自带浏览器内核）。
+
+- 数据目录和 Electron 版不同，**文章和设置不会自动带过来**：先在旧版「工作台设置 → 数据」导出备份，再在 Tauri 版的同一位置导入。公众号 AppSecret 要重新填。
+- AppSecret 存进 Windows 凭据管理器；换取 access_token 在 Rust 里完成，AppSecret 不经过页面。
+- 推送到 `feat/tauri*` 分支时，CI 会打一个 Windows 安装包（Actions → Tauri preview），运行结果里会列出它和 Electron 正式版安装包的大小。
+- 本地开发：装好 [Rust](https://www.rust-lang.org/tools/install) 后，在 `app/` 下运行 `npx tauri dev`；打包用 `npx tauri build`。
+
 ### 备份与迁移
 
 「工作台设置 → 数据」可以把文章（含历史版本）、风格方案、各项设置、写作档案和 Skill 导出成一个 `.json` 文件，用来备份、换电脑，或者以后升级到新版桌面端时把数据带过去。

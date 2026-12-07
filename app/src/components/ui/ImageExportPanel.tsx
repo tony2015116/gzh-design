@@ -15,6 +15,7 @@ import { getMinimalTheme, XHS_MINIMAL_THEMES, XhsMinimalCard } from './XhsMinima
 import { getWorkbenchTheme, XHS_WORKBENCH_THEMES, XhsWorkbenchCard } from './XhsWorkbenchCard';
 import { getPulseTheme, XHS_PULSE_THEMES, XhsPulseCard } from './XhsPulseCard';
 import { getPosterTheme, XHS_POSTER_THEMES, XhsPosterCard } from './XhsPosterCard';
+import { saveFile } from '../../services/saveFile';
 
 type XhsSystemId = 'editorial' | 'sticker' | 'minimal' | 'workbench' | 'pulse' | 'poster';
 
@@ -222,21 +223,16 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
   }, [xhsDeck, cardSystem, stickerThemeId, minimalThemeId, workbenchThemeId, pulseThemeId, posterThemeId]);
 
 
-  const downloadImage = (dataUrl: string, filename: string) => {
-    const a = document.createElement('a');
-    a.href = dataUrl;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  };
+  const downloadImage = (dataUrl: string, filename: string) => saveFile(dataUrl, filename);
 
-  const downloadAll = () => {
-    images.forEach((img, index) => {
-      setTimeout(() => {
-        downloadImage(img, `export_${activeMode}_${Date.now()}_${index + 1}.png`);
-      }, index * 300);
-    });
+  /** 逐张保存：浏览器里两次下载之间隔一下，免得被当成批量弹窗拦掉；桌面版每张一个「另存为」，用户取消就停 */
+  const downloadAll = async () => {
+    const stamp = Date.now();
+    for (let index = 0; index < images.length; index++) {
+      const result = await downloadImage(images[index], `export_${activeMode}_${stamp}_${index + 1}.png`);
+      if (result === 'cancelled') break;
+      if (result === 'downloaded') await new Promise((resolve) => setTimeout(resolve, 300));
+    }
   };
 
   const handleDownloadCover = async () => {
@@ -245,7 +241,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
     setError(null);
     try {
       const img = await generateCoverImage(coverCaptureRef.current);
-      downloadImage(img, `xiaohongshu_cover_${Date.now()}.png`);
+      await downloadImage(img, `xiaohongshu_cover_${Date.now()}.png`);
     } catch (e) {
       setError(errorMessage(e, '生成封面失败'));
     } finally {
@@ -322,9 +318,10 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
         const node = cardCaptureRefs.current[i];
         if (!node) continue;
         const img = await generateCoverImage(node);
-        downloadImage(img, `xhs_card_${Date.now()}_${String(i + 1).padStart(2, '0')}.png`);
+        const result = await downloadImage(img, `xhs_card_${Date.now()}_${String(i + 1).padStart(2, '0')}.png`);
+        if (result === 'cancelled') break;
         // 避免浏览器拦截连续下载
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        if (result === 'downloaded') await new Promise((resolve) => setTimeout(resolve, 300));
       }
     } catch (e) {
       setError(errorMessage(e, '图文下载失败'));
@@ -866,7 +863,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
                     </div>
                   </div>
                   <button
-                    onClick={downloadAll}
+                    onClick={() => void downloadAll()}
                     className="inline-flex shrink-0 items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-100"
                   >
                     <Download className="h-4 w-4" />
@@ -887,7 +884,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
                       <div className="absolute inset-x-0 bottom-0 flex translate-y-full items-center justify-between bg-black/60 p-4 backdrop-blur-md transition-transform duration-300 group-hover:translate-y-0">
                         <span className="text-xs font-semibold text-white">图 {index + 1}</span>
                         <button
-                          onClick={() => downloadImage(img, `export_${activeMode}_${Date.now()}_${index + 1}.png`)}
+                          onClick={() => void downloadImage(img, `export_${activeMode}_${Date.now()}_${index + 1}.png`)}
                           className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/30"
                         >
                           <Download className="h-3.5 w-3.5" />

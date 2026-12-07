@@ -27,6 +27,7 @@ import {
 import type { StyleScheme } from '../../core/styleScheme';
 import { DEFAULT_THEME, THEMES } from '../../core/theme';
 import type { Theme } from '../../core/theme';
+import { saveFile } from '../../services/saveFile';
 
 type PushToast = (tone: ToastTone, title: string, message?: string) => void;
 
@@ -191,16 +192,9 @@ export function useStyleSchemes(pushToast: PushToast) {
   const handleExportCustomStyleSchemes = () => {
     if (customStyleSchemes.length === 0) return;
 
-    const blob = new Blob([serializeCustomStyleSchemes(customStyleSchemes)], {
-      type: 'application/json;charset=utf-8',
-    });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `wechat-style-schemes-${new Date().toISOString().slice(0, 10)}.json`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-    pushToast('success', '方案已导出', `已导出 ${customStyleSchemes.length} 套个人方案。`);
+    const count = customStyleSchemes.length;
+    void saveFile(serializeCustomStyleSchemes(customStyleSchemes), `wechat-style-schemes-${new Date().toISOString().slice(0, 10)}.json`, 'application/json;charset=utf-8')
+      .then((result) => { if (result !== 'cancelled') pushToast('success', '方案已导出', `已导出 ${count} 套个人方案。`); });
   };
 
 

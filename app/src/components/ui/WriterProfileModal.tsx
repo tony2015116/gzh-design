@@ -9,6 +9,7 @@ import {
   setAutoLearn,
   type WriterProfileState,
 } from '../../profile/writerProfile';
+import { saveFile } from '../../services/saveFile';
 
 interface WriterProfileModalProps {
   profile: WriterProfileState;
@@ -49,12 +50,7 @@ export function WriterProfileModal({ profile, learning, onRemember, onChanged, o
   };
 
   const exportFile = () => {
-    const url = URL.createObjectURL(new Blob([profile.content], { type: 'text/markdown;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'writer-profile.md';
-    link.click();
-    URL.revokeObjectURL(url);
+    void saveFile(profile.content, 'writer-profile.md', 'text/markdown;charset=utf-8');
   };
 
   const importFile = async (file: File | undefined) => {

@@ -86,6 +86,7 @@ import { EditorToolbar } from '../components/editor/EditorToolbar';
 import { IMAGE_STYLES, LAYOUT_STYLES } from '../core/style';
 import { createCustomStyleScheme } from '../core/styleScheme';
 import { DEFAULT_THEME, THEMES } from '../core/theme';
+import { saveFile } from '../services/saveFile';
 
 
 const FORMAT_PREFERENCES_STORAGE_KEY = 'ai_format_preferences';
@@ -330,12 +331,7 @@ function TypesetterView() {
   const exportSkill = (entry: { id: string; skill: { displayName: string } }) => {
     const source = getSkillSource(entry.id);
     if (!source) return;
-    const url = URL.createObjectURL(new Blob([source], { type: 'text/markdown;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = markdownFileName(`${entry.skill.displayName}.SKILL`);
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    void saveFile(source, markdownFileName(`${entry.skill.displayName}.SKILL`), 'text/markdown;charset=utf-8');
   };
   const handleInsertSkillSnippet = (text: string, position: 'start' | 'end') => {
     const current = latestMarkdown.current.trim();
@@ -415,6 +411,18 @@ function TypesetterView() {
   };
 
   useEffect(() => () => scrollSyncRef.current?.dispose(), []);
+
+  // Tauri 版第一次打开：数据目录和旧版（Electron）不同，提醒老用户从备份导入
+  useEffect(() => {
+    if (!('__TAURI_INTERNALS__' in window)) return;
+    try {
+      if (localStorage.getItem('luobo_tauri_welcome')) return;
+      localStorage.setItem('luobo_tauri_welcome', '1');
+    } catch {
+      return;
+    }
+    pushToast('info', '从旧版升级过来的？', '文章和设置不会自动带过来：在旧版里「工作台设置 → 数据」导出备份，再在这里同一个位置导入。');
+  }, [pushToast]);
 
   const handleEditorScroll = () => scrollSyncRef.current?.onEditorScroll();
   const handlePreviewScroll = () => scrollSyncRef.current?.onPreviewScroll();
