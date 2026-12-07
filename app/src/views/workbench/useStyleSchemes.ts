@@ -2,7 +2,8 @@
  * 文章外观的状态：主题色、版式、图片样式、强调、字体排版、组件样式，以及「我的方案」的增删改。
  * 从 TypesetterView 拆出来，只搬代码、不改行为。
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { ElementStyleConfig } from '../../core/elementStyle';
 import type { ToastTone } from '../../components/ui/ToastStack';
 import { DEFAULT_IMAGE_STYLE, DEFAULT_LAYOUT_STYLE, IMAGE_STYLES, LAYOUT_STYLES } from '../../core/style';
 import type { ImageStyle, LayoutStyle } from '../../core/style';
@@ -18,6 +19,7 @@ import {
   duplicateAsCustomStyleScheme,
   findActiveStyleScheme,
   loadCustomStyleSchemes,
+  normalizeStyleSelection,
   parseImportedStyleSchemes,
   saveCustomStyleSchemes,
   serializeCustomStyleSchemes,
@@ -31,24 +33,38 @@ import { saveFile } from '../../services/saveFile';
 
 type PushToast = (tone: ToastTone, title: string, message?: string) => void;
 
+/** 当前用的样式存在本机，下次打开还是这个样子 */
+const CURRENT_STYLE_KEY = 'gzh_current_style';
+
+function loadCurrentStyle(): CurrentStyleSelection | null {
+  try { return normalizeStyleSelection(JSON.parse(localStorage.getItem(CURRENT_STYLE_KEY) || 'null')); } catch { return null; }
+}
+
 export function useStyleSchemes(pushToast: PushToast) {
-  const [activeTheme, setActiveTheme] = useState<Theme>(DEFAULT_THEME);
-  const [activeLayoutStyle, setActiveLayoutStyle] = useState<LayoutStyle>(DEFAULT_LAYOUT_STYLE);
-  const [activeImageStyle, setActiveImageStyle] = useState<ImageStyle>(DEFAULT_IMAGE_STYLE);
-  const [activeEmphasis, setActiveEmphasis] = useState<EmphasisConfig>(DEFAULT_EMPHASIS_CONFIG);
-  const [activeTypography, setActiveTypography] = useState<TypographyConfig>(DEFAULT_TYPOGRAPHY_CONFIG);
-  const [activeComponentStyle, setActiveComponentStyle] = useState<ComponentStyleConfig>(DEFAULT_COMPONENT_STYLE_CONFIG);
+  const [saved] = useState(loadCurrentStyle);
+  const [activeTheme, setActiveTheme] = useState<Theme>(() => getTheme(saved?.themeId) || DEFAULT_THEME);
+  const [activeLayoutStyle, setActiveLayoutStyle] = useState<LayoutStyle>(() => (saved && LAYOUT_STYLES[saved.layoutId]) || DEFAULT_LAYOUT_STYLE);
+  const [activeImageStyle, setActiveImageStyle] = useState<ImageStyle>(() => (saved && IMAGE_STYLES[saved.imageStyleId]) || DEFAULT_IMAGE_STYLE);
+  const [activeEmphasis, setActiveEmphasis] = useState<EmphasisConfig>(() => saved?.emphasis ?? DEFAULT_EMPHASIS_CONFIG);
+  const [activeTypography, setActiveTypography] = useState<TypographyConfig>(() => saved?.typography ?? DEFAULT_TYPOGRAPHY_CONFIG);
+  const [activeComponentStyle, setActiveComponentStyle] = useState<ComponentStyleConfig>(() => saved?.componentStyle ?? DEFAULT_COMPONENT_STYLE_CONFIG);
+  const [activeElementStyle, setActiveElementStyle] = useState<ElementStyleConfig>(() => saved?.elementStyle ?? {});
   const [customStyleSchemes, setCustomStyleSchemes] = useState<StyleScheme[]>(loadCustomStyleSchemes);
   const [editingSchemeId, setEditingSchemeId] = useState<string | null>(null);
 
-  const currentStyleSelection = {
+  const currentStyleSelection: CurrentStyleSelection = {
     themeId: activeTheme.id,
     layoutId: activeLayoutStyle.id,
     imageStyleId: activeImageStyle.id,
     emphasis: activeEmphasis,
     typography: activeTypography,
     componentStyle: activeComponentStyle,
+    elementStyle: activeElementStyle,
   };
+  const currentStyleJson = JSON.stringify(currentStyleSelection);
+  useEffect(() => {
+    try { localStorage.setItem(CURRENT_STYLE_KEY, currentStyleJson); } catch { /* 存不下就只在本次生效 */ }
+  }, [currentStyleJson]);
   const activeStyleScheme = findActiveStyleScheme(
     currentStyleSelection,
     [...customStyleSchemes, ...STYLE_SCHEMES],
@@ -60,7 +76,7 @@ export function useStyleSchemes(pushToast: PushToast) {
     editingScheme && !styleSchemeMatchesSelection(editingScheme, currentStyleSelection),
   );
   const currentSchemePreview = {
-    paper: activeLayoutStyle.id === 'dark' ? '#0F172A' : '#FFFFFF',
+    paper: activeElementStyle.paper ?? (activeLayoutStyle.id === 'dark' ? '#0F172A' : '#FFFFFF'),
     ink: activeLayoutStyle.id === 'dark' ? '#E2E8F0' : '#1F2937',
     accent: activeTheme.primary,
     soft: activeEmphasis.color,
@@ -92,6 +108,7 @@ export function useStyleSchemes(pushToast: PushToast) {
     setActiveEmphasis({ ...scheme.emphasis });
     setActiveTypography({ ...scheme.typography });
     setActiveComponentStyle({ ...scheme.componentStyle });
+    setActiveElementStyle({ ...scheme.elementStyle });
   };
 
   /** 直接换成某个组合（不动「正在编辑的方案」），「自己调」里放弃修改时用 */
@@ -102,6 +119,7 @@ export function useStyleSchemes(pushToast: PushToast) {
     setActiveEmphasis({ ...selection.emphasis });
     setActiveTypography({ ...selection.typography });
     setActiveComponentStyle({ ...selection.componentStyle });
+    setActiveElementStyle({ ...selection.elementStyle });
   };
 
   const updateCustomStyleSchemes = (
@@ -150,6 +168,7 @@ export function useStyleSchemes(pushToast: PushToast) {
     updateCustomStyleSchemes((current) => [scheme, ...current]);
     setEditingSchemeId(scheme.id);
     pushToast('success', '方案已另存', `“${scheme.name}”已加入我的方案。`);
+    return scheme;
   };
 
   const handleResetEditingStyleScheme = () => {
@@ -242,6 +261,8 @@ export function useStyleSchemes(pushToast: PushToast) {
     setActiveTheme,
     activeTypography,
     setActiveTypography,
+    activeElementStyle,
+    setActiveElementStyle,
     customStyleSchemes,
     setCustomStyleSchemes,
     editingSchemeId,

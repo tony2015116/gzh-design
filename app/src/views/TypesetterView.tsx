@@ -87,8 +87,11 @@ import { StyleSchemeControl } from '../components/ui/StyleSchemeControl';
 import { Editor, type EditorHandle } from '../components/editor/Editor';
 import { EditorToolbar } from '../components/editor/EditorToolbar';
 import { IMAGE_STYLES, LAYOUT_STYLES } from '../core/style';
-import { createCustomStyleScheme, styleSchemeMatchesSelection, type CurrentStyleSelection } from '../core/styleScheme';
+import { createCustomStyleScheme, type StyleScheme } from '../core/styleScheme';
 import { ThemeStudio } from '../features/studio/ThemeStudio';
+import { PreviewPicker } from '../features/studio/PreviewPicker';
+import type { StudioValue } from '../features/studio/studioFields';
+import { SECTION_TITLES, type StudioSectionId } from '../core/elementStyle';
 import { DEFAULT_THEME, THEMES, createCustomTheme, getTheme, isCustomThemeId } from '../core/theme';
 import { saveFile } from '../services/saveFile';
 
@@ -100,10 +103,10 @@ const LINK_FOOTNOTES_KEY = 'gzh_link_footnotes';
 const toolbarDensity = (width: number) => {
   if (!width) return '';
   return [
-    width < 720 && ' is-narrow',
-    width < 600 && ' is-compact',
-    width < 520 && ' is-tight',
-    width < 450 && ' is-wrap',
+    width < 760 && ' is-narrow',
+    width < 640 && ' is-compact',
+    width < 580 && ' is-tight',
+    width < 470 && ' is-wrap',
   ].filter(Boolean).join('');
 };
 const FORMAT_CUSTOM_NOTE_STORAGE_KEY = 'ai_format_custom_note';
@@ -205,6 +208,7 @@ function TypesetterView() {
     activeTheme,
     activeTypography,
     setActiveTypography,
+    activeElementStyle,
     customStyleSchemes,
     editingSchemeId,
     setEditingSchemeId,
@@ -217,13 +221,36 @@ function TypesetterView() {
   // 预览、复制、导出用的都是套上密度之后的数值；面板里显示的仍是基准值
   const renderTypography = useMemo(() => applyDensity(activeTypography, density), [activeTypography, density]);
 
-  // 「自己调」：打开时记下当时的样子，放弃修改就回到这里
-  const [studio, setStudio] = useState<{ selection: CurrentStyleSelection; density: typeof density; baseName: string } | null>(null);
-  const openStudio = () => {
-    if (studio) return;
-    setStudio({ selection: currentStyleSelection, density, baseName: editingScheme?.name ?? activeStyleScheme?.name ?? '当前样式' });
+  // 「自己调」：固定在最右侧；打开时记下当时的样子（判断改了什么、还原都以它为准）
+  const [studio, setStudio] = useState<{ origin: StudioValue; startId?: string; sidebarWasOpen: boolean } | null>(null);
+  const [studioPick, setStudioPick] = useState<{ section: StudioSectionId; at: number } | null>(null);
+  const [pickHover, setPickHover] = useState<StudioSectionId | null>(null);
+  const studioValue: StudioValue = { selection: currentStyleSelection, density, linkFootnotes };
+  const applyStudioValue = (next: StudioValue) => {
+    applySelection(next.selection);
+    if (next.density !== density) setDensity(next.density);
+    if (next.linkFootnotes !== linkFootnotes) setLinkFootnotes(next.linkFootnotes);
   };
-  const studioChanged = Boolean(studio && (!styleSchemeMatchesSelection(studio.selection, currentStyleSelection) || studio.density !== density));
+  const openStudio = (section?: StudioSectionId) => {
+    if (!studio) {
+      setStudio({ origin: studioValue, startId: editingScheme?.id ?? activeStyleScheme?.id, sidebarWasOpen: sidebarOpen });
+      // 三栏（编辑、预览、自己调）已经很挤，先收起文章栏，关掉自己调时再放回来
+      if (sidebarOpen) setSidebarOpenState(false);
+    }
+    if (section) setStudioPick({ section, at: Date.now() });
+  };
+  const closeStudio = () => {
+    if (studio?.sidebarWasOpen) setSidebarOpenState(true);
+    setStudio(null);
+    setStudioPick(null);
+  };
+  const handleStudioPick = useCallback((section: StudioSectionId) => setStudioPick({ section, at: Date.now() }), []);
+  const startStudioFrom = (scheme: StyleScheme) => {
+    applySelection(scheme);
+    setEditingSchemeId(scheme.custom ? scheme.id : null);
+    setStudio((current) => current && { ...current, startId: scheme.id, origin: { selection: { ...scheme }, density, linkFootnotes } });
+  };
+  const rebaseStudio = (startId?: string) => setStudio((current) => current && { ...current, origin: studioValue, ...(startId ? { startId } : {}) });
 
   const [showImageExportPanel, setShowImageExportPanel] = useState(false);
   const editorRef = useRef<EditorHandle>(null);
@@ -559,7 +586,7 @@ function TypesetterView() {
     { id: 'history', group: '文章', label: '历史版本', hint: shortcutHint('history'), keywords: 'lishi banben history', run: () => setShowHistory(true) },
     { id: 'open-file', group: '文章', label: '打开本地 .md / .txt 文件', keywords: 'dakai open file', run: () => fileInputRef.current?.click() },
     { id: 'import-url', group: '文章', label: '从链接导入到当前文章', keywords: 'lianjie daoru url import', run: () => setShowUrlImport(true) },
-    { id: 'studio', group: '外观', label: '自己调主题（主题色、版式、字体间距、组件）', keywords: 'zijitiao zhuti studio theme yanse', run: openStudio },
+    { id: 'studio', group: '外观', label: '自己调主题（主题色、版式、正文、标题、链接、表格…）', keywords: 'zijitiao zhuti studio theme yanse', run: () => openStudio() },
     { id: 'sniff', group: '外观', label: '从链接扒排版（照着公众号文章生成方案）', keywords: 'fangan shengcheng', run: () => setShowSniff(true) },
     ...DENSITIES.map((item) => ({ id: `density-${item.id}`, group: '排版密度', label: `排版密度：${item.name}${density === item.id ? '（当前）' : ''}`, keywords: `midu density ${item.hint}`, run: () => setDensity(item.id) })),
     { id: 'line-numbers', group: '编辑器', label: showLineNumbers ? '隐藏行号' : '显示行号', keywords: 'hanghao line numbers', run: () => setLineNumberPref(showLineNumbers ? 'off' : 'on') },
@@ -760,39 +787,6 @@ function TypesetterView() {
               onUploadError={(name, reason) => pushToast('error', `「${name}」没有传到 PicGo 图床`, reason)}
             />
           </div>
-          {studio && (
-            <ThemeStudio
-              baseName={studio.baseName}
-              theme={activeTheme}
-              layout={activeLayoutStyle}
-              imageStyle={activeImageStyle}
-              emphasis={activeEmphasis}
-              typography={activeTypography}
-              componentStyle={activeComponentStyle}
-              density={density}
-              linkFootnotes={linkFootnotes}
-              onTheme={handleThemeSelect}
-              onLayout={handleLayoutSelect}
-              onImageStyle={setActiveImageStyle}
-              onEmphasis={setActiveEmphasis}
-              onTypography={setActiveTypography}
-              onComponentStyle={setActiveComponentStyle}
-              onDensity={setDensity}
-              onLinkFootnotes={setLinkFootnotes}
-              editing={editingScheme ? { name: editingScheme.name, dirty: editingDirty } : undefined}
-              changed={studioChanged}
-              onSniff={() => setShowSniff(true)}
-              onSaveEditing={handleSaveEditingStyleScheme}
-              onSaveAs={(name) => handleSaveAsStyleScheme(name)}
-              onDiscard={() => {
-                applySelection(studio.selection);
-                setDensity(studio.density);
-                setStudio(null);
-                pushToast('info', '已放弃这次的修改', '预览回到了打开「自己调」之前的样子。');
-              }}
-              onClose={() => setStudio(null)}
-            />
-          )}
         </section>
 
         <div className="wb-splitter" style={{ left: `${splitPane.split}%` }} {...splitPane.handleProps} />
@@ -854,7 +848,7 @@ function TypesetterView() {
                 onResetEditing={handleResetEditingStyleScheme}
                 onImport={handleImportCustomStyleSchemes}
                 onSniff={() => setShowSniff(true)}
-                onStudio={openStudio}
+                onStudio={() => openStudio()}
                 onExport={handleExportCustomStyleSchemes}
               />
               <TypographyControl
@@ -886,7 +880,12 @@ function TypesetterView() {
             </div>
           </div>
 
-          {editingScheme && (
+          {studio && (
+            <div className="wb-pick-hint" role="status">
+              {pickHover ? <>点一下改「<b>{SECTION_TITLES[pickHover]}</b>」</> : '点预览里的任何元素，右边直接跳到它的设置'}
+            </div>
+          )}
+          {editingScheme && !studio && (
             <div className="wb-scheme-editing" role="status">
               <Pencil className="h-3.5 w-3.5" />
               <span className="wb-scheme-editing-name">正在编辑方案「{editingScheme.name}」</span>
@@ -913,6 +912,7 @@ function TypesetterView() {
                 emphasis={activeEmphasis}
                 typography={renderTypography}
                 componentStyle={activeComponentStyle}
+                elementStyle={activeElementStyle}
                 linkFootnotes={linkFootnotes}
                 sourceAnchors
               />
@@ -939,6 +939,7 @@ function TypesetterView() {
                 emphasis={activeEmphasis}
                 typography={renderTypography}
                 componentStyle={activeComponentStyle}
+                elementStyle={activeElementStyle}
                 linkFootnotes={linkFootnotes}
                 sourceAnchors
               />
@@ -947,6 +948,23 @@ function TypesetterView() {
           )}
         </section>
       </main>
+      {studio && (
+        <ThemeStudio
+          value={studioValue}
+          origin={studio.origin}
+          onChange={applyStudioValue}
+          pick={studioPick}
+          schemes={{ featured: STYLE_SCHEMES, mine: customStyleSchemes }}
+          startId={studio.startId}
+          onStart={startStudioFrom}
+          editing={editingScheme ? { name: editingScheme.name } : undefined}
+          onSaveEditing={() => { handleSaveEditingStyleScheme(); rebaseStudio(); }}
+          onSaveAs={(name) => { const scheme = handleSaveAsStyleScheme(name); rebaseStudio(scheme.id); }}
+          onSniff={() => setShowSniff(true)}
+          onClose={closeStudio}
+        />
+      )}
+      {studio && <PreviewPicker rootId="wechat-article-preview" onPick={handleStudioPick} onHover={setPickHover} />}
       </div>
       </WorkbenchShell>
 
@@ -1091,6 +1109,7 @@ function TypesetterView() {
                 emphasis={activeEmphasis}
                 typography={renderTypography}
                 componentStyle={activeComponentStyle}
+                elementStyle={activeElementStyle}
                 linkFootnotes={linkFootnotes}
               />
             </div>

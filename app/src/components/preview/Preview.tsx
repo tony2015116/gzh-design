@@ -1,4 +1,4 @@
-import React, { memo, useDeferredValue, useMemo, useRef } from 'react';
+import React, { memo, useDeferredValue, useLayoutEffect, useMemo, useRef } from 'react';
 import { parseMarkdownToJSON } from '../../core/parser';
 import { Title } from '../typesetter/Title';
 import { Subtitle } from '../typesetter/Subtitle';
@@ -33,6 +33,7 @@ import { DEFAULT_COMPONENT_STYLE_CONFIG } from '../../core/componentStyle';
 import type { ComponentStyleConfig } from '../../core/componentStyle';
 import type { BlockComponent } from '../../core/types';
 import { PREVIEW_PENDING_ATTR } from './previewSync';
+import { applyElementStyle, elementStyleKey, hasElementStyle, type ElementStyleConfig } from '../../core/elementStyle';
 
 interface PreviewProps {
   markdown: string;
@@ -52,6 +53,8 @@ interface PreviewProps {
    * 只给工作台的主预览开，Skill 产物和 AI 结果预览不需要。
    */
   sourceAnchors?: boolean;
+  /** 元素微调（「自己调」里的正文、标题、链接、表格等颜色细节），见 core/elementStyle.ts */
+  elementStyle?: ElementStyleConfig;
 }
 
 const PreviewInner: React.FC<PreviewProps> = ({
@@ -65,6 +68,7 @@ const PreviewInner: React.FC<PreviewProps> = ({
   componentStyle = DEFAULT_COMPONENT_STYLE_CONFIG,
   linkFootnotes = false,
   sourceAnchors = false,
+  elementStyle,
 }) => {
   // 打字时先响应输入框，长文解析放到低优先级渲染里，避免每次按键都卡住主线程
   const deferredMarkdown = useDeferredValue(markdown);
@@ -73,6 +77,12 @@ const PreviewInner: React.FC<PreviewProps> = ({
     [deferredMarkdown, theme, layoutStyle, emphasis, linkFootnotes],
   );
   const previewRef = useRef<HTMLDivElement>(null);
+  const styled = hasElementStyle(elementStyle);
+  // 改了元素微调就整篇重建，免得清掉的设置还留在 DOM 上；之后每次渲染都重新写一遍
+  const styleKey = elementStyleKey(elementStyle);
+  useLayoutEffect(() => {
+    if (styled && previewRef.current && elementStyle) applyElementStyle(previewRef.current, elementStyle);
+  });
 
   const renderComponent = (comp: BlockComponent) => {
     switch (comp.type) {
@@ -148,9 +158,9 @@ const PreviewInner: React.FC<PreviewProps> = ({
       style={{
         maxWidth: '677px',
         margin: '0 auto',
-        background: isDark ? '#0F172A' : '#ffffff',
+        background: elementStyle?.paper ?? (isDark ? '#0F172A' : '#ffffff'),
         fontFamily: resolvedFontFamily,
-        color: isDark ? '#CBD5E1' : '#374151',
+        color: elementStyle?.bodyColor ?? (isDark ? '#CBD5E1' : '#374151'),
         lineHeight: 1.75,
         letterSpacing: '0.5px',
         overflowX: 'hidden',
@@ -159,14 +169,16 @@ const PreviewInner: React.FC<PreviewProps> = ({
         ...typographyVariables,
       }}
     >
-      {sourceAnchors
-        ? components.map((comp) => (
-          <React.Fragment key={comp.id}>
-            {comp.line !== undefined && <template data-line={comp.line} />}
-            {renderComponent(comp)}
-          </React.Fragment>
-        ))
-        : components.map(renderComponent)}
+      <React.Fragment key={styleKey}>
+        {sourceAnchors || styled
+          ? components.map((comp) => (
+            <React.Fragment key={comp.id}>
+              <template data-el={comp.type} {...(sourceAnchors && comp.line !== undefined ? { 'data-line': comp.line } : {})} />
+              {renderComponent(comp)}
+            </React.Fragment>
+          ))
+          : components.map(renderComponent)}
+      </React.Fragment>
     </div>
   );
 };

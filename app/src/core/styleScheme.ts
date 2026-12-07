@@ -2,6 +2,7 @@ import { normalizeComponentStyleConfig, type ComponentStyleConfig } from './comp
 import { normalizeEmphasisConfig, type EmphasisConfig } from './emphasis';
 import { IMAGE_STYLES, LAYOUT_STYLES } from './style';
 import { getTheme } from './theme';
+import { elementStyleKey, hasElementStyle, normalizeElementStyle, type ElementStyleConfig } from './elementStyle';
 import { normalizeTypographyConfig, type TypographyConfig } from './typography';
 
 export interface StyleSchemePreview {
@@ -21,6 +22,8 @@ export interface StyleScheme {
   emphasis: EmphasisConfig;
   typography: TypographyConfig;
   componentStyle: ComponentStyleConfig;
+  /** 元素微调（「自己调」里的颜色细节）；精选方案没有 */
+  elementStyle?: ElementStyleConfig;
   preview: StyleSchemePreview;
   custom?: boolean;
   updatedAt?: string;
@@ -33,6 +36,7 @@ export interface CurrentStyleSelection {
   emphasis: EmphasisConfig;
   typography: TypographyConfig;
   componentStyle: ComponentStyleConfig;
+  elementStyle?: ElementStyleConfig;
 }
 
 export const STYLE_SCHEMES: StyleScheme[] = [
@@ -366,6 +370,7 @@ function normalizeCustomStyleScheme(value: unknown, preserveId: boolean): StyleS
     componentStyle: normalizeComponentStyleConfig(
       isRecord(value.componentStyle) ? value.componentStyle as Partial<ComponentStyleConfig> : undefined,
     ),
+    ...(hasElementStyle(normalizeElementStyle(value.elementStyle)) ? { elementStyle: normalizeElementStyle(value.elementStyle) } : {}),
     preview: {
       paper: normalizePreviewColor(previewValue.paper, layoutId === 'dark' ? '#0F172A' : '#FFFFFF'),
       ink: normalizePreviewColor(previewValue.ink, layoutId === 'dark' ? '#E2E8F0' : '#1F2937'),
@@ -375,6 +380,15 @@ function normalizeCustomStyleScheme(value: unknown, preserveId: boolean): StyleS
     custom: true,
     updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : undefined,
   };
+}
+
+/** 把任意 JSON 规整成一个合法的样式组合（读本机保存的「当前样式」用）；读不出来返回 null */
+export function normalizeStyleSelection(value: unknown): CurrentStyleSelection | null {
+  if (!isRecord(value)) return null;
+  const scheme = normalizeCustomStyleScheme({ name: '当前', ...value }, false);
+  if (!scheme) return null;
+  const { themeId, layoutId, imageStyleId, emphasis, typography, componentStyle, elementStyle } = scheme;
+  return { themeId, layoutId, imageStyleId, emphasis, typography, componentStyle, ...(elementStyle ? { elementStyle } : {}) };
 }
 
 export function loadCustomStyleSchemes(): StyleScheme[] {
@@ -415,6 +429,7 @@ export function createCustomStyleScheme(
     emphasis: { ...current.emphasis },
     typography: { ...current.typography },
     componentStyle: { ...current.componentStyle },
+    ...(hasElementStyle(current.elementStyle) ? { elementStyle: normalizeElementStyle(current.elementStyle) } : {}),
     preview: { ...preview },
     custom: true,
     updatedAt: new Date().toISOString(),
@@ -472,6 +487,7 @@ export function styleSchemeMatchesSelection(
     && scheme.emphasis.color.toUpperCase() === current.emphasis.color.toUpperCase()
     && objectsEqual(scheme.typography, current.typography)
     && objectsEqual(scheme.componentStyle, current.componentStyle)
+    && elementStyleKey(scheme.elementStyle) === elementStyleKey(current.elementStyle)
   );
 }
 
@@ -480,14 +496,17 @@ export function updateCustomStyleScheme(
   current: CurrentStyleSelection,
   preview: StyleSchemePreview,
 ): StyleScheme {
+  const { elementStyle: _old, ...rest } = scheme;
+  void _old;
   return {
-    ...scheme,
+    ...rest,
     themeId: current.themeId,
     layoutId: current.layoutId,
     imageStyleId: current.imageStyleId,
     emphasis: { ...current.emphasis },
     typography: { ...current.typography },
     componentStyle: { ...current.componentStyle },
+    ...(hasElementStyle(current.elementStyle) ? { elementStyle: normalizeElementStyle(current.elementStyle) } : {}),
     preview: { ...preview },
     custom: true,
     updatedAt: new Date().toISOString(),
