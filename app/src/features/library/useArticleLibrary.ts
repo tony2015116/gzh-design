@@ -131,10 +131,10 @@ export function useArticleLibrary({ getMarkdown }: Options) {
     return target;
   }, [flush, refresh, saveVersion]);
 
-  const create = useCallback(async (markdown = NEW_ARTICLE_TEMPLATE): Promise<Article> => {
+  const create = useCallback(async (markdown = NEW_ARTICLE_TEMPLATE, folderId?: string): Promise<Article> => {
     await flush();
     await saveVersion(getMarkdownRef.current(), '切换文章前');
-    const article = createArticle(markdown);
+    const article: Article = { ...createArticle(markdown), ...(folderId ? { folderId } : {}) };
     await store.putArticle(article);
     rememberCurrent(article.id);
     setCurrentArticle(article);
@@ -147,7 +147,7 @@ export function useArticleLibrary({ getMarkdown }: Options) {
     await flush();
     const source = await store.getArticle(id);
     if (!source) return;
-    const copy: Article = { ...createArticle(source.markdown), title: `${source.title}（副本）`, titleLocked: true, meta: { ...source.meta } };
+    const copy: Article = { ...createArticle(source.markdown), title: `${source.title}（副本）`, titleLocked: true, meta: { ...source.meta }, ...(source.folderId ? { folderId: source.folderId } : {}) };
     await store.putArticle(copy);
     await refresh();
   }, [flush, refresh]);
@@ -178,6 +178,21 @@ export function useArticleLibrary({ getMarkdown }: Options) {
     await refresh();
     return next;
   }, [refresh]);
+
+  /** 把文章挪进某个文件夹（undefined 是最外层）；不改编辑时间 */
+  const move = useCallback(async (moves: Array<{ id: string; folderId: string | undefined }>) => {
+    if (!moves.length) return;
+    if (moves.some((item) => item.id === currentRef.current?.id)) await flush();
+    for (const { id, folderId } of moves) {
+      const article = id === currentRef.current?.id ? currentRef.current : await store.getArticle(id);
+      if (!article || article.folderId === folderId) continue;
+      const next: Article = { ...article, folderId };
+      if (!folderId) delete next.folderId;
+      await store.putArticle(next);
+      if (id === currentRef.current?.id) setCurrentArticle(next);
+    }
+    await refresh();
+  }, [flush, refresh]);
 
   const updateMeta = useCallback(async (patch: Partial<ArticleMeta> & { title?: string }) => {
     await flush();
@@ -215,6 +230,7 @@ export function useArticleLibrary({ getMarkdown }: Options) {
     duplicate,
     rename,
     remove,
+    move,
     updateMeta,
     versions,
     refresh,

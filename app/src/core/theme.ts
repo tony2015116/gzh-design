@@ -68,3 +68,50 @@ export const THEMES: Record<string, Theme> = {
 };
 
 export const DEFAULT_THEME = THEMES.emerald;
+
+/* ---------------- 自定义主题色（「自己调」里任选一个颜色） ---------------- */
+
+const CUSTOM_THEME_PREFIX = 'custom-';
+const HEX = /^#?([0-9a-f]{6})$/i;
+
+export function normalizeHex(value: string): string | null {
+  const match = HEX.exec(value.trim());
+  return match ? `#${match[1].toUpperCase()}` : null;
+}
+
+function mix(hex: string, target: number, amount: number): string {
+  const channels = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+  return `#${channels.map((value) => Math.round(value + (target - value) * amount).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+}
+
+export function customThemeId(hex: string): string {
+  const color = normalizeHex(hex) ?? DEFAULT_THEME.primary;
+  return `${CUSTOM_THEME_PREFIX}${color.slice(1)}`;
+}
+
+export function isCustomThemeId(id: string): boolean {
+  return id.startsWith(CUSTOM_THEME_PREFIX) && HEX.test(id.slice(CUSTOM_THEME_PREFIX.length));
+}
+
+/** 从一个主色推出整套主题色：辅色稍浅，高亮和加粗底色是很淡的同色 */
+export function createCustomTheme(hex: string): Theme {
+  const primary = normalizeHex(hex) ?? DEFAULT_THEME.primary;
+  const secondary = mix(primary, 255, 0.18);
+  return {
+    id: customThemeId(primary),
+    name: `自定义 ${primary}`,
+    primary,
+    secondary,
+    highlight: mix(primary, 255, 0.78),
+    emphasis: mix(primary, 255, 0.8),
+    gradient: `linear-gradient(135deg, ${primary}, ${secondary})`,
+  };
+}
+
+/** 按 id 找主题色：预设的十几种，或者 custom-RRGGBB 形式的自定义色 */
+export function getTheme(id: string | undefined): Theme | undefined {
+  if (!id) return undefined;
+  if (THEMES[id]) return THEMES[id];
+  if (isCustomThemeId(id)) return createCustomTheme(`#${id.slice(CUSTOM_THEME_PREFIX.length)}`);
+  return undefined;
+}

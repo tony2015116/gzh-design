@@ -2,7 +2,7 @@
 // 由 `npm run build:skill` 打包进 skills/luobo-gzh-design/scripts/renderer.bundle.mjs。
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Preview } from '../components/preview/Preview';
-import { THEMES } from '../core/theme';
+import { THEMES, getTheme } from '../core/theme';
 import { IMAGE_STYLES, LAYOUT_STYLES } from '../core/style';
 import { STYLE_SCHEMES, parseImportedStyleSchemes, type StyleScheme } from '../core/styleScheme';
 import { extractCssVariables, toWechatCompatibleHtml, validateWechatHtml, type WechatIssue } from '../core/wechatCompat';
@@ -45,20 +45,20 @@ export function withOverrides(scheme: StyleScheme, overrides: { layoutId?: strin
   if (layoutId && !LAYOUT_STYLES[layoutId]) {
     throw new Error(`未知版式: ${layoutId}。可用: ${Object.values(LAYOUT_STYLES).map((item) => `${item.id}(${item.name})`).join(', ')}`);
   }
-  if (themeId && !THEMES[themeId]) {
+  if (themeId && !getTheme(themeId)) {
     throw new Error(`未知主题色: ${themeId}。可用: ${Object.values(THEMES).map((item) => `${item.id}(${item.name})`).join(', ')}`);
   }
   if (!layoutId && !themeId) return scheme;
   return {
     ...scheme,
-    name: [scheme.name, layoutId && LAYOUT_STYLES[layoutId].name, themeId && THEMES[themeId].name].filter(Boolean).join(' · '),
+    name: [scheme.name, layoutId && LAYOUT_STYLES[layoutId].name, themeId && getTheme(themeId)!.name].filter(Boolean).join(' · '),
     layoutId: layoutId || scheme.layoutId,
     themeId: themeId || scheme.themeId,
   };
 }
 
 export function renderArticle(markdown: string, scheme: StyleScheme): RenderResult {
-  const theme = THEMES[scheme.themeId] || THEMES.emerald;
+  const theme = getTheme(scheme.themeId) || THEMES.emerald;
   const rendered = renderToStaticMarkup(
     <Preview
       markdown={markdown}

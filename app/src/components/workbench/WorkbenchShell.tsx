@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { CircleHelp, Command, History, Maximize2, Minimize2, PenTool, Settings } from 'lucide-react';
+import { CircleHelp, Command, History, Maximize2, Minimize2, PanelLeftClose, PenTool, PanelLeftOpen, Settings } from 'lucide-react';
 import './workbench.css';
 import { shortcutHint } from '../../features/commands/shortcuts';
 
@@ -14,9 +14,11 @@ interface WorkbenchShellProps {
   onHelp: () => void;
   /** 打开命令面板 */
   onCommand?: () => void;
+  /** 左侧文章栏的开关 */
+  sidebar?: { open: boolean; onToggle: () => void };
 }
 
-export function WorkbenchShell({ children, actions, title, onHistory, draftState, onSettings, onHelp, onCommand }: WorkbenchShellProps) {
+export function WorkbenchShell({ children, actions, title, onHistory, draftState, onSettings, onHelp, onCommand, sidebar }: WorkbenchShellProps) {
   const [focusMode, setFocusMode] = useState(false);
   const [focusBusy, setFocusBusy] = useState(false);
   const focusRequestedRef = useRef(false);
@@ -73,7 +75,18 @@ export function WorkbenchShell({ children, actions, title, onHistory, draftState
     <div className={`workbench-shell${focusMode ? ' is-focus-mode' : ''}`}>
       <header className="wb-appbar">
         <div className="wb-brand">
-          <span className="wb-brand-mark"><PenTool size={15} /></span>
+          {sidebar ? (
+            <button
+              type="button"
+              className="wb-sidebar-toggle"
+              onClick={sidebar.onToggle}
+              aria-pressed={sidebar.open}
+              aria-label={sidebar.open ? '收起文章栏' : '打开文章栏'}
+              title={`${sidebar.open ? '收起' : '打开'}文章栏（${shortcutHint('library')}）`}
+            >
+              {sidebar.open ? <PanelLeftClose size={17} /> : <PanelLeftOpen size={17} />}
+            </button>
+          ) : <span className="wb-brand-mark"><PenTool size={15} /></span>}
           {title ?? <strong>公众号排版</strong>}
           <span className={`wb-draft-state is-${draftState}`} role="status" title={draftTitle}><span className="wb-status-dot" />{draftLabel}</span>
         </div>

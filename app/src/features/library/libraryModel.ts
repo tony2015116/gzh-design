@@ -24,6 +24,8 @@ export interface Article {
   titleLocked: boolean;
   markdown: string;
   meta: ArticleMeta;
+  /** 所在文件夹（见 folders.ts）；没有就在最外层 */
+  folderId?: string;
   createdAt: number;
   updatedAt: number;
 }

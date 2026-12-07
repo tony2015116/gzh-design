@@ -8,7 +8,7 @@
  * 免得 Ctrl+Z 把一篇文章撤回成上一篇；用户自己的输入照常可以撤销。
  */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Annotation, EditorState, RangeSetBuilder, Transaction } from '@codemirror/state';
+import { Annotation, Compartment, EditorState, RangeSetBuilder, Transaction } from '@codemirror/state';
 import {
   Decoration,
   EditorView,
@@ -50,6 +50,8 @@ interface EditorProps {
   onScroll?: () => void;
   /** 图片没能传到 PicGo 图床时通知用户（正文里不会留下这张图） */
   onUploadError?: (name: string, reason: string) => void;
+  /** 显示行号（默认显示）；只影响编辑器自己 */
+  showLineNumbers?: boolean;
 }
 
 /** 文档顶部到滚动区内容顶部的距离（上内边距）；lineBlock 的坐标从文档顶部算起，加上它就是 scrollTop 坐标 */
@@ -187,13 +189,15 @@ const phrases = EditorState.phrases.of({
   go: '跳转',
 });
 
-export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ value, onChange, onScroll, onUploadError }, ref) {
+export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ value, onChange, onScroll, onUploadError, showLineNumbers = true }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   // 回调放进 ref：编辑器只创建一次，但总能调到最新的回调
   const callbacks = useRef({ onChange, onScroll, onUploadError });
   useEffect(() => { callbacks.current = { onChange, onScroll, onUploadError }; });
   const initialValue = useRef(value);
+  const initialLineNumbers = useRef(showLineNumbers);
+  const gutter = useRef(new Compartment());
   const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
@@ -208,7 +212,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ va
       state: EditorState.create({
         doc: initialValue.current,
         extensions: [
-          lineNumbers(),
+          gutter.current.of(initialLineNumbers.current ? lineNumbers() : []),
           highlightSpecialChars(),
           history(),
           drawSelection(),
@@ -278,6 +282,10 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ va
     };
   }, []);
 
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: gutter.current.reconfigure(showLineNumbers ? lineNumbers() : []) });
+  }, [showLineNumbers]);
+
   // 外部改了正文（导入、AI 改写、切换文章）：整体替换，不进撤销记录
   useEffect(() => {
     const view = viewRef.current;
@@ -334,5 +342,5 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ va
     format(action: FormatAction) { if (viewRef.current) applyFormat(viewRef.current, action); },
   }), []);
 
-  return <div ref={host} className="h-full w-full" data-editor data-dragging={dragging ? '' : undefined} />;
+  return <div ref={host} className="h-full w-full" data-editor data-dragging={dragging ? '' : undefined} data-gutter={showLineNumbers ? undefined : 'off'} />;
 });

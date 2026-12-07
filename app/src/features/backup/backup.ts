@@ -25,7 +25,7 @@ export const SECRET_KEYS = ['openai_api_key'];
 /** JSON 值里含密钥字段的键：键名 → 字段名 */
 export const SECRET_FIELDS: Record<string, string[]> = { picgo_upload_config: ['key'] };
 /** 列表型的设置：合并时按 id 合并，而不是整个覆盖 */
-export const MERGEABLE_LIST_KEYS = ['wechat_custom_style_schemes_v1', 'luobo_imported_skills_v1'];
+export const MERGEABLE_LIST_KEYS = ['wechat_custom_style_schemes_v1', 'luobo_imported_skills_v1', 'gzh_library_folders'];
 
 export interface BackupFile {
   format: typeof BACKUP_FORMAT;

@@ -60,6 +60,102 @@ function SelectField<T extends string>({ label, value, options, onChange }: Sele
   );
 }
 
+/** 组件外观的设置项；「组件」弹窗和「自己调」面板共用 */
+export function ComponentStyleSettings({ value, themeColor, onChange, imageStyle, linkFootnotes }: ComponentStyleControlProps) {
+  const update = <K extends keyof ComponentStyleConfig>(key: K, nextValue: ComponentStyleConfig[K]) => {
+    onChange({ ...value, [key]: nextValue });
+  };
+  const previewStyle = getCardStyleOverrides(value, themeColor);
+  return (
+    <>
+    <div className="grid grid-cols-2 gap-3 border-b border-gray-100 pb-4">
+      <SelectField<QuoteStyleId>
+        label="引用样式"
+        value={value.quoteStyle}
+        options={QUOTE_STYLE_OPTIONS}
+        onChange={(nextValue) => update('quoteStyle', nextValue)}
+      />
+      <SelectField<CardStyleId>
+        label="提示卡片"
+        value={value.cardStyle}
+        options={CARD_STYLE_OPTIONS}
+        onChange={(nextValue) => update('cardStyle', nextValue)}
+      />
+      <SelectField<CodeStyleId>
+        label="代码块"
+        value={value.codeStyle}
+        options={CODE_STYLE_OPTIONS}
+        onChange={(nextValue) => update('codeStyle', nextValue)}
+      />
+      <SelectField<RadiusStyleId>
+        label="组件圆角"
+        value={value.componentRadius}
+        options={RADIUS_STYLE_OPTIONS}
+        onChange={(nextValue) => update('componentRadius', nextValue)}
+      />
+    </div>
+
+    <div className="mt-4 grid grid-cols-2 gap-3">
+      {imageStyle && (
+        <div className="col-span-2">
+          <SelectField<string>
+            label="图片样式"
+            value={imageStyle.value}
+            options={imageStyle.options}
+            onChange={imageStyle.onChange}
+          />
+        </div>
+      )}
+      <SelectField<RadiusStyleId>
+        label="图片圆角"
+        value={value.imageRadius}
+        options={RADIUS_STYLE_OPTIONS}
+        onChange={(nextValue) => update('imageRadius', nextValue)}
+      />
+      <SelectField<BorderStyleId>
+        label="统一边框"
+        value={value.borderStyle}
+        options={BORDER_STYLE_OPTIONS}
+        onChange={(nextValue) => update('borderStyle', nextValue)}
+      />
+      <SelectField<ShadowStyleId>
+        label="统一阴影"
+        value={value.shadowStyle}
+        options={SHADOW_STYLE_OPTIONS}
+        onChange={(nextValue) => update('shadowStyle', nextValue)}
+      />
+
+      <div>
+        <span className="mb-1.5 block text-xs font-medium text-gray-600">实时缩略效果</span>
+        <div
+          className="flex h-[34px] items-center gap-2 bg-white px-2 text-[10px] text-gray-500"
+          style={previewStyle}
+        >
+          <span className="h-4 w-1 rounded-full" style={{ background: themeColor }} />
+          <span>内容组件</span>
+          <code className="ml-auto rounded bg-gray-100 px-1 py-0.5">01</code>
+        </div>
+      </div>
+    </div>
+
+    {linkFootnotes && (
+      <div className="mt-4 border-t border-gray-100 pt-4">
+        <SelectField<'footnote' | 'inline'>
+          label="外部链接"
+          value={linkFootnotes.value ? 'footnote' : 'inline'}
+          options={[
+            { id: 'footnote', name: '转为文末注释（推荐）' },
+            { id: 'inline', name: '保留为链接' },
+          ]}
+          onChange={(next) => linkFootnotes.onChange(next === 'footnote')}
+        />
+        <p className="mt-1.5 text-[11px] leading-4 text-gray-400">公众号正文里的外部链接点不开。转为注释后，正文标上 [1]，链接地址统一列在文末；公众号文章链接保持可点。</p>
+      </div>
+    )}
+    </>
+  );
+}
+
 export function ComponentStyleControl({ value, themeColor, onChange, imageStyle, linkFootnotes }: ComponentStyleControlProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -74,12 +170,6 @@ export function ComponentStyleControl({ value, themeColor, onChange, imageStyle,
     document.addEventListener('mousedown', handlePointerDown);
     return () => document.removeEventListener('mousedown', handlePointerDown);
   }, [open]);
-
-  const update = <K extends keyof ComponentStyleConfig>(key: K, nextValue: ComponentStyleConfig[K]) => {
-    onChange({ ...value, [key]: nextValue });
-  };
-
-  const previewStyle = getCardStyleOverrides(value, themeColor);
 
   return (
     <div ref={rootRef} className="relative">
@@ -114,90 +204,7 @@ export function ComponentStyleControl({ value, themeColor, onChange, imageStyle,
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 border-b border-gray-100 pb-4">
-            <SelectField<QuoteStyleId>
-              label="引用样式"
-              value={value.quoteStyle}
-              options={QUOTE_STYLE_OPTIONS}
-              onChange={(nextValue) => update('quoteStyle', nextValue)}
-            />
-            <SelectField<CardStyleId>
-              label="提示卡片"
-              value={value.cardStyle}
-              options={CARD_STYLE_OPTIONS}
-              onChange={(nextValue) => update('cardStyle', nextValue)}
-            />
-            <SelectField<CodeStyleId>
-              label="代码块"
-              value={value.codeStyle}
-              options={CODE_STYLE_OPTIONS}
-              onChange={(nextValue) => update('codeStyle', nextValue)}
-            />
-            <SelectField<RadiusStyleId>
-              label="组件圆角"
-              value={value.componentRadius}
-              options={RADIUS_STYLE_OPTIONS}
-              onChange={(nextValue) => update('componentRadius', nextValue)}
-            />
-          </div>
-
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            {imageStyle && (
-              <div className="col-span-2">
-                <SelectField<string>
-                  label="图片样式"
-                  value={imageStyle.value}
-                  options={imageStyle.options}
-                  onChange={imageStyle.onChange}
-                />
-              </div>
-            )}
-            <SelectField<RadiusStyleId>
-              label="图片圆角"
-              value={value.imageRadius}
-              options={RADIUS_STYLE_OPTIONS}
-              onChange={(nextValue) => update('imageRadius', nextValue)}
-            />
-            <SelectField<BorderStyleId>
-              label="统一边框"
-              value={value.borderStyle}
-              options={BORDER_STYLE_OPTIONS}
-              onChange={(nextValue) => update('borderStyle', nextValue)}
-            />
-            <SelectField<ShadowStyleId>
-              label="统一阴影"
-              value={value.shadowStyle}
-              options={SHADOW_STYLE_OPTIONS}
-              onChange={(nextValue) => update('shadowStyle', nextValue)}
-            />
-
-            <div>
-              <span className="mb-1.5 block text-xs font-medium text-gray-600">实时缩略效果</span>
-              <div
-                className="flex h-[34px] items-center gap-2 bg-white px-2 text-[10px] text-gray-500"
-                style={previewStyle}
-              >
-                <span className="h-4 w-1 rounded-full" style={{ background: themeColor }} />
-                <span>内容组件</span>
-                <code className="ml-auto rounded bg-gray-100 px-1 py-0.5">01</code>
-              </div>
-            </div>
-          </div>
-
-          {linkFootnotes && (
-            <div className="mt-4 border-t border-gray-100 pt-4">
-              <SelectField<'footnote' | 'inline'>
-                label="外部链接"
-                value={linkFootnotes.value ? 'footnote' : 'inline'}
-                options={[
-                  { id: 'footnote', name: '转为文末注释（推荐）' },
-                  { id: 'inline', name: '保留为链接' },
-                ]}
-                onChange={(next) => linkFootnotes.onChange(next === 'footnote')}
-              />
-              <p className="mt-1.5 text-[11px] leading-4 text-gray-400">公众号正文里的外部链接点不开。转为注释后，正文标上 [1]，链接地址统一列在文末；公众号文章链接保持可点。</p>
-            </div>
-          )}
+          <ComponentStyleSettings value={value} themeColor={themeColor} onChange={onChange} imageStyle={imageStyle} linkFootnotes={linkFootnotes} />
         </div>
       )}
     </div>

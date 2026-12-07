@@ -26,6 +26,8 @@ import { SettingsDialog } from './workbench/SettingsDialog';
 import { useWorkbenchSettings } from './workbench/useWorkbenchSettings';
 import { defaultMarkdown } from './workbench/defaultMarkdown';
 import { useStyleSchemes } from './workbench/useStyleSchemes';
+import { DENSITY_KEY, LINE_NUMBERS_KEY, SIDEBAR_KEY, usePersistedChoice } from './workbench/usePersistedChoice';
+import { DEFAULT_DENSITY, DENSITIES, DENSITY_IDS, applyDensity } from '../core/density';
 import { useToasts } from './workbench/useToasts';
 import { ArticleImages } from '../features/images/ArticleImages';
 import { ImportArticleModal, type PendingArticleImport } from '../components/ui/ImportArticleModal';
@@ -58,7 +60,8 @@ import { HeaderMenu } from '../components/ui/HeaderMenu';
 import { useElementWidth, useSplitPane } from '../features/layout/splitPane';
 import { PhoneFrame } from '../features/preview/PhoneFrame';
 import { useArticleLibrary } from '../features/library/useArticleLibrary';
-import { ArticleLibraryPanel } from '../features/library/ArticleLibraryPanel';
+import { LibrarySidebar } from '../features/library/LibrarySidebar';
+import { useLibraryFolders } from '../features/library/useLibraryFolders';
 import { VersionHistoryModal } from '../features/library/VersionHistoryModal';
 import type { Article, ArticleVersion } from '../features/library/libraryModel';
 import { PublishCheck } from '../features/publish/PublishCheck';
@@ -84,8 +87,9 @@ import { StyleSchemeControl } from '../components/ui/StyleSchemeControl';
 import { Editor, type EditorHandle } from '../components/editor/Editor';
 import { EditorToolbar } from '../components/editor/EditorToolbar';
 import { IMAGE_STYLES, LAYOUT_STYLES } from '../core/style';
-import { createCustomStyleScheme } from '../core/styleScheme';
-import { DEFAULT_THEME, THEMES } from '../core/theme';
+import { createCustomStyleScheme, styleSchemeMatchesSelection, type CurrentStyleSelection } from '../core/styleScheme';
+import { ThemeStudio } from '../features/studio/ThemeStudio';
+import { DEFAULT_THEME, THEMES, createCustomTheme, getTheme, isCustomThemeId } from '../core/theme';
 import { saveFile } from '../services/saveFile';
 
 
@@ -103,6 +107,8 @@ const toolbarDensity = (width: number) => {
   ].filter(Boolean).join('');
 };
 const FORMAT_CUSTOM_NOTE_STORAGE_KEY = 'ai_format_custom_note';
+/** 窄屏（和 library-sidebar.css 的断点一致）：文章栏浮在编辑区上 */
+const isNarrowScreen = () => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1100px)').matches;
 
 function TypesetterView() {
   const [markdown, setMarkdownState] = useState(() => loadDraft() ?? defaultMarkdown);
@@ -110,7 +116,17 @@ function TypesetterView() {
   const setMarkdown=useCallback((value:string)=>{latestMarkdown.current=value;setMarkdownState(value);},[]);
   const getLatestMarkdown = useCallback(() => latestMarkdown.current, []);
   const library = useArticleLibrary({ getMarkdown: getLatestMarkdown });
-  const [showLibrary, setShowLibrary] = useState(false);
+  const folderState = useLibraryFolders();
+  const [sidebarPref, setSidebarPref] = usePersistedChoice(SIDEBAR_KEY, ['open', 'closed'] as const, 'open');
+  const [sidebarOpen, setSidebarOpenState] = useState(() => sidebarPref === 'open' && !isNarrowScreen());
+  const setSidebarOpen = (open: boolean) => {
+    setSidebarOpenState(open);
+    if (!isNarrowScreen()) setSidebarPref(open ? 'open' : 'closed');
+  };
+  /** 窄屏时文章栏浮在编辑区上，打开一篇文章后自动收起 */
+  const closeSidebarIfOverlay = () => { if (isNarrowScreen()) setSidebarOpenState(false); };
+  // 「从链接导入」：编辑区的「链接」导入到当前文章；文章栏的导入新建一篇放进指定文件夹
+  const [urlImportTarget, setUrlImportTarget] = useState<{ folderId?: string } | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [showDraftPush, setShowDraftPush] = useState(false);
   const [draftSaveState, setDraftSaveState] = useState<'saving' | 'saved' | 'error'>('saving');
@@ -159,6 +175,7 @@ function TypesetterView() {
   const [showCheatsheet, setShowCheatsheet] = useState(false);
   const { toastItems, dismissToast, pushToast } = useToasts();
   const {
+    applySelection,
     activeStyleScheme,
     currentStyleSelection,
     editingDirty,
@@ -193,6 +210,20 @@ function TypesetterView() {
     setEditingSchemeId,
   } = useStyleSchemes(pushToast);
 
+
+  const [density, setDensity] = usePersistedChoice(DENSITY_KEY, DENSITY_IDS, DEFAULT_DENSITY);
+  const [lineNumberPref, setLineNumberPref] = usePersistedChoice(LINE_NUMBERS_KEY, ['on', 'off'] as const, 'on');
+  const showLineNumbers = lineNumberPref === 'on';
+  // 预览、复制、导出用的都是套上密度之后的数值；面板里显示的仍是基准值
+  const renderTypography = useMemo(() => applyDensity(activeTypography, density), [activeTypography, density]);
+
+  // 「自己调」：打开时记下当时的样子，放弃修改就回到这里
+  const [studio, setStudio] = useState<{ selection: CurrentStyleSelection; density: typeof density; baseName: string } | null>(null);
+  const openStudio = () => {
+    if (studio) return;
+    setStudio({ selection: currentStyleSelection, density, baseName: editingScheme?.name ?? activeStyleScheme?.name ?? '当前样式' });
+  };
+  const studioChanged = Boolean(studio && (!styleSchemeMatchesSelection(studio.selection, currentStyleSelection) || studio.density !== density));
 
   const [showImageExportPanel, setShowImageExportPanel] = useState(false);
   const editorRef = useRef<EditorHandle>(null);
@@ -268,11 +299,12 @@ function TypesetterView() {
   const openArticle = (id: string) => libraryAction(async () => {
     const article = await library.switchTo(id);
     if (article) showArticle(article);
-    setShowLibrary(false);
+    closeSidebarIfOverlay();
   }, '打开文章失败');
-  const createArticle = () => libraryAction(async () => {
-    showArticle(await library.create());
-    setShowLibrary(false);
+  const createArticle = (folderId?: string) => libraryAction(async () => {
+    showArticle(await library.create(undefined, folderId));
+    if (folderId) folderState.setExpanded(folderId, true);
+    closeSidebarIfOverlay();
     window.setTimeout(() => {
       editorRef.current?.select(2, 5);
     }, 50);
@@ -494,7 +526,11 @@ function TypesetterView() {
 
 
 
-  const openLibrary = () => { void library.refresh(); setShowLibrary(true); };
+  const openLibrary = () => { void library.refresh(); setSidebarOpen(!sidebarOpen); };
+  const downloadArticle = (article: Article) => libraryAction(async () => {
+    const markdownToSave = article.id === library.current?.id ? latestMarkdown.current : article.markdown;
+    await saveFile(markdownToSave, markdownFileName(article.title), 'text/markdown;charset=utf-8');
+  }, '下载失败');
   useShortcuts({
     palette: () => setShowPalette(true),
     copy: () => void handleCopy(),
@@ -517,11 +553,16 @@ function TypesetterView() {
     { id: 'illustrate', group: '操作', label: '智能配图', keywords: 'peitu illustration', disabled: illustration.isPlanning, run: () => void illustration.requestPlan() },
     ...(undoSnapshot ? [{ id: 'undo-replace', group: '操作', label: `撤销：${undoSnapshot.label}`, keywords: 'chexiao undo', run: handleUndoReplace }] : []),
     { id: 'new', group: '文章', label: '新建文章', hint: shortcutHint('newArticle'), keywords: 'xinjian new', run: () => void createArticle() },
-    { id: 'library', group: '文章', label: '我的文章', hint: shortcutHint('library'), keywords: 'wenzhang library', run: openLibrary },
+    { id: 'new-folder', group: '文章', label: '新建文件夹', keywords: 'xinjian wenjianjia folder', run: () => { setSidebarOpen(true); folderState.create(); } },
+    { id: 'import-url-new', group: '文章', label: '从链接导入为新文章', keywords: 'lianjie daoru url import xinjian', run: () => { setUrlImportTarget({}); setShowUrlImport(true); } },
+    { id: 'library', group: '文章', label: sidebarOpen ? '收起文章栏' : '打开文章栏', hint: shortcutHint('library'), keywords: 'wenzhang library', run: openLibrary },
     { id: 'history', group: '文章', label: '历史版本', hint: shortcutHint('history'), keywords: 'lishi banben history', run: () => setShowHistory(true) },
     { id: 'open-file', group: '文章', label: '打开本地 .md / .txt 文件', keywords: 'dakai open file', run: () => fileInputRef.current?.click() },
-    { id: 'import-url', group: '文章', label: '从链接导入文章', keywords: 'lianjie daoru url import', run: () => setShowUrlImport(true) },
-    { id: 'sniff', group: '外观', label: '从公众号文章生成方案', keywords: 'fangan shengcheng', run: () => setShowSniff(true) },
+    { id: 'import-url', group: '文章', label: '从链接导入到当前文章', keywords: 'lianjie daoru url import', run: () => setShowUrlImport(true) },
+    { id: 'studio', group: '外观', label: '自己调主题（主题色、版式、字体间距、组件）', keywords: 'zijitiao zhuti studio theme yanse', run: openStudio },
+    { id: 'sniff', group: '外观', label: '从链接扒排版（照着公众号文章生成方案）', keywords: 'fangan shengcheng', run: () => setShowSniff(true) },
+    ...DENSITIES.map((item) => ({ id: `density-${item.id}`, group: '排版密度', label: `排版密度：${item.name}${density === item.id ? '（当前）' : ''}`, keywords: `midu density ${item.hint}`, run: () => setDensity(item.id) })),
+    { id: 'line-numbers', group: '编辑器', label: showLineNumbers ? '隐藏行号' : '显示行号', keywords: 'hanghao line numbers', run: () => setLineNumberPref(showLineNumbers ? 'off' : 'on') },
     { id: 'width', group: '外观', label: previewWidth === 375 ? '预览切到宽屏 677px' : '预览切到手机 375px', keywords: 'yulan kuandu preview', run: () => setPreviewWidth(previewWidth === 375 ? 677 : 375) },
     { id: 'skill-center', group: 'AI 助手', label: 'Skill 中心', keywords: 'skill', run: () => setShowSkillCenter('list') },
     { id: 'skill-new', group: 'AI 助手', label: '新建 Skill', keywords: 'skill xinjian', run: () => setShowSkillCenter('create') },
@@ -546,8 +587,9 @@ function TypesetterView() {
 
       <WorkbenchShell
         draftState={draftSaveState}
+        sidebar={{ open: sidebarOpen, onToggle: openLibrary }}
         title={(
-          <button className="wb-title-button" onClick={() => { void library.refresh(); setShowLibrary(true); }} title="我的文章：切换、新建、重命名" aria-label={`当前文章：${library.title}，打开文章列表`}>
+          <button className="wb-title-button" onClick={openLibrary} title={`${sidebarOpen ? '收起' : '打开'}左侧文章栏（${shortcutHint('library')}）`} aria-label={`当前文章：${library.title}，${sidebarOpen ? '收起' : '打开'}文章栏`}>
             <span>{library.title}</span><ChevronDown size={14} />
           </button>
         )}
@@ -641,6 +683,36 @@ function TypesetterView() {
         </>)}
       >
 
+      <div className="wb-body">
+      {sidebarOpen && <div className="lib-backdrop" aria-hidden onClick={() => setSidebarOpenState(false)} />}
+      {sidebarOpen && (
+        <LibrarySidebar
+          articles={library.articles}
+          folders={folderState.folders}
+          currentId={library.current?.id}
+          error={library.error}
+          expanded={folderState.expanded}
+          onToggleFolder={folderState.setExpanded}
+          onOpen={(id) => void openArticle(id)}
+          onCreate={(folderId) => void createArticle(folderId)}
+          onCreateFolder={(parentId) => folderState.create(parentId)}
+          onImportUrl={(folderId) => { setUrlImportTarget({ folderId }); setShowUrlImport(true); }}
+          onRename={(id, title) => void libraryAction(() => library.rename(id, title), '重命名失败')}
+          onRenameFolder={folderState.rename}
+          onDuplicate={(id) => void libraryAction(async () => { await library.duplicate(id); pushToast('success', '已复制一份'); }, '复制失败')}
+          onDownload={(article) => void downloadArticle(article)}
+          onDelete={(id) => void deleteArticle(id)}
+          onDeleteFolder={(id) => void libraryAction(async () => {
+            const name = folderState.folders.find((folder) => folder.id === id)?.name ?? '';
+            const { moves } = folderState.remove(id, library.articles);
+            await library.move(moves);
+            pushToast('success', `文件夹「${name}」已删除`, moves.length ? `里面的 ${moves.length} 篇文章移到了上一层。` : undefined);
+          }, '删除文件夹失败')}
+          onMoveArticle={(id, folderId) => void libraryAction(() => library.move([{ id, folderId }]), '移动失败')}
+          onMoveFolder={folderState.move}
+          onCollapse={() => setSidebarOpen(false)}
+        />
+      )}
       <main
         ref={splitPane.containerRef}
         className={`wb-editor-grid${splitPane.dragging ? ' is-resizing' : ''}`}
@@ -673,16 +745,54 @@ function TypesetterView() {
             </div>
             <PublishCheck report={publishReport} onJump={jumpToLine} />
           </div>
-          <EditorToolbar onFormat={(action) => editorRef.current?.format(action)} />
+          <EditorToolbar
+            onFormat={(action) => editorRef.current?.format(action)}
+            lineNumbers={showLineNumbers}
+            onLineNumbersChange={(value) => setLineNumberPref(value ? 'on' : 'off')}
+          />
           <div className="wb-editor-body">
             <Editor
               value={markdown}
               onChange={setMarkdown}
               ref={editorRef}
+              showLineNumbers={showLineNumbers}
               onScroll={handleEditorScroll}
               onUploadError={(name, reason) => pushToast('error', `「${name}」没有传到 PicGo 图床`, reason)}
             />
           </div>
+          {studio && (
+            <ThemeStudio
+              baseName={studio.baseName}
+              theme={activeTheme}
+              layout={activeLayoutStyle}
+              imageStyle={activeImageStyle}
+              emphasis={activeEmphasis}
+              typography={activeTypography}
+              componentStyle={activeComponentStyle}
+              density={density}
+              linkFootnotes={linkFootnotes}
+              onTheme={handleThemeSelect}
+              onLayout={handleLayoutSelect}
+              onImageStyle={setActiveImageStyle}
+              onEmphasis={setActiveEmphasis}
+              onTypography={setActiveTypography}
+              onComponentStyle={setActiveComponentStyle}
+              onDensity={setDensity}
+              onLinkFootnotes={setLinkFootnotes}
+              editing={editingScheme ? { name: editingScheme.name, dirty: editingDirty } : undefined}
+              changed={studioChanged}
+              onSniff={() => setShowSniff(true)}
+              onSaveEditing={handleSaveEditingStyleScheme}
+              onSaveAs={(name) => handleSaveAsStyleScheme(name)}
+              onDiscard={() => {
+                applySelection(studio.selection);
+                setDensity(studio.density);
+                setStudio(null);
+                pushToast('info', '已放弃这次的修改', '预览回到了打开「自己调」之前的样子。');
+              }}
+              onClose={() => setStudio(null)}
+            />
+          )}
         </section>
 
         <div className="wb-splitter" style={{ left: `${splitPane.split}%` }} {...splitPane.handleProps} />
@@ -703,6 +813,14 @@ function TypesetterView() {
                     aria-pressed={activeTheme.id === theme.id}
                   />
                 ))}
+                <label
+                  className="wb-theme-dot is-custom"
+                  title={isCustomThemeId(activeTheme.id) ? `自定义主题色 ${activeTheme.primary}` : '任选一个主题色'}
+                  data-active={isCustomThemeId(activeTheme.id) ? '' : undefined}
+                  style={isCustomThemeId(activeTheme.id) ? { background: activeTheme.primary } : undefined}
+                >
+                  <input type="color" aria-label="自定义主题色" value={activeTheme.primary.toLowerCase()} onChange={(event) => handleThemeSelect(createCustomTheme(event.target.value))} />
+                </label>
               </div>
               <span className="wb-bar-divider" aria-hidden="true" />
               <span className="wb-bar-label" aria-hidden="true">版式</span>
@@ -736,6 +854,7 @@ function TypesetterView() {
                 onResetEditing={handleResetEditingStyleScheme}
                 onImport={handleImportCustomStyleSchemes}
                 onSniff={() => setShowSniff(true)}
+                onStudio={openStudio}
                 onExport={handleExportCustomStyleSchemes}
               />
               <TypographyControl
@@ -745,6 +864,8 @@ function TypesetterView() {
                 layoutId={activeLayoutStyle.id}
                 onChange={setActiveTypography}
                 onEmphasisChange={setActiveEmphasis}
+                density={density}
+                onDensityChange={setDensity}
               />
               <ComponentStyleControl
                 value={activeComponentStyle}
@@ -790,7 +911,7 @@ function TypesetterView() {
                 layoutStyle={activeLayoutStyle}
                 imageStyle={activeImageStyle}
                 emphasis={activeEmphasis}
-                typography={activeTypography}
+                typography={renderTypography}
                 componentStyle={activeComponentStyle}
                 linkFootnotes={linkFootnotes}
                 sourceAnchors
@@ -816,7 +937,7 @@ function TypesetterView() {
                 layoutStyle={activeLayoutStyle}
                 imageStyle={activeImageStyle}
                 emphasis={activeEmphasis}
-                typography={activeTypography}
+                typography={renderTypography}
                 componentStyle={activeComponentStyle}
                 linkFootnotes={linkFootnotes}
                 sourceAnchors
@@ -826,6 +947,7 @@ function TypesetterView() {
           )}
         </section>
       </main>
+      </div>
       </WorkbenchShell>
 
       {showPalette && <CommandPalette commands={buildCommands()} onClose={() => setShowPalette(false)} />}
@@ -839,7 +961,7 @@ function TypesetterView() {
             const scheme = createCustomStyleScheme(`仿·${result.title.slice(0, 14)}`, selection, {
               paper: selection.layoutId === 'dark' ? '#0F172A' : '#FFFFFF',
               ink: selection.layoutId === 'dark' ? '#E2E8F0' : '#1F2937',
-              accent: (THEMES[selection.themeId] || DEFAULT_THEME).primary,
+              accent: (getTheme(selection.themeId) || DEFAULT_THEME).primary,
               soft: selection.emphasis.color,
             });
             scheme.description = '从公众号文章读出的排版';
@@ -851,10 +973,19 @@ function TypesetterView() {
       )}
       {showUrlImport && (
         <ImportUrlDialog
-          onClose={() => setShowUrlImport(false)}
+          onClose={() => { setShowUrlImport(false); setUrlImportTarget(null); }}
           onImported={(result) => {
             setShowUrlImport(false);
-            handleExternalImport(result.title, result.markdown, 'url');
+            const target = urlImportTarget;
+            setUrlImportTarget(null);
+            if (target) {
+              void libraryAction(async () => {
+                showArticle(await library.create(result.markdown, target.folderId));
+                if (target.folderId) folderState.setExpanded(target.folderId, true);
+                closeSidebarIfOverlay();
+                pushToast('success', '已导入为新文章', result.title);
+              }, '导入失败');
+            } else handleExternalImport(result.title, result.markdown, 'url');
             if (!result.images.skipped && result.images.failed) {
               pushToast('error', `${result.images.failed} 张图片没有传到 PicGo 图床`, `这些图片保留了原地址。${result.images.firstError ?? ''}`);
             }
@@ -865,19 +996,6 @@ function TypesetterView() {
 
       {settings.showSettings && <SettingsDialog settings={settings} />}
 
-      {showLibrary && (
-        <ArticleLibraryPanel
-          articles={library.articles}
-          currentId={library.current?.id}
-          error={library.error}
-          onOpen={(id) => void openArticle(id)}
-          onCreate={() => void createArticle()}
-          onRename={(id, title) => void libraryAction(() => library.rename(id, title), '重命名失败')}
-          onDuplicate={(id) => void libraryAction(async () => { await library.duplicate(id); pushToast('success', '已复制一份'); }, '复制失败')}
-          onDelete={(id) => void deleteArticle(id)}
-          onClose={() => setShowLibrary(false)}
-        />
-      )}
       {showDraftPush && (
         <WechatDraftModal
           title={library.title}
@@ -971,7 +1089,7 @@ function TypesetterView() {
                 layoutStyle={activeLayoutStyle}
                 imageStyle={activeImageStyle}
                 emphasis={activeEmphasis}
-                typography={activeTypography}
+                typography={renderTypography}
                 componentStyle={activeComponentStyle}
                 linkFootnotes={linkFootnotes}
               />

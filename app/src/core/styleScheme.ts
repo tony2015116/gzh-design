@@ -1,7 +1,7 @@
 import { normalizeComponentStyleConfig, type ComponentStyleConfig } from './componentStyle';
 import { normalizeEmphasisConfig, type EmphasisConfig } from './emphasis';
 import { IMAGE_STYLES, LAYOUT_STYLES } from './style';
-import { THEMES } from './theme';
+import { getTheme } from './theme';
 import { normalizeTypographyConfig, type TypographyConfig } from './typography';
 
 export interface StyleSchemePreview {
@@ -331,7 +331,7 @@ function normalizeCustomStyleScheme(value: unknown, preserveId: boolean): StyleS
   const name = typeof value.name === 'string' ? value.name.trim().slice(0, 40) : '';
   if (!name) return null;
 
-  const themeId = typeof value.themeId === 'string' && THEMES[value.themeId]
+  const themeId = typeof value.themeId === 'string' && getTheme(value.themeId)
     ? value.themeId
     : 'emerald';
   const layoutId = typeof value.layoutId === 'string' && LAYOUT_STYLES[value.layoutId]
@@ -340,7 +340,7 @@ function normalizeCustomStyleScheme(value: unknown, preserveId: boolean): StyleS
   const imageStyleId = typeof value.imageStyleId === 'string' && IMAGE_STYLES[value.imageStyleId]
     ? value.imageStyleId
     : 'default';
-  const theme = THEMES[themeId];
+  const theme = getTheme(themeId)!;
   const previewValue = isRecord(value.preview) ? value.preview : {};
   const emphasis = normalizeEmphasisConfig(
     isRecord(value.emphasis) ? value.emphasis as Partial<EmphasisConfig> : undefined,
@@ -461,7 +461,7 @@ export function parseImportedStyleSchemes(raw: string): StyleScheme[] {
 const objectsEqual = (left: object, right: object) => JSON.stringify(left) === JSON.stringify(right);
 
 export function styleSchemeMatchesSelection(
-  scheme: StyleScheme,
+  scheme: CurrentStyleSelection,
   current: CurrentStyleSelection,
 ): boolean {
   return (

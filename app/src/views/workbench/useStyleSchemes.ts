@@ -24,8 +24,8 @@ import {
   styleSchemeMatchesSelection,
   updateCustomStyleScheme,
 } from '../../core/styleScheme';
-import type { StyleScheme } from '../../core/styleScheme';
-import { DEFAULT_THEME, THEMES } from '../../core/theme';
+import type { CurrentStyleSelection, StyleScheme } from '../../core/styleScheme';
+import { DEFAULT_THEME, getTheme } from '../../core/theme';
 import type { Theme } from '../../core/theme';
 import { saveFile } from '../../services/saveFile';
 
@@ -86,12 +86,22 @@ export function useStyleSchemes(pushToast: PushToast) {
       if (!shouldDiscard) return;
     }
     setEditingSchemeId(keepEditing ? scheme.id : null);
-    setActiveTheme(THEMES[scheme.themeId] || DEFAULT_THEME);
+    setActiveTheme(getTheme(scheme.themeId) || DEFAULT_THEME);
     setActiveLayoutStyle(LAYOUT_STYLES[scheme.layoutId] || DEFAULT_LAYOUT_STYLE);
     setActiveImageStyle(IMAGE_STYLES[scheme.imageStyleId] || DEFAULT_IMAGE_STYLE);
     setActiveEmphasis({ ...scheme.emphasis });
     setActiveTypography({ ...scheme.typography });
     setActiveComponentStyle({ ...scheme.componentStyle });
+  };
+
+  /** 直接换成某个组合（不动「正在编辑的方案」），「自己调」里放弃修改时用 */
+  const applySelection = (selection: CurrentStyleSelection) => {
+    setActiveTheme(getTheme(selection.themeId) || DEFAULT_THEME);
+    setActiveLayoutStyle(LAYOUT_STYLES[selection.layoutId] || DEFAULT_LAYOUT_STYLE);
+    setActiveImageStyle(IMAGE_STYLES[selection.imageStyleId] || DEFAULT_IMAGE_STYLE);
+    setActiveEmphasis({ ...selection.emphasis });
+    setActiveTypography({ ...selection.typography });
+    setActiveComponentStyle({ ...selection.componentStyle });
   };
 
   const updateCustomStyleSchemes = (
@@ -199,6 +209,7 @@ export function useStyleSchemes(pushToast: PushToast) {
 
 
   return {
+    applySelection,
     activeStyleScheme,
     currentSchemePreview,
     currentStyleSelection,

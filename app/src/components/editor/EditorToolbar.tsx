@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Bold,
   Code,
+  Hash,
   Heading,
   Italic,
   LayoutTemplate,
@@ -53,7 +54,14 @@ function Menu({ label, icon, children }: { label: string; icon: ReactNode; child
   );
 }
 
-export function EditorToolbar({ onFormat }: { onFormat: (action: FormatAction) => void }) {
+interface EditorToolbarProps {
+  onFormat: (action: FormatAction) => void;
+  /** 行号开关：只影响编辑器自己，不写进稿子里 */
+  lineNumbers?: boolean;
+  onLineNumbersChange?: (value: boolean) => void;
+}
+
+export function EditorToolbar({ onFormat, lineNumbers, onLineNumbersChange }: EditorToolbarProps) {
   const button = (key: string, title: string, icon: ReactNode, action: FormatAction) => (
     <button
       key={key}
@@ -112,6 +120,21 @@ export function EditorToolbar({ onFormat }: { onFormat: (action: FormatAction) =
       {divider('d3')}
       {button('undo', `撤销（${mod}Z）`, <Undo2 size={size} />, { type: 'undo' })}
       {button('redo', `重做（${IS_MAC ? '⌘⇧Z' : 'Ctrl+Y'}）`, <Redo2 size={size} />, { type: 'redo' })}
+      {onLineNumbersChange && (
+        <>
+          <span className="md-toolbar-spacer" aria-hidden />
+          <button
+            type="button"
+            className="md-toolbar-toggle"
+            aria-pressed={Boolean(lineNumbers)}
+            title={lineNumbers ? '隐藏行号（只影响编辑器，不写进文章）' : '显示行号（只影响编辑器，不写进文章）'}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onLineNumbersChange(!lineNumbers)}
+          >
+            <Hash size={13} />行号
+          </button>
+        </>
+      )}
     </div>
   );
 }

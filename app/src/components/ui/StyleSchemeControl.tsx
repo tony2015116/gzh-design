@@ -12,7 +12,8 @@ import {
   Sparkles,
   Trash2,
   Upload,
-  Palette,
+  Pipette,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -37,6 +38,8 @@ interface StyleSchemeControlProps {
   onExport: () => void;
   /** 打开「从公众号文章生成方案」 */
   onSniff?: () => void;
+  /** 打开「自己调」侧栏 */
+  onStudio?: () => void;
 }
 
 interface SchemeCardProps {
@@ -138,6 +141,7 @@ export function StyleSchemeControl({
   onImport,
   onExport,
   onSniff,
+  onStudio,
 }: StyleSchemeControlProps) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<'featured' | 'mine'>('featured');
@@ -224,6 +228,21 @@ export function StyleSchemeControl({
               保存当前
             </button>
           </div>
+
+          {(onStudio || onSniff) && (
+            <div className="theme-ways">
+              {onStudio && (
+                <button type="button" className="theme-way" title="从当前样子出发，主题色（可任选颜色）、版式、密度、字体间距、强调、组件都能改" onClick={() => { setOpen(false); onStudio(); }}>
+                  <SlidersHorizontal className="h-4 w-4" />自己调
+                </button>
+              )}
+              {onSniff && (
+                <button type="button" className="theme-way" title="粘一篇排版好看的公众号文章，把它的排版扒成方案" onClick={() => { setOpen(false); onSniff(); }}>
+                  <Pipette className="h-4 w-4" />从链接扒
+                </button>
+              )}
+            </div>
+          )}
 
           {creating && (
             <div className="mb-3 flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50/60 p-2">
@@ -354,17 +373,6 @@ export function StyleSchemeControl({
                   <Upload className="h-3 w-3" />
                   导入
                 </button>
-                {onSniff && (
-                  <button
-                    type="button"
-                    onClick={() => { setOpen(false); onSniff(); }}
-                    title="粘贴一篇公众号文章链接，照着它的排版生成方案"
-                    className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-medium text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-                  >
-                    <Palette className="h-3 w-3" />
-                    从文章生成
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={onExport}

@@ -37,7 +37,7 @@ export const SHORTCUTS: Record<ShortcutId, Binding> = {
   exportImage: { key: 'e', mod: true, shift: true, label: '导出图片' },
   aiTypeset: { key: 'a', mod: true, shift: true, label: 'AI 一键排版' },
   settings: { key: ',', mod: true, shift: false, label: '工作台设置' },
-  library: { key: 'o', mod: true, shift: true, label: '我的文章' },
+  library: { key: 'o', mod: true, shift: true, label: '打开 / 收起文章栏' },
   newArticle: { key: 'n', mod: true, shift: false, label: '新建文章' },
   history: { key: 'h', mod: true, shift: true, label: '历史版本' },
   cheatsheet: { key: 'F1', mod: false, shift: false, label: '语法速查' },

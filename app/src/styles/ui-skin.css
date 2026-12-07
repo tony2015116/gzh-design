@@ -43,3 +43,8 @@
 [data-app-skin="dark"] .wb-preview-frame { box-shadow: 0 8px 28px #0005; }
 [data-app-skin="dark"] .wb-bar-select option { background: #17231c; color: #c5d8cb; }
 [data-app-skin="dark"] .wb-control-popover { background: #19251e; border-color: #2c4033; color: #c5d6cb; }
+[data-app-skin="dark"] .wb-seg { background: #101a14; }
+[data-app-skin="dark"] .wb-seg-btn { color: #8fa597; }
+[data-app-skin="dark"] .wb-seg-btn:hover { color: #d5e6da; }
+[data-app-skin="dark"] .wb-seg-btn[aria-checked="true"] { background: #2a4033; color: #eef7f1; box-shadow: 0 1px 2px #00000040; }
+[data-app-skin="dark"] .wb-eyebrow { color: #8fa597; }

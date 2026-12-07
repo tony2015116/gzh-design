@@ -8,7 +8,7 @@
  * 读不出来的（标题是图片、装饰是 SVG 或背景图）保持当前方案的设置，并在 notes 里写明，
  * 免得用户以为是 bug。主题色只能从现有六套里选最接近的一套。
  */
-import { THEMES } from '../../core/theme';
+import { THEMES, customThemeId } from '../../core/theme';
 import type { CurrentStyleSelection } from '../../core/styleScheme';
 import type { ComponentStyleConfig, QuoteStyleId, RadiusStyleId } from '../../core/componentStyle';
 import type { EmphasisConfig } from '../../core/emphasis';
@@ -130,6 +130,20 @@ export function nearestThemeId(rgb: [number, number, number]): string {
   return best;
 }
 
+/**
+ * 文章强调色对应的主题色：和某套预设几乎一样就用预设，否则直接用这个颜色（自定义主题色），
+ * 扒出来的方案颜色和原文一致。
+ */
+export function themeIdForColor(hex: string): string {
+  const rgb = parseColor(hex);
+  if (!rgb) return customThemeId(hex);
+  for (const theme of Object.values(THEMES)) {
+    const preset = parseColor(theme.primary);
+    if (preset && Math.hypot(preset[0] - rgb[0], preset[1] - rgb[1], preset[2] - rgb[2]) <= 24) return theme.id;
+  }
+  return customThemeId(hex);
+}
+
 /** 出现次数（按文字量加权）最多的值 */
 function mode<T>(entries: Array<[T, number]>): T | undefined {
   const totals = new Map<T, number>();
@@ -217,8 +231,9 @@ export function sniffScheme(doc: Document, base: CurrentStyleSelection): SniffRe
   const accent = mode(accents);
   let themeId = base.themeId;
   if (accent) {
-    themeId = nearestThemeId(parseColor(accent)!);
-    notes.push(`强调色 ${accent}，最接近「${THEMES[themeId]?.name ?? themeId}」主题色`);
+    themeId = themeIdForColor(accent);
+    const preset = THEMES[themeId];
+    notes.push(preset ? `强调色 ${accent}，就是「${preset.name}」主题色` : `强调色 ${accent}，主题色直接用这个颜色`);
   } else notes.push('没找到明显的强调色，沿用当前主题色');
 
   // 加粗的样子

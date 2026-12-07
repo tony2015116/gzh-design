@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, Palette, X } from 'lucide-react';
 import '../../components/ui/import-article.css';
-import { THEMES } from '../../core/theme';
+import { getTheme } from '../../core/theme';
 import type { CurrentStyleSelection } from '../../core/styleScheme';
 import { getWechatBridge, unwrap } from '../../services/wechatDraft';
 import { isWechatArticle, normalizeUrl } from './importFromUrl';
@@ -78,7 +78,7 @@ export function SniffSchemeDialog({ base, onSave, onClose }: {
           <div className="import-text-preview" style={{ maxHeight: 220, color: 'inherit' }}>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 10 }}>
               {result.accent && swatch(result.accent, `文章强调色 ${result.accent}`)}
-              {swatch(THEMES[result.selection.themeId]?.primary ?? '#999', `套用主题色「${THEMES[result.selection.themeId]?.name ?? ''}」`)}
+              {swatch(getTheme(result.selection.themeId)?.primary ?? '#999', `套用主题色「${getTheme(result.selection.themeId)?.name ?? ''}」`)}
               {swatch(result.selection.emphasis.color, '加粗底色')}
             </div>
             <ul style={{ margin: 0, paddingLeft: 18 }}>{result.notes.map((note) => <li key={note}>{note}</li>)}</ul>

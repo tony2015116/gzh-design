@@ -10,6 +10,8 @@ import {
   type TypographyConfig,
 } from '../../core/typography';
 import { EmphasisSettings } from './EmphasisControl';
+import { Segmented } from './Segmented';
+import { DENSITIES, type DensityId } from '../../core/density';
 
 interface TypographyControlProps {
   value: TypographyConfig;
@@ -18,6 +20,9 @@ interface TypographyControlProps {
   layoutId: string;
   onChange: (value: TypographyConfig) => void;
   onEmphasisChange: (value: EmphasisConfig) => void;
+  /** 排版密度：在下面的数值基础上整体缩放 */
+  density?: DensityId;
+  onDensityChange?: (value: DensityId) => void;
 }
 
 interface RangeFieldProps {
@@ -52,6 +57,89 @@ function RangeField({ label, value, min, max, step, suffix, onChange }: RangeFie
   );
 }
 
+/** 字体与间距的设置项；「排版」弹窗和「自己调」面板共用 */
+export function TypographySettings({ value, onChange }: { value: TypographyConfig; onChange: (value: TypographyConfig) => void }) {
+  const update = <K extends keyof TypographyConfig>(key: K, nextValue: TypographyConfig[K]) => {
+    onChange({ ...value, [key]: nextValue });
+  };
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 border-b border-gray-100 pb-4">
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-medium text-gray-600">正文字体</span>
+          <select
+            value={value.fontFamilyId}
+            onChange={(event) => update('fontFamilyId', event.target.value as FontFamilyId)}
+            className="w-full rounded-lg border border-gray-200 bg-gray-50 px-2 py-2 text-xs text-gray-700 outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200"
+          >
+            {FONT_FAMILIES.map((font) => (
+              <option key={font.id} value={font.id}>{font.name}</option>
+            ))}
+          </select>
+        </label>
+
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-medium text-gray-600">标题字重</span>
+          <select
+            value={value.headingWeight}
+            onChange={(event) => {
+              const nextValue = event.target.value === 'follow-layout'
+                ? 'follow-layout'
+                : Number(event.target.value) as HeadingWeight;
+              update('headingWeight', nextValue);
+            }}
+            className="w-full rounded-lg border border-gray-200 bg-gray-50 px-2 py-2 text-xs text-gray-700 outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200"
+          >
+            <option value="follow-layout">跟随版式</option>
+            {[500, 600, 700, 800, 900].map((weight) => (
+              <option key={weight} value={weight}>{weight}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div className="mt-4 grid gap-4">
+        <RangeField
+          label="正文字号"
+          value={value.bodySize}
+          min={13}
+          max={18}
+          step={1}
+          suffix="px"
+          onChange={(nextValue) => update('bodySize', nextValue)}
+        />
+        <RangeField
+          label="正文行距"
+          value={value.lineHeight}
+          min={1.6}
+          max={2.3}
+          step={0.1}
+          suffix=""
+          onChange={(nextValue) => update('lineHeight', Number(nextValue.toFixed(1)))}
+        />
+        <RangeField
+          label="段落间距"
+          value={value.paragraphSpacing}
+          min={8}
+          max={28}
+          step={2}
+          suffix="px"
+          onChange={(nextValue) => update('paragraphSpacing', nextValue)}
+        />
+        <RangeField
+          label="页面左右边距"
+          value={value.contentPaddingX}
+          min={12}
+          max={32}
+          step={2}
+          suffix="px"
+          onChange={(nextValue) => update('contentPaddingX', nextValue)}
+        />
+      </div>
+    </>
+  );
+}
+
 export function TypographyControl({
   value,
   emphasisValue,
@@ -59,6 +147,8 @@ export function TypographyControl({
   layoutId,
   onChange,
   onEmphasisChange,
+  density,
+  onDensityChange,
 }: TypographyControlProps) {
   const [open, setOpen] = useState(false);
   const [section, setSection] = useState<'typography' | 'emphasis'>('typography');
@@ -76,10 +166,6 @@ export function TypographyControl({
     document.addEventListener('mousedown', handlePointerDown);
     return () => document.removeEventListener('mousedown', handlePointerDown);
   }, [open]);
-
-  const update = <K extends keyof TypographyConfig>(key: K, nextValue: TypographyConfig[K]) => {
-    onChange({ ...value, [key]: nextValue });
-  };
 
   return (
     <div ref={rootRef} className="relative">
@@ -126,6 +212,14 @@ export function TypographyControl({
             </button>
           </div>
 
+          {density && onDensityChange && (
+            <div className="mb-4 border-b border-gray-100 pb-4">
+              <span className="wb-eyebrow">排版密度</span>
+              <Segmented label="排版密度" value={density} options={DENSITIES} onChange={onDensityChange} />
+              <p className="mt-1.5 text-[11px] leading-4 text-gray-400">在下面的字号、行距、段距上整体缩放，换方案也保持。</p>
+            </div>
+          )}
+
           <div className="mb-4 grid grid-cols-2 rounded-xl bg-gray-100 p-1">
             <button
               type="button"
@@ -155,80 +249,7 @@ export function TypographyControl({
           </div>
 
           {section === 'typography' ? (
-            <>
-              <div className="grid grid-cols-2 gap-3 border-b border-gray-100 pb-4">
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-medium text-gray-600">正文字体</span>
-                  <select
-                    value={value.fontFamilyId}
-                    onChange={(event) => update('fontFamilyId', event.target.value as FontFamilyId)}
-                    className="w-full rounded-lg border border-gray-200 bg-gray-50 px-2 py-2 text-xs text-gray-700 outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200"
-                  >
-                    {FONT_FAMILIES.map((font) => (
-                      <option key={font.id} value={font.id}>{font.name}</option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-medium text-gray-600">标题字重</span>
-                  <select
-                    value={value.headingWeight}
-                    onChange={(event) => {
-                      const nextValue = event.target.value === 'follow-layout'
-                        ? 'follow-layout'
-                        : Number(event.target.value) as HeadingWeight;
-                      update('headingWeight', nextValue);
-                    }}
-                    className="w-full rounded-lg border border-gray-200 bg-gray-50 px-2 py-2 text-xs text-gray-700 outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200"
-                  >
-                    <option value="follow-layout">跟随版式</option>
-                    {[500, 600, 700, 800, 900].map((weight) => (
-                      <option key={weight} value={weight}>{weight}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              <div className="mt-4 grid gap-4">
-                <RangeField
-                  label="正文字号"
-                  value={value.bodySize}
-                  min={13}
-                  max={18}
-                  step={1}
-                  suffix="px"
-                  onChange={(nextValue) => update('bodySize', nextValue)}
-                />
-                <RangeField
-                  label="正文行距"
-                  value={value.lineHeight}
-                  min={1.6}
-                  max={2.3}
-                  step={0.1}
-                  suffix=""
-                  onChange={(nextValue) => update('lineHeight', Number(nextValue.toFixed(1)))}
-                />
-                <RangeField
-                  label="段落间距"
-                  value={value.paragraphSpacing}
-                  min={8}
-                  max={28}
-                  step={2}
-                  suffix="px"
-                  onChange={(nextValue) => update('paragraphSpacing', nextValue)}
-                />
-                <RangeField
-                  label="页面左右边距"
-                  value={value.contentPaddingX}
-                  min={12}
-                  max={32}
-                  step={2}
-                  suffix="px"
-                  onChange={(nextValue) => update('contentPaddingX', nextValue)}
-                />
-              </div>
-            </>
+            <TypographySettings value={value} onChange={onChange} />
           ) : (
             <EmphasisSettings
               value={emphasisValue}
