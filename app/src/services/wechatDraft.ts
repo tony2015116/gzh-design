@@ -18,6 +18,8 @@ interface WechatBridge {
   getCredentials(): Promise<Result<WechatCredentialsInfo>>;
   saveCredentials(value: { appId: string; secret?: string }): Promise<Result<WechatCredentialsInfo>>;
   clearCredentials(): Promise<Result<WechatCredentialsInfo>>;
+  /** 这台电脑的出口 IP（填进公众号 IP 白名单） */
+  egressIp(): Promise<Result<string>>;
   testConnection(): Promise<Result<boolean>>;
   fetchImage(url: string): Promise<Result<{ bytes: Uint8Array; mime: string }>>;
   uploadContentImage(file: UploadFile): Promise<Result<string>>;

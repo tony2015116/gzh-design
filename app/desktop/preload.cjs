@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('gzhDesktop', {
     getCredentials: () => invoke('wechat:get-credentials'),
     saveCredentials: (value) => invoke('wechat:save-credentials', value),
     clearCredentials: () => invoke('wechat:clear-credentials'),
+    egressIp: () => invoke('wechat:egress-ip'),
     testConnection: () => invoke('wechat:test'),
     fetchImage: (url) => invoke('wechat:fetch-image', url),
     uploadContentImage: (file) => invoke('wechat:upload-image', file),
