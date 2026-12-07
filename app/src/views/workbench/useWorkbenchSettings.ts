@@ -9,7 +9,7 @@ export function useWorkbenchSettings() {
   const [apiModel, setApiModel] = useState(localStorage.getItem('openai_model') || '');
   const [imageModel, setImageModel] = useState(() => loadImageModel());
   const [showSettings, setShowSettings] = useState(() => new URLSearchParams(location.search).get('settings') === '1');
-  const [settingsTab, setSettingsTab] = useState<'ai' | 'cdn' | 'wechat'>('ai');
+  const [settingsTab, setSettingsTab] = useState<'ai' | 'cdn' | 'wechat' | 'data'>('ai');
   const [picgoConfig, setPicgoConfig] = useState(() => loadPicgoConfig());
 
   const saveSettings = () => {

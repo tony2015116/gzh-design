@@ -4,6 +4,7 @@ import { UiSkinControl } from '../../components/workbench/UiSkinControl';
 import { PicgoSettings } from '../../components/ui/ImageHostSettings';
 import { WechatCredentialsForm } from '../../features/publish/WechatCredentialsForm';
 import type { WorkbenchSettings } from './useWorkbenchSettings';
+import { DataBackupPanel } from '../../features/backup/DataBackupPanel';
 
 
 export function SettingsDialog({ settings }: { settings: WorkbenchSettings }) {
@@ -49,7 +50,19 @@ export function SettingsDialog({ settings }: { settings: WorkbenchSettings }) {
           >
             公众号
           </button>
+          <button
+            onClick={() => setSettingsTab('data')}
+            className={`flex-1 rounded-md py-1.5 text-sm font-medium transition-colors ${
+              settingsTab === 'data'
+                ? 'bg-white text-gray-800 shadow-sm'
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            数据
+          </button>
         </div>
+
+        {settingsTab === 'data' && <DataBackupPanel />}
 
         {settingsTab === 'wechat' && (
           <div className="mb-4 space-y-3">

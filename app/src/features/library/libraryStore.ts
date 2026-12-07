@@ -88,3 +88,27 @@ export async function addVersion(version: ArticleVersion): Promise<void> {
   prune.forEach((id) => store.delete(id));
   await done(tx);
 }
+
+/** 备份用：整个文章库（文章 + 全部历史版本） */
+export async function exportLibrary(): Promise<{ articles: Article[]; versions: ArticleVersion[] }> {
+  const db = await openDb();
+  const tx = db.transaction(['articles', 'versions']);
+  const [articles, versions] = await Promise.all([
+    result(tx.objectStore('articles').getAll() as IDBRequest<Article[]>),
+    result(tx.objectStore('versions').getAll() as IDBRequest<ArticleVersion[]>),
+  ]);
+  return { articles, versions };
+}
+
+/** 恢复备份：在一个事务里写完，失败就整体不生效。clear 为 true 时先清空文章库 */
+export async function importLibrary(articles: Article[], versions: ArticleVersion[], clear: boolean): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction(['articles', 'versions'], 'readwrite');
+  if (clear) {
+    tx.objectStore('articles').clear();
+    tx.objectStore('versions').clear();
+  }
+  articles.forEach((article) => tx.objectStore('articles').put(article));
+  versions.forEach((version) => tx.objectStore('versions').put(version));
+  await done(tx);
+}

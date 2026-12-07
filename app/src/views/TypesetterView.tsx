@@ -538,6 +538,7 @@ function TypesetterView() {
     })),
     ...Object.values(THEMES).map((theme) => ({ id: `theme-${theme.id}`, group: '主题色', label: theme.name, keywords: 'zhutise theme', run: () => handleThemeSelect(theme) })),
     ...Object.values(LAYOUT_STYLES).map((layout) => ({ id: `layout-${layout.id}`, group: '版式', label: layout.name, keywords: 'banshi layout', run: () => handleLayoutSelect(layout) })),
+    { id: 'backup', group: '设置与帮助', label: '备份与迁移：导出 / 导入全部数据', keywords: 'beifen daochu daoru backup qianyi', run: () => { settings.setSettingsTab('data'); setShowSettings(true); } },
     { id: 'settings', group: '设置与帮助', label: '工作台设置', hint: shortcutHint('settings'), keywords: 'shezhi settings', run: () => setShowSettings(true) },
     { id: 'cheatsheet', group: '设置与帮助', label: '语法速查', hint: shortcutHint('cheatsheet'), keywords: 'yufa help', run: () => setShowCheatsheet(true) },
   ];
