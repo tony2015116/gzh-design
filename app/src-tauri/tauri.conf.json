@@ -1,9 +1,9 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "公众号排版工作台",
+  "productName": "公众号排版工作台 Tauri试用版",
   "mainBinaryName": "LuoboGzh",
   "version": "../package.json",
-  "identifier": "com.luobo.gzh.desktop",
+  "identifier": "com.luobo.gzh.tauri-preview",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "公众号排版工作台",
+        "title": "公众号排版工作台（Tauri 试用版）",
         "width": 1360,
         "height": 900,
         "minWidth": 700,
@@ -30,7 +30,7 @@
     "active": true,
     "targets": ["nsis"],
     "publisher": "Luobo",
-    "shortDescription": "公众号排版工作台",
+    "shortDescription": "公众号排版工作台（Tauri 试用版）",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },
