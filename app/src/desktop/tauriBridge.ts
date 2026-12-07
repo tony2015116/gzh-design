@@ -31,11 +31,20 @@ async function settle<T>(job: () => Promise<T>): Promise<Result<T>> {
   }
 }
 
-/** 这次请求要不要交给 Rust：只管跨域的 http(s) 请求，同源资源、data: / blob: 照旧 */
+/**
+ * 这次请求要不要交给 Rust：只管跨域的 http(s) 请求，同源资源、data: / blob: 照旧。
+ *
+ * *.localhost 是 Tauri 自己的地址，必须放过：Windows 上页面和 Rust 的通信本身就是
+ * fetch('http://ipc.localhost/…')，要是也转交给 Rust，而「转交」又要走这条通信，
+ * 就会无限循环，页面卡在启动前一片空白。资源地址 asset.localhost、页面 tauri.localhost 同理。
+ * 用户自己配的 http://localhost:36677（PicGo）不是子域名，照常转交。
+ */
 export function shouldProxy(url: string, pageOrigin: string): boolean {
   try {
     const target = new URL(url, pageOrigin);
-    return (target.protocol === 'http:' || target.protocol === 'https:') && target.origin !== pageOrigin;
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') return false;
+    if (target.hostname.endsWith('.localhost')) return false;
+    return target.origin !== pageOrigin;
   } catch {
     return false;
   }
@@ -115,9 +124,16 @@ function createBridges(fetchImpl: typeof window.fetch, apiBase: string) {
 }
 
 /** 在 Tauri 里运行时调用一次（main.tsx），渲染之前装好 */
+const DEFAULT_API_BASE = 'https://api.weixin.qq.com';
+
+/** 最多等 ms 毫秒；超时就用默认值，绝不让启动卡住 */
+function withTimeout<T>(job: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([job.catch(() => fallback), new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))]);
+}
+
 export async function installTauriBridge() {
   const fetchImpl = installFetch();
   installExternalLinks();
-  const apiBase = await invoke<string>('wechat_api_base').catch(() => 'https://api.weixin.qq.com');
+  const apiBase = await withTimeout(invoke<string>('wechat_api_base'), 3000, DEFAULT_API_BASE);
   window.gzhDesktop = createBridges(fetchImpl, apiBase);
 }
