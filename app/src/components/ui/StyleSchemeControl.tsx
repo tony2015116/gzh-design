@@ -1,10 +1,12 @@
 import {
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
   Download,
   LayoutGrid,
+  Palette,
   Pencil,
   Plus,
   RotateCcw,
@@ -15,7 +17,7 @@ import {
   Pipette,
   SlidersHorizontal,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { STYLE_SCHEMES, type StyleScheme } from '../../core/styleScheme';
 
@@ -50,48 +52,177 @@ interface SchemeCardProps {
   onApply: (scheme: StyleScheme) => void;
 }
 
+/* ---------------- Mars 风格的「真实迷你文章」预览 ---------------- */
+
+type Mode = 'light' | 'dark';
+
+const hexLuminance = (hex: string) => {
+  const value = hex.replace('#', '');
+  if (value.length !== 6) return 1;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(value.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+const schemeMode = (scheme: StyleScheme): Mode => (
+  scheme.layoutId === 'dark' || hexLuminance(scheme.preview.paper) < 0.4 ? 'dark' : 'light'
+);
+
+/** 精选方案按用途分组（和 Mars 的「浅色 / 深色」分组同一思路） */
+const FEATURED_GROUPS: Array<{ title: string; ids: string[] }> = [
+  { title: '简约通用', ids: ['jade-business', 'amber-report', 'marketing-trust'] },
+  { title: '杂志文艺', ids: ['ocean-editorial', 'jade-classic', 'marketing-story', 'swiss-print'] },
+  { title: '活泼醒目', ids: ['violet-tech', 'cherry-friendly', 'marketing-pop'] },
+];
+
+function groupFeatured(schemes: StyleScheme[]) {
+  const used = new Set<string>();
+  const groups = FEATURED_GROUPS.map((group) => {
+    const items = group.ids
+      .map((id) => schemes.find((scheme) => scheme.id === id))
+      .filter((scheme): scheme is StyleScheme => Boolean(scheme));
+    items.forEach((scheme) => used.add(scheme.id));
+    return { title: group.title, items };
+  });
+  const rest = schemes.filter((scheme) => !used.has(scheme.id));
+  const light = rest.filter((scheme) => schemeMode(scheme) === 'light');
+  const dark = rest.filter((scheme) => schemeMode(scheme) === 'dark');
+  if (light.length) groups.push({ title: '更多', items: light });
+  if (dark.length) groups.push({ title: '深色', items: dark });
+  return groups.filter((group) => group.items.length > 0);
+}
+
+const SERIF = '"Songti SC", "Noto Serif SC", "Source Han Serif SC", STSong, serif';
+const SANS = '-apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif';
+const MONO = '"SF Mono", Menlo, Consolas, monospace';
+
+function previewFont(scheme: StyleScheme) {
+  const id = scheme.typography.fontFamilyId;
+  if (id === 'reading-serif') return SERIF;
+  if (id === 'follow-layout') return ['classic', 'literary', 'magazine'].includes(scheme.layoutId) ? SERIF : SANS;
+  return SANS;
+}
+
+function emphasisStyle(scheme: StyleScheme, accent: string): CSSProperties {
+  const color = scheme.emphasis.color;
+  const styleId = scheme.emphasis.styleId === 'follow-layout'
+    ? (scheme.layoutId === 'swiss' ? 'light-band' : 'soft-fill')
+    : scheme.emphasis.styleId;
+  const base: CSSProperties = { fontWeight: 700, color: accent, padding: '0 1px' };
+  if (styleId === 'gradient') return { ...base, background: `linear-gradient(90deg, ${color}, transparent)` };
+  if (styleId === 'soft-fill') return { ...base, background: color, borderRadius: 2 };
+  if (styleId === 'light-band') return { ...base, background: `linear-gradient(transparent 55%, ${color} 55%)` };
+  if (styleId === 'underline') return { ...base, borderBottom: `2px solid ${color}` };
+  return base;
+}
+
+function PreviewHeading({ scheme, ink, accent, soft, dark }: { scheme: StyleScheme; ink: string; accent: string; soft: string; dark: boolean }) {
+  const text = '标题示例';
+  const common: CSSProperties = { fontSize: 11.5, fontWeight: Number(scheme.typography.headingWeight) >= 800 ? 800 : 700, lineHeight: 1.35, color: ink, marginBottom: 7 };
+  switch (scheme.layoutId) {
+    case 'magazine':
+      return <div style={{ ...common, textAlign: 'center' }}><span style={{ borderBottom: `1.5px solid ${accent}`, paddingBottom: 2 }}>{text}</span></div>;
+    case 'classic':
+    case 'literary':
+      return (
+        <div style={{ ...common, textAlign: 'center' }}>
+          <span style={{ display: 'inline-block', borderBottom: `1px solid ${soft}`, padding: '0 6px 2px', boxShadow: `0 2px 0 -1px ${accent}` }}>{text}</span>
+        </div>
+      );
+    case 'swiss':
+      return (
+        <div style={{ ...common, borderTop: `1.5px solid ${ink}`, paddingTop: 4 }}>
+          <span style={{ color: accent, fontFamily: MONO, marginRight: 5 }}>01</span>{text}
+        </div>
+      );
+    case 'tech':
+      return <div style={common}><span style={{ color: accent, fontFamily: MONO, marginRight: 4 }}>#</span>{text}</div>;
+    case 'cute':
+      return (
+        <div style={common}>
+          <span style={{ background: soft, borderRadius: 999, padding: '2px 8px' }}>
+            <span style={{ color: accent, marginRight: 4 }}>❀</span>{text}
+          </span>
+        </div>
+      );
+    case 'dark':
+      return <div style={{ ...common, borderLeft: `3px solid ${accent}`, paddingLeft: 6 }}>{text}</div>;
+    default:
+      return (
+        <div style={common}>
+          <span style={{ color: accent, fontWeight: 900, marginRight: 5 }}>01</span>
+          <span style={{ borderBottom: dark ? undefined : `1.5px solid ${soft}` }}>{text}</span>
+        </div>
+      );
+  }
+}
+
+function PreviewQuote({ scheme, ink, accent, soft, dark }: { scheme: StyleScheme; ink: string; accent: string; soft: string; dark: boolean }) {
+  const followed: Record<string, string> = {
+    magazine: 'editorial', classic: 'editorial', literary: 'editorial', swiss: 'editorial', cute: 'soft-card',
+  };
+  const quoteStyle = scheme.componentStyle.quoteStyle === 'follow-layout'
+    ? followed[scheme.layoutId] ?? 'accent-line'
+    : scheme.componentStyle.quoteStyle;
+  const radius = scheme.componentStyle.componentRadius === 'square' ? 0 : scheme.componentStyle.componentRadius === 'rounded' ? 8 : 4;
+  const base: CSSProperties = { fontSize: 9, lineHeight: 1.6, color: ink, opacity: 0.85, margin: '8px 0' };
+
+  if (quoteStyle === 'editorial') {
+    return <div style={{ ...base, textAlign: 'center', fontStyle: 'italic', padding: '6px 4px', borderTop: `1px solid ${accent}55`, borderBottom: `1px solid ${accent}55` }}>引用里的一句话。</div>;
+  }
+  if (quoteStyle === 'soft-card') {
+    return <div style={{ ...base, padding: '6px 9px', background: dark ? `${accent}22` : `${accent}12`, border: `1px solid ${accent}30`, borderRadius: Math.max(radius, 6) }}>引用里的一句话。</div>;
+  }
+  if (quoteStyle === 'spotlight') {
+    return (
+      <div style={{ ...base, textAlign: 'center', fontSize: 10.5, fontWeight: 700, opacity: 1, padding: '2px 0' }}>
+        <span style={{ color: accent, marginRight: 2 }}>“</span>引用里的一句话<span style={{ color: accent, marginLeft: 2 }}>”</span>
+      </div>
+    );
+  }
+  return <div style={{ ...base, padding: '6px 9px', background: dark ? 'rgba(255,255,255,0.05)' : soft + '55', borderLeft: `3px solid ${accent}`, borderRadius: radius }}>引用里的一句话。</div>;
+}
+
+const LIST_MARKERS: Record<string, string> = { tech: '›', classic: '○', literary: '○', swiss: '—', cute: '✿', magazine: '·' };
+
 function SchemePreview({ scheme }: { scheme: StyleScheme }) {
   const { paper, ink, accent, soft } = scheme.preview;
+  const dark = schemeMode(scheme) === 'dark';
 
   return (
     <div
-      className="relative h-[72px] overflow-hidden rounded-lg border border-black/5 p-2.5"
-      style={{ background: paper, color: ink }}
+      className="scheme-preview pointer-events-none relative h-[150px] overflow-hidden px-3 pt-3 text-left"
+      style={{ background: paper, color: ink, fontFamily: previewFont(scheme) }}
+      aria-hidden="true"
     >
-      <div className="mb-2 flex items-center gap-1">
-        <span className="h-1.5 w-1.5 rounded-full" style={{ background: accent }} />
-        <span className="h-1.5 w-1.5 rounded-full" style={{ background: soft }} />
-        <span className="h-1.5 w-1.5 rounded-full bg-black/10" />
+      <PreviewHeading scheme={scheme} ink={ink} accent={accent} soft={soft} dark={dark} />
+      <p style={{ fontSize: 9, lineHeight: 1.75, margin: 0, opacity: 0.92, textAlign: scheme.layoutId === 'classic' ? 'justify' : 'left' }}>
+        这是一段正文，用来看清这套主题的<span style={emphasisStyle(scheme, accent)}>字号</span>、
+        <b>行距和配色</b>，以及<span style={{ color: accent, borderBottom: `1px solid ${accent}` }}>链接</span>长什么样。
+      </p>
+      <PreviewQuote scheme={scheme} ink={ink} accent={accent} soft={soft} dark={dark} />
+      <div style={{ fontSize: 9, display: 'flex', alignItems: 'center', gap: 5, opacity: 0.9 }}>
+        <span style={{ color: accent, fontWeight: 700 }}>{LIST_MARKERS[scheme.layoutId] ?? '•'}</span>
+        列表的一项
       </div>
-      <div className="mb-2 flex items-end gap-1.5">
-        <span className="text-[12px] font-black leading-none" style={{ color: accent }}>01</span>
-        <span className="h-2 w-16 rounded-sm" style={{ background: ink, opacity: 0.88 }} />
-      </div>
-      <div className="grid grid-cols-[3px_1fr] gap-2">
-        <span className="rounded-full" style={{ background: accent }} />
-        <div className="space-y-1.5 py-0.5">
-          <span className="block h-1 w-full rounded-full" style={{ background: ink, opacity: 0.16 }} />
-          <span className="block h-1 w-4/5 rounded-full" style={{ background: ink, opacity: 0.12 }} />
-          <span className="block h-3 w-3/5 rounded-sm" style={{ background: soft }} />
-        </div>
-      </div>
-      <span
-        className="absolute bottom-0 right-0 h-7 w-7 rounded-tl-full opacity-50"
-        style={{ background: soft }}
-      />
     </div>
   );
 }
 
+
 function SchemeCard({ scheme, selected, editing, actions, onApply }: SchemeCardProps) {
+  const accent = scheme.preview.accent;
   return (
-    <div className={`group relative rounded-xl border p-2 transition-all hover:-translate-y-0.5 hover:shadow-md ${
-      editing
-        ? 'border-amber-300 bg-amber-50/40 ring-1 ring-amber-100'
-        : selected
-        ? 'border-emerald-400 bg-emerald-50/40 ring-1 ring-emerald-100'
-        : 'border-gray-200 bg-white hover:border-gray-300'
-    }`}>
+    <div
+      className={`scheme-card group relative overflow-hidden rounded-2xl border bg-white transition-all hover:-translate-y-0.5 hover:shadow-lg ${
+        editing
+          ? 'border-amber-300 ring-2 ring-amber-200'
+          : selected
+          ? 'ring-2'
+          : 'border-gray-200 hover:border-gray-300'
+      }`}
+      style={selected && !editing ? { borderColor: accent, ['--tw-ring-color' as string]: `${accent}40` } : undefined}
+      title={scheme.description}
+    >
       <button
         type="button"
         onClick={() => onApply(scheme)}
@@ -100,25 +231,30 @@ function SchemeCard({ scheme, selected, editing, actions, onApply }: SchemeCardP
         aria-pressed={selected}
       >
         <SchemePreview scheme={scheme} />
-        <div className="px-1 pt-2">
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs font-semibold text-gray-800">{scheme.name}</span>
-            {editing ? (
-              <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700">编辑中</span>
-            ) : selected && (
-              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-600 text-white">
-                <Check className="h-2.5 w-2.5" />
-              </span>
-            )}
-          </div>
-          <p className="mt-1 min-h-8 text-[10px] leading-4 text-gray-400">{scheme.description}</p>
+        <div className="flex h-11 items-center gap-1.5 border-t border-gray-100 px-3">
+          <span className="truncate text-[13px] font-medium text-gray-700">{scheme.name}</span>
+          {editing ? (
+            <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700">编辑中</span>
+          ) : selected && (
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-white" style={{ background: accent }}>
+              <Check className="h-2.5 w-2.5" />
+            </span>
+          )}
         </div>
       </button>
-      <div className="mt-1 flex h-6 items-center justify-end gap-1 border-t border-gray-100 pt-1">
-        {actions}
-      </div>
+      {actions && (
+        <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5 rounded-lg border border-black/5 bg-white/95 p-0.5 opacity-0 shadow-sm backdrop-blur transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+          {actions}
+        </div>
+      )}
     </div>
   );
+}
+
+const gridClass = 'grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-3';
+
+function GroupTitle({ children }: { children: ReactNode }) {
+  return <div className="mb-2 mt-1 text-[13px] font-semibold text-gray-500">{children}</div>;
 }
 
 const actionButtonClass = 'flex h-5 w-5 items-center justify-center rounded text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-30';
@@ -205,19 +341,19 @@ export function StyleSchemeControl({
         aria-expanded={open}
         title={activeScheme ? `当前方案：${activeScheme.name}` : '当前为自定义组合'}
       >
-        <LayoutGrid className="h-3.5 w-3.5" />
-        方案
+        <Palette className="h-3.5 w-3.5 shrink-0" />
+        <span className="max-w-[7.5em] truncate">{activeScheme ? activeScheme.name : '方案'}</span>
+        <ChevronDown className={`h-3 w-3 shrink-0 opacity-60 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (
-        <div className="wb-control-popover absolute right-0 top-9 z-50 w-[460px] rounded-2xl border border-gray-200 bg-white p-4 shadow-2xl shadow-gray-900/15">
-          <div className="mb-3 flex items-start justify-between gap-4">
+        <div className="wb-control-popover scheme-popover absolute right-0 top-9 z-50 flex max-h-[min(780px,calc(100vh-80px))] w-[min(720px,calc(100vw-24px))] flex-col rounded-2xl border border-gray-200 bg-[#FCFCFA] p-4 shadow-2xl shadow-gray-900/15">
+          <div className="mb-3 flex items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
                 <Sparkles className="h-4 w-4 text-emerald-600" />
-                风格方案库
+                文章主题
               </div>
-              <div className="mt-1 text-[11px] leading-4 text-gray-400">精选组合与个人方案统一管理</div>
             </div>
             <button
               type="button"
@@ -387,36 +523,42 @@ export function StyleSchemeControl({
           </div>
 
           {tab === 'featured' ? (
-            <>
-            <p className="mb-2.5 rounded-lg bg-gray-50 px-3 py-2 text-[11px] leading-5 text-gray-500">点卡片直接套用。精选方案不能直接改：点「复制并编辑」会复制一份到「我的方案」，再用主题色、版式、排版、组件调整，最后保存。</p>
-            <div className="grid max-h-[520px] grid-cols-2 gap-3 overflow-y-auto pr-0.5">
-              {STYLE_SCHEMES.map((scheme) => (
-                <SchemeCard
-                  key={scheme.id}
-                  scheme={scheme}
-                  selected={scheme.id === activeSchemeId}
-                  editing={false}
-                  onApply={onApply}
-                  actions={(
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onEditFeatured(scheme);
-                        setTab('mine');
-                      }}
-                      className="flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
-                      aria-label={`复制并编辑方案 ${scheme.name}`}
-                    >
-                      <Pencil className="h-3 w-3" />
-                      复制并编辑
-                    </button>
-                  )}
-                />
+            <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+              {groupFeatured(STYLE_SCHEMES).map((group) => (
+                <section key={group.title} className="mb-4">
+                  <GroupTitle>{group.title}</GroupTitle>
+                  <div className={gridClass}>
+                    {group.items.map((scheme) => (
+                      <SchemeCard
+                        key={scheme.id}
+                        scheme={scheme}
+                        selected={scheme.id === activeSchemeId}
+                        editing={false}
+                        onApply={onApply}
+                        actions={(
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onEditFeatured(scheme);
+                              setTab('mine');
+                            }}
+                            className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-medium text-emerald-700 hover:bg-emerald-50"
+                            aria-label={`复制并编辑方案 ${scheme.name}`}
+                            title="精选方案不能直接改：复制一份到「我的方案」再调整"
+                          >
+                            <Pencil className="h-3 w-3" />
+                            复制并编辑
+                          </button>
+                        )}
+                      />
+                    ))}
+                  </div>
+                </section>
               ))}
             </div>
-            </>
           ) : customSchemes.length > 0 ? (
-            <div className="grid max-h-[560px] grid-cols-2 gap-3 overflow-y-auto pr-0.5">
+            <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+            <div className={gridClass}>
               {customSchemes.map((scheme, index) => (
                 <SchemeCard
                   key={scheme.id}
@@ -446,6 +588,7 @@ export function StyleSchemeControl({
                 />
               ))}
             </div>
+            </div>
           ) : (
             <div className="flex h-52 flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 bg-gray-50/60 text-center">
               <LayoutGrid className="h-7 w-7 text-gray-300" />
@@ -474,7 +617,7 @@ export function StyleSchemeControl({
           )}
 
           <div className="mt-3 border-t border-gray-100 pt-3 text-[10px] leading-4 text-gray-400">
-            个人方案保存在当前浏览器，JSON 可用于备份或迁移到其他设备。
+            点卡片直接套用；鼠标移上去可「复制并编辑」。个人方案保存在当前浏览器，JSON 可备份或迁移到其他设备。
           </div>
         </div>
       )}
