@@ -5,21 +5,23 @@ import {
   ChevronRight,
   Copy,
   Download,
-  LayoutGrid,
   Palette,
   Pencil,
+  Pipette,
   Plus,
   RotateCcw,
   Save,
-  Sparkles,
+  SlidersHorizontal,
   Trash2,
   Upload,
-  Pipette,
-  SlidersHorizontal,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { STYLE_SCHEMES, type StyleScheme } from '../../core/styleScheme';
+import { IMAGE_STYLES, LAYOUT_STYLES } from '../../core/style';
+import { THEMES, getTheme } from '../../core/theme';
+import { Preview } from '../preview/Preview';
+import './scheme-picker.css';
 
 interface StyleSchemeControlProps {
   activeSchemeId?: string;
@@ -44,17 +46,7 @@ interface StyleSchemeControlProps {
   onStudio?: () => void;
 }
 
-interface SchemeCardProps {
-  scheme: StyleScheme;
-  selected: boolean;
-  editing: boolean;
-  actions: ReactNode;
-  onApply: (scheme: StyleScheme) => void;
-}
-
-/* ---------------- Mars 风格的「真实迷你文章」预览 ---------------- */
-
-type Mode = 'light' | 'dark';
+/* ---------------- 分组 ---------------- */
 
 const hexLuminance = (hex: string) => {
   const value = hex.replace('#', '');
@@ -63,11 +55,11 @@ const hexLuminance = (hex: string) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 
-const schemeMode = (scheme: StyleScheme): Mode => (
-  scheme.layoutId === 'dark' || hexLuminance(scheme.preview.paper) < 0.4 ? 'dark' : 'light'
+const isDarkScheme = (scheme: StyleScheme) => (
+  scheme.layoutId === 'dark' || hexLuminance(scheme.preview.paper) < 0.4
 );
 
-/** 精选方案按用途分组（和 Mars 的「浅色 / 深色」分组同一思路） */
+/** 精选方案按用途分组（同 Mars 的「浅色 / 深色 / Punk」分组思路） */
 const FEATURED_GROUPS: Array<{ title: string; ids: string[] }> = [
   { title: '简约通用', ids: ['jade-business', 'amber-report', 'marketing-trust'] },
   { title: '杂志文艺', ids: ['ocean-editorial', 'jade-classic', 'marketing-story', 'swiss-print'] },
@@ -84,180 +76,110 @@ function groupFeatured(schemes: StyleScheme[]) {
     return { title: group.title, items };
   });
   const rest = schemes.filter((scheme) => !used.has(scheme.id));
-  const light = rest.filter((scheme) => schemeMode(scheme) === 'light');
-  const dark = rest.filter((scheme) => schemeMode(scheme) === 'dark');
+  const light = rest.filter((scheme) => !isDarkScheme(scheme));
+  const dark = rest.filter(isDarkScheme);
   if (light.length) groups.push({ title: '更多', items: light });
   if (dark.length) groups.push({ title: '深色', items: dark });
   return groups.filter((group) => group.items.length > 0);
 }
 
-const SERIF = '"Songti SC", "Noto Serif SC", "Source Han Serif SC", STSong, serif';
-const SANS = '-apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif';
-const MONO = '"SF Mono", Menlo, Consolas, monospace';
+/* ---------------- 缩略图：用真实渲染器排一篇小文章 ----------------
+   和 Mars 一样：卡片里不是手画的示意，而是同一套 Preview 组件按 360px 文章宽度
+   排出来、再按卡片宽度等比缩小的真文章 —— 看到的就是切过去的样子。
+   样文刻意只有四块（标题 / 正文 / 引用 / 列表），保证 9:8 的卡片里能放下。 */
 
-function previewFont(scheme: StyleScheme) {
-  const id = scheme.typography.fontFamilyId;
-  if (id === 'reading-serif') return SERIF;
-  if (id === 'follow-layout') return ['classic', 'literary', 'magazine'].includes(scheme.layoutId) ? SERIF : SANS;
-  return SANS;
-}
+const SAMPLE = `## 标题示例
 
-function emphasisStyle(scheme: StyleScheme, accent: string): CSSProperties {
-  const color = scheme.emphasis.color;
-  const styleId = scheme.emphasis.styleId === 'follow-layout'
-    ? (scheme.layoutId === 'swiss' ? 'light-band' : 'soft-fill')
-    : scheme.emphasis.styleId;
-  const base: CSSProperties = { fontWeight: 700, color: accent, padding: '0 1px' };
-  if (styleId === 'gradient') return { ...base, background: `linear-gradient(90deg, ${color}, transparent)` };
-  if (styleId === 'soft-fill') return { ...base, background: color, borderRadius: 2 };
-  if (styleId === 'light-band') return { ...base, background: `linear-gradient(transparent 55%, ${color} 55%)` };
-  if (styleId === 'underline') return { ...base, borderBottom: `2px solid ${color}` };
-  return base;
-}
+这是一段正文，用来看清这套方案的**字号、行距和配色**，以及[链接](https://mp.weixin.qq.com)长什么样。
 
-function PreviewHeading({ scheme, ink, accent, soft, dark }: { scheme: StyleScheme; ink: string; accent: string; soft: string; dark: boolean }) {
-  const text = '标题示例';
-  const common: CSSProperties = { fontSize: 11.5, fontWeight: Number(scheme.typography.headingWeight) >= 800 ? 800 : 700, lineHeight: 1.35, color: ink, marginBottom: 7 };
-  switch (scheme.layoutId) {
-    case 'magazine':
-      return <div style={{ ...common, textAlign: 'center' }}><span style={{ borderBottom: `1.5px solid ${accent}`, paddingBottom: 2 }}>{text}</span></div>;
-    case 'classic':
-    case 'literary':
-      return (
-        <div style={{ ...common, textAlign: 'center' }}>
-          <span style={{ display: 'inline-block', borderBottom: `1px solid ${soft}`, padding: '0 6px 2px', boxShadow: `0 2px 0 -1px ${accent}` }}>{text}</span>
-        </div>
-      );
-    case 'swiss':
-      return (
-        <div style={{ ...common, borderTop: `1.5px solid ${ink}`, paddingTop: 4 }}>
-          <span style={{ color: accent, fontFamily: MONO, marginRight: 5 }}>01</span>{text}
-        </div>
-      );
-    case 'tech':
-      return <div style={common}><span style={{ color: accent, fontFamily: MONO, marginRight: 4 }}>#</span>{text}</div>;
-    case 'cute':
-      return (
-        <div style={common}>
-          <span style={{ background: soft, borderRadius: 999, padding: '2px 8px' }}>
-            <span style={{ color: accent, marginRight: 4 }}>❀</span>{text}
-          </span>
-        </div>
-      );
-    case 'dark':
-      return <div style={{ ...common, borderLeft: `3px solid ${accent}`, paddingLeft: 6 }}>{text}</div>;
-    default:
-      return (
-        <div style={common}>
-          <span style={{ color: accent, fontWeight: 900, marginRight: 5 }}>01</span>
-          <span style={{ borderBottom: dark ? undefined : `1.5px solid ${soft}` }}>{text}</span>
-        </div>
-      );
-  }
-}
+> 引用里的一句话。
 
-function PreviewQuote({ scheme, ink, accent, soft, dark }: { scheme: StyleScheme; ink: string; accent: string; soft: string; dark: boolean }) {
-  const followed: Record<string, string> = {
-    magazine: 'editorial', classic: 'editorial', literary: 'editorial', swiss: 'editorial', cute: 'soft-card',
-  };
-  const quoteStyle = scheme.componentStyle.quoteStyle === 'follow-layout'
-    ? followed[scheme.layoutId] ?? 'accent-line'
-    : scheme.componentStyle.quoteStyle;
-  const radius = scheme.componentStyle.componentRadius === 'square' ? 0 : scheme.componentStyle.componentRadius === 'rounded' ? 8 : 4;
-  const base: CSSProperties = { fontSize: 9, lineHeight: 1.6, color: ink, opacity: 0.85, margin: '8px 0' };
+- 列表的一项
+`;
 
-  if (quoteStyle === 'editorial') {
-    return <div style={{ ...base, textAlign: 'center', fontStyle: 'italic', padding: '6px 4px', borderTop: `1px solid ${accent}55`, borderBottom: `1px solid ${accent}55` }}>引用里的一句话。</div>;
-  }
-  if (quoteStyle === 'soft-card') {
-    return <div style={{ ...base, padding: '6px 9px', background: dark ? `${accent}22` : `${accent}12`, border: `1px solid ${accent}30`, borderRadius: Math.max(radius, 6) }}>引用里的一句话。</div>;
-  }
-  if (quoteStyle === 'spotlight') {
-    return (
-      <div style={{ ...base, textAlign: 'center', fontSize: 10.5, fontWeight: 700, opacity: 1, padding: '2px 0' }}>
-        <span style={{ color: accent, marginRight: 2 }}>“</span>引用里的一句话<span style={{ color: accent, marginLeft: 2 }}>”</span>
-      </div>
-    );
-  }
-  return <div style={{ ...base, padding: '6px 9px', background: dark ? 'rgba(255,255,255,0.05)' : soft + '55', borderLeft: `3px solid ${accent}`, borderRadius: radius }}>引用里的一句话。</div>;
-}
-
-const LIST_MARKERS: Record<string, string> = { tech: '›', classic: '○', literary: '○', swiss: '—', cute: '✿', magazine: '·' };
-
-function SchemePreview({ scheme }: { scheme: StyleScheme }) {
-  const { paper, ink, accent, soft } = scheme.preview;
-  const dark = schemeMode(scheme) === 'dark';
-
+const SchemeThumb = memo(function SchemeThumb({ scheme }: { scheme: StyleScheme }) {
   return (
-    <div
-      className="scheme-preview pointer-events-none relative h-[150px] overflow-hidden px-3 pt-3 text-left"
-      style={{ background: paper, color: ink, fontFamily: previewFont(scheme) }}
-      aria-hidden="true"
-    >
-      <PreviewHeading scheme={scheme} ink={ink} accent={accent} soft={soft} dark={dark} />
-      <p style={{ fontSize: 9, lineHeight: 1.75, margin: 0, opacity: 0.92, textAlign: scheme.layoutId === 'classic' ? 'justify' : 'left' }}>
-        这是一段正文，用来看清这套主题的<span style={emphasisStyle(scheme, accent)}>字号</span>、
-        <b>行距和配色</b>，以及<span style={{ color: accent, borderBottom: `1px solid ${accent}` }}>链接</span>长什么样。
-      </p>
-      <PreviewQuote scheme={scheme} ink={ink} accent={accent} soft={soft} dark={dark} />
-      <div style={{ fontSize: 9, display: 'flex', alignItems: 'center', gap: 5, opacity: 0.9 }}>
-        <span style={{ color: accent, fontWeight: 700 }}>{LIST_MARKERS[scheme.layoutId] ?? '•'}</span>
-        列表的一项
-      </div>
-    </div>
+    <span className="scheme-thumb" style={{ background: scheme.preview.paper }} aria-hidden="true">
+      <span className="scheme-thumb-page">
+        <Preview
+          markdown={SAMPLE}
+          theme={getTheme(scheme.themeId) || THEMES.emerald}
+          layoutStyle={LAYOUT_STYLES[scheme.layoutId] || LAYOUT_STYLES.minimalist}
+          imageStyle={IMAGE_STYLES[scheme.imageStyleId] || IMAGE_STYLES.default}
+          emphasis={scheme.emphasis}
+          typography={scheme.typography}
+          componentStyle={scheme.componentStyle}
+          elementStyle={scheme.elementStyle}
+          linkFootnotes={false}
+        />
+      </span>
+    </span>
   );
+});
+
+/** 缩放比 = 卡片实际宽度 / 360。CSS 没法把两个长度相除成 scale() 要的数，所以量一下写回去 */
+function useThumbScale(deps: unknown[]) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const list = ref.current;
+    const thumb = list?.querySelector<HTMLElement>('.scheme-thumb');
+    if (!list || !thumb) return;
+    const page = parseFloat(getComputedStyle(list).getPropertyValue('--thumb-page')) || 360;
+    const fit = (width: number) => {
+      if (width > 0) list.style.setProperty('--thumb-scale', String(width / page));
+    };
+    // offsetWidth 不受弹出动画的 scale 影响
+    fit(thumb.offsetWidth);
+    const observer = new ResizeObserver(([entry]) => {
+      const box = entry.borderBoxSize?.[0];
+      fit(box ? box.inlineSize : (entry.target as HTMLElement).offsetWidth);
+    });
+    observer.observe(thumb);
+    return () => observer.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+
+  return ref;
 }
 
+/* ---------------- 卡片 ---------------- */
 
-function SchemeCard({ scheme, selected, editing, actions, onApply }: SchemeCardProps) {
-  const accent = scheme.preview.accent;
+interface SchemeCardProps {
+  scheme: StyleScheme;
+  selected: boolean;
+  editing: boolean;
+  onApply: (scheme: StyleScheme) => void;
+  children?: React.ReactNode;
+}
+
+function SchemeCard({ scheme, selected, editing, onApply, children }: SchemeCardProps) {
   return (
-    <div
-      className={`scheme-card group relative overflow-hidden rounded-2xl border bg-white transition-all hover:-translate-y-0.5 hover:shadow-lg ${
-        editing
-          ? 'border-amber-300 ring-2 ring-amber-200'
-          : selected
-          ? 'ring-2'
-          : 'border-gray-200 hover:border-gray-300'
-      }`}
-      style={selected && !editing ? { borderColor: accent, ['--tw-ring-color' as string]: `${accent}40` } : undefined}
-      title={scheme.description}
-    >
+    <div className="scheme-slot">
       <button
         type="button"
-        onClick={() => onApply(scheme)}
-        className="block w-full text-left"
+        role="radio"
+        aria-checked={selected}
         aria-label={`应用方案 ${scheme.name}`}
         aria-pressed={selected}
+        title={`${scheme.name} — ${scheme.description}`}
+        className={`scheme-card${selected ? ' active' : ''}${editing ? ' editing' : ''}`}
+        onClick={() => onApply(scheme)}
       >
-        <SchemePreview scheme={scheme} />
-        <div className="flex h-11 items-center gap-1.5 border-t border-gray-100 px-3">
-          <span className="truncate text-[13px] font-medium text-gray-700">{scheme.name}</span>
-          {editing ? (
-            <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700">编辑中</span>
-          ) : selected && (
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-white" style={{ background: accent }}>
-              <Check className="h-2.5 w-2.5" />
-            </span>
-          )}
-        </div>
+        <SchemeThumb scheme={scheme} />
+        {editing ? (
+          <span className="scheme-tag">编辑中</span>
+        ) : selected && (
+          <span className="scheme-check" aria-hidden="true"><Check size={9} strokeWidth={3.5} /></span>
+        )}
+        <span className="scheme-card-name">{scheme.name}</span>
       </button>
-      {actions && (
-        <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5 rounded-lg border border-black/5 bg-white/95 p-0.5 opacity-0 shadow-sm backdrop-blur transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-          {actions}
-        </div>
-      )}
+      {children && <div className="scheme-acts">{children}</div>}
     </div>
   );
 }
 
-const gridClass = 'grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-3';
-
-function GroupTitle({ children }: { children: ReactNode }) {
-  return <div className="mb-2 mt-1 text-[13px] font-semibold text-gray-500">{children}</div>;
-}
-
-const actionButtonClass = 'flex h-5 w-5 items-center justify-center rounded text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-30';
+/* ---------------- 面板 ---------------- */
 
 export function StyleSchemeControl({
   activeSchemeId,
@@ -288,19 +210,25 @@ export function StyleSchemeControl({
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
+  const listRef = useThumbScale([open, tab, customSchemes.length]);
   const allSchemes = [...STYLE_SCHEMES, ...customSchemes];
   const activeScheme = allSchemes.find((scheme) => scheme.id === activeSchemeId);
   const editingScheme = customSchemes.find((scheme) => scheme.id === editingSchemeId);
 
   useEffect(() => {
     if (!open) return;
-
     const handlePointerDown = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
-
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
     document.addEventListener('mousedown', handlePointerDown);
-    return () => document.removeEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKey);
+    };
   }, [open]);
 
   const handleCreate = () => {
@@ -347,41 +275,32 @@ export function StyleSchemeControl({
       </button>
 
       {open && (
-        <div className="wb-control-popover scheme-popover absolute right-0 top-9 z-50 flex max-h-[min(780px,calc(100vh-80px))] w-[min(720px,calc(100vw-24px))] flex-col rounded-2xl border border-gray-200 bg-[#FCFCFA] p-4 shadow-2xl shadow-gray-900/15">
-          <div className="mb-3 flex items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
-                <Sparkles className="h-4 w-4 text-emerald-600" />
-                文章主题
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCreating((current) => !current)}
-              className="flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm hover:bg-emerald-700"
-            >
-              <Plus className="h-3 w-3" />
+        <div className="lb-mars scheme-pop wb-control-popover" role="dialog" aria-label="文章主题">
+          <div className="scheme-head">
+            <span className="eyebrow">文章主题</span>
+            <button type="button" className="m-btn" onClick={() => setCreating((current) => !current)}>
+              <Plus size={12} />
               保存当前
             </button>
           </div>
 
           {(onStudio || onSniff) && (
-            <div className="theme-ways">
+            <div className="scheme-ways">
               {onStudio && (
-                <button type="button" className="theme-way" title="从当前样子出发，主题色（可任选颜色）、版式、密度、字体间距、强调、组件都能改" onClick={() => { setOpen(false); onStudio(); }}>
-                  <SlidersHorizontal className="h-4 w-4" />自己调
+                <button type="button" className="scheme-way" title="从当前样子出发，主题色、版式、密度、字体间距、强调、组件都能改" onClick={() => { setOpen(false); onStudio(); }}>
+                  <SlidersHorizontal size={13} />自己调
                 </button>
               )}
               {onSniff && (
-                <button type="button" className="theme-way" title="粘一篇排版好看的公众号文章，把它的排版扒成方案" onClick={() => { setOpen(false); onSniff(); }}>
-                  <Pipette className="h-4 w-4" />从链接扒
+                <button type="button" className="scheme-way" title="粘一篇排版好看的公众号文章，把它的排版扒成方案" onClick={() => { setOpen(false); onSniff(); }}>
+                  <Pipette size={13} />从链接扒
                 </button>
               )}
             </div>
           )}
 
           {creating && (
-            <div className="mb-3 flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50/60 p-2">
+            <div className="scheme-inline">
               <input
                 autoFocus
                 value={schemeName}
@@ -390,64 +309,30 @@ export function StyleSchemeControl({
                   if (event.key === 'Enter') handleCreate();
                   if (event.key === 'Escape') setCreating(false);
                 }}
-                placeholder="输入方案名称"
+                placeholder="给当前组合起个名字"
                 maxLength={40}
-                className="min-w-0 flex-1 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 outline-none focus:border-emerald-400"
+                className="m-input"
                 aria-label="方案名称"
               />
-              <button
-                type="button"
-                onClick={handleCreate}
-                disabled={!schemeName.trim()}
-                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                创建
-              </button>
+              <button type="button" className="m-btn primary" onClick={handleCreate} disabled={!schemeName.trim()}>保存</button>
             </div>
           )}
 
           {editingScheme && (
-            <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50/70 p-2.5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
-                    <Pencil className="h-3.5 w-3.5" />
-                    正在编辑：{editingScheme.name}
-                  </div>
-                  <div className="mt-1 text-[10px] text-amber-700">
-                    {editingDirty ? '有未保存修改，保存后会更新本地方案。' : '已保存，可继续调整排版配置。'}
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={onSaveEditing}
-                    disabled={!editingDirty}
-                    className="flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1.5 text-[10px] font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <Save className="h-3 w-3" />
-                    保存修改
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSavingAs((current) => !current)}
-                    className="rounded-lg border border-amber-200 bg-white px-2 py-1.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-100"
-                  >
-                    另存为
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onResetEditing}
-                    disabled={!editingDirty}
-                    className="flex items-center gap-1 rounded-lg border border-amber-200 bg-white px-2 py-1.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                    恢复
-                  </button>
-                </div>
+            <div className="scheme-note">
+              <strong>正在编辑：{editingScheme.name}</strong>
+              {editingDirty ? '有未保存的修改，保存后会更新这个方案。' : '已保存，可以继续调整。'}
+              <div className="row">
+                <button type="button" className="m-btn primary" onClick={onSaveEditing} disabled={!editingDirty}>
+                  <Save size={12} />保存修改
+                </button>
+                <button type="button" className="m-btn" onClick={() => setSavingAs((current) => !current)}>另存为</button>
+                <button type="button" className="m-btn" onClick={onResetEditing} disabled={!editingDirty}>
+                  <RotateCcw size={12} />恢复
+                </button>
               </div>
               {savingAs && (
-                <div className="mt-2 flex items-center gap-2 border-t border-amber-200/70 pt-2">
+                <div className="scheme-inline" style={{ margin: '8px 0 0' }}>
                   <input
                     autoFocus
                     value={saveAsName}
@@ -456,169 +341,104 @@ export function StyleSchemeControl({
                       if (event.key === 'Enter') handleSaveAs();
                       if (event.key === 'Escape') setSavingAs(false);
                     }}
-                    placeholder="输入新方案名称"
+                    placeholder="新方案名称"
                     maxLength={40}
-                    className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 outline-none focus:border-amber-400"
+                    className="m-input"
                     aria-label="另存为方案名称"
                   />
-                  <button
-                    type="button"
-                    onClick={handleSaveAs}
-                    disabled={!saveAsName.trim()}
-                    className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    创建
-                  </button>
+                  <button type="button" className="m-btn primary" onClick={handleSaveAs} disabled={!saveAsName.trim()}>创建</button>
                 </div>
               )}
             </div>
           )}
 
-          <div className="mb-3 flex items-center justify-between border-b border-gray-100">
-            <div className="flex items-center gap-4">
-              <button
-                type="button"
-                onClick={() => setTab('featured')}
-                className={`border-b-2 pb-2 text-xs font-semibold ${tab === 'featured' ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-gray-400'}`}
-              >
-                精选方案
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('mine')}
-                className={`border-b-2 pb-2 text-xs font-semibold ${tab === 'mine' ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-gray-400'}`}
-              >
-                我的方案 {customSchemes.length}
-              </button>
-            </div>
+          <div className="segmented" style={{ ['--seg-n' as string]: 2, ['--seg-i' as string]: tab === 'featured' ? 0 : 1 }}>
+            <button type="button" className={`seg-btn${tab === 'featured' ? ' active' : ''}`} onClick={() => setTab('featured')}>精选方案</button>
+            <button type="button" className={`seg-btn${tab === 'mine' ? ' active' : ''}`} onClick={() => setTab('mine')}>
+              我的方案<span className="seg-count">{customSchemes.length}</span>
+            </button>
+          </div>
 
-            {tab === 'mine' && (
-              <div className="flex items-center gap-1 pb-1.5">
-                <input
-                  ref={importRef}
-                  type="file"
-                  accept="application/json,.json"
-                  className="hidden"
-                  onChange={(event) => void handleImportFile(event.target.files?.[0])}
-                />
-                <button
-                  type="button"
-                  onClick={() => importRef.current?.click()}
-                  className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-medium text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-                >
-                  <Upload className="h-3 w-3" />
-                  导入
-                </button>
-                <button
-                  type="button"
-                  onClick={onExport}
-                  disabled={customSchemes.length === 0}
-                  className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-medium text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-30"
-                >
-                  <Download className="h-3 w-3" />
-                  导出
-                </button>
+          {tab === 'mine' && (
+            <div className="scheme-toolrow">
+              <input
+                ref={importRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={(event) => void handleImportFile(event.target.files?.[0])}
+              />
+              <button type="button" className="m-link" onClick={() => importRef.current?.click()}><Upload size={11} />导入</button>
+              <button type="button" className="m-link" onClick={onExport} disabled={customSchemes.length === 0}><Download size={11} />导出</button>
+            </div>
+          )}
+
+          <div className="scheme-list" ref={listRef} role="radiogroup" aria-label="风格方案">
+            {tab === 'featured' ? (
+              groupFeatured(STYLE_SCHEMES).map((group) => (
+                <div key={group.title}>
+                  <div className="scheme-sub">{group.title}</div>
+                  <div className="scheme-grid">
+                    {group.items.map((scheme) => (
+                      <SchemeCard key={scheme.id} scheme={scheme} selected={scheme.id === activeSchemeId} editing={false} onApply={onApply}>
+                        <button
+                          type="button"
+                          className="scheme-act"
+                          aria-label={`复制并编辑方案 ${scheme.name}`}
+                          title="复制并编辑（精选方案不能直接改，会复制一份到「我的方案」）"
+                          onClick={() => { onEditFeatured(scheme); setTab('mine'); }}
+                        >
+                          <Pencil size={9} />
+                        </button>
+                      </SchemeCard>
+                    ))}
+                  </div>
+                </div>
+              ))
+            ) : customSchemes.length > 0 ? (
+              <div className="scheme-grid">
+                {customSchemes.map((scheme, index) => (
+                  <SchemeCard
+                    key={scheme.id}
+                    scheme={scheme}
+                    selected={scheme.id === activeSchemeId}
+                    editing={scheme.id === editingSchemeId}
+                    onApply={onApply}
+                  >
+                    <button type="button" className="scheme-act" onClick={() => onMove(scheme.id, -1)} disabled={index === 0} aria-label={`前移方案 ${scheme.name}`} title="前移"><ChevronLeft size={10} /></button>
+                    <button type="button" className="scheme-act" onClick={() => onMove(scheme.id, 1)} disabled={index === customSchemes.length - 1} aria-label={`后移方案 ${scheme.name}`} title="后移"><ChevronRight size={10} /></button>
+                    <button type="button" className="scheme-act" onClick={() => onEdit(scheme)} aria-label={`编辑方案 ${scheme.name}`} title="编辑"><Pencil size={9} /></button>
+                    <button type="button" className="scheme-act" onClick={() => onDuplicate(scheme)} aria-label={`复制方案 ${scheme.name}`} title="复制"><Copy size={9} /></button>
+                    <button type="button" className="scheme-act danger" onClick={() => setPendingDeleteId(scheme.id)} aria-label={`删除方案 ${scheme.name}`} title="删除"><Trash2 size={9} /></button>
+                  </SchemeCard>
+                ))}
+              </div>
+            ) : (
+              <div className="scheme-empty">
+                <b>还没有自己的方案</b>
+                点上面「保存当前」，或在精选方案上点 ✎ 复制一份
               </div>
             )}
           </div>
 
-          {tab === 'featured' ? (
-            <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-              {groupFeatured(STYLE_SCHEMES).map((group) => (
-                <section key={group.title} className="mb-4">
-                  <GroupTitle>{group.title}</GroupTitle>
-                  <div className={gridClass}>
-                    {group.items.map((scheme) => (
-                      <SchemeCard
-                        key={scheme.id}
-                        scheme={scheme}
-                        selected={scheme.id === activeSchemeId}
-                        editing={false}
-                        onApply={onApply}
-                        actions={(
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onEditFeatured(scheme);
-                              setTab('mine');
-                            }}
-                            className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-medium text-emerald-700 hover:bg-emerald-50"
-                            aria-label={`复制并编辑方案 ${scheme.name}`}
-                            title="精选方案不能直接改：复制一份到「我的方案」再调整"
-                          >
-                            <Pencil className="h-3 w-3" />
-                            复制并编辑
-                          </button>
-                        )}
-                      />
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </div>
-          ) : customSchemes.length > 0 ? (
-            <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-            <div className={gridClass}>
-              {customSchemes.map((scheme, index) => (
-                <SchemeCard
-                  key={scheme.id}
-                  scheme={scheme}
-                  selected={scheme.id === activeSchemeId}
-                  editing={scheme.id === editingSchemeId}
-                  onApply={onApply}
-                  actions={(
-                    <>
-                      <button type="button" onClick={() => onMove(scheme.id, -1)} disabled={index === 0} className={actionButtonClass} aria-label={`前移方案 ${scheme.name}`}>
-                        <ChevronLeft className="h-3 w-3" />
-                      </button>
-                      <button type="button" onClick={() => onMove(scheme.id, 1)} disabled={index === customSchemes.length - 1} className={actionButtonClass} aria-label={`后移方案 ${scheme.name}`}>
-                        <ChevronRight className="h-3 w-3" />
-                      </button>
-                      <button type="button" onClick={() => onEdit(scheme)} className={actionButtonClass} aria-label={`编辑方案 ${scheme.name}`}>
-                        <Pencil className="h-3 w-3" />
-                      </button>
-                      <button type="button" onClick={() => onDuplicate(scheme)} className={actionButtonClass} aria-label={`复制方案 ${scheme.name}`}>
-                        <Copy className="h-3 w-3" />
-                      </button>
-                      <button type="button" onClick={() => setPendingDeleteId(scheme.id)} className={`${actionButtonClass} hover:bg-rose-50 hover:text-rose-600`} aria-label={`删除方案 ${scheme.name}`}>
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </>
-                  )}
-                />
-              ))}
-            </div>
-            </div>
-          ) : (
-            <div className="flex h-52 flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 bg-gray-50/60 text-center">
-              <LayoutGrid className="h-7 w-7 text-gray-300" />
-              <p className="mt-2 text-xs font-semibold text-gray-500">还没有个人方案</p>
-              <p className="mt-1 text-[10px] text-gray-400">保存当前组合，或从精选方案复制一份</p>
-            </div>
-          )}
-
           {pendingDeleteId && (
-            <div className="mt-3 flex items-center justify-between rounded-lg border border-rose-100 bg-rose-50 px-3 py-2">
-              <span className="text-[11px] font-medium text-rose-700">确认删除这个本地方案？</span>
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => setPendingDeleteId(null)} className="text-[11px] text-gray-500">取消</button>
+            <div className="scheme-confirm">
+              <span>删掉这个方案？</span>
+              <div className="row">
+                <button type="button" className="m-btn" onClick={() => setPendingDeleteId(null)}>取消</button>
                 <button
                   type="button"
-                  onClick={() => {
-                    onDelete(pendingDeleteId);
-                    setPendingDeleteId(null);
-                  }}
-                  className="rounded bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white"
+                  className="m-btn"
+                  style={{ color: 'var(--danger)' }}
+                  onClick={() => { onDelete(pendingDeleteId); setPendingDeleteId(null); }}
                 >
-                  确认删除
+                  删除
                 </button>
               </div>
             </div>
           )}
 
-          <div className="mt-3 border-t border-gray-100 pt-3 text-[10px] leading-4 text-gray-400">
-            点卡片直接套用；鼠标移上去可「复制并编辑」。个人方案保存在当前浏览器，JSON 可备份或迁移到其他设备。
-          </div>
+          <div className="scheme-foot">点卡片直接套用。个人方案存在本机，可导出 JSON 备份。</div>
         </div>
       )}
     </div>
