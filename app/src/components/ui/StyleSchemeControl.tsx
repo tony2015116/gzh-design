@@ -429,7 +429,7 @@ export function StyleSchemeControl({
                 <button
                   type="button"
                   className="m-btn"
-                  style={{ color: '#b3402f' }}
+                  style={{ color: 'var(--danger)' }}
                   onClick={() => { onDelete(pendingDeleteId); setPendingDeleteId(null); }}
                 >
                   删除

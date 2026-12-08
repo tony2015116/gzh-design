@@ -1,48 +1,12 @@
 /* ============================================================
    风格方案面板 —— 照 Mars 编辑器的「文章主题」面板做
-   设计规范（字号四档、暖灰文字、卡片 11px 圆角、9:8 缩略图、360px 页面缩放）
-   参考 whyubel1eve/Mars-Editor-APP（MIT License）src/styles/_tokens.css、_typeset.css。
-   主题强调色换成萝卜自己的绿色。
+   布局（9:8 缩略图、360px 页面缩放、四列卡片、虚线出路按钮）参考
+   whyubel1eve/Mars-Editor-APP（MIT License）src/styles/_typeset.css；
+   颜色走全局变量，保持萝卜的浅绿。
    ============================================================ */
 
 .lb-mars {
-  /* 字号只有四档：小注 / 说明 / 默认 / 标题 */
-  --fs-xs: 10.5px;
-  --fs-sm: 11.5px;
-  --fs-md: 12.5px;
-  --fs-lg: 13.5px;
-
-  --surface-2: #fffdfa;
-  --sunken: rgba(60, 54, 44, 0.05);
-  --line: rgba(60, 54, 44, 0.09);
-  --line-strong: rgba(60, 54, 44, 0.17);
-  --line-hair: rgba(60, 54, 44, 0.055);
-
-  --text-1: #2f2b25;
-  --text-2: #6e6a60;
-  --text-3: #8f897d;
-  --text-eyebrow: #7d786d;
-
-  --accent: #07896a;
-  --accent-ring: rgba(7, 137, 106, 0.26);
-  --on-accent: #f7fffb;
-
-  --shadow-1: 0 1px 2px rgba(52, 40, 28, 0.05);
-  --shadow-2: 0 1px 2px rgba(52, 40, 28, 0.04), 0 6px 16px -8px rgba(52, 40, 28, 0.14);
-  --shadow-3: 0 2px 6px -2px rgba(52, 40, 28, 0.1), 0 14px 34px -12px rgba(52, 40, 28, 0.22);
-  --sheen: inset 0 1px 0 rgba(255, 255, 255, 0.65);
-
-  --r-xs: 6px;
-  --r-sm: 8px;
-  --r-md: 11px;
-
-  --t-fast: 120ms;
-  --t-base: 200ms;
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --spring: cubic-bezier(0.34, 1.42, 0.64, 1);
-
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC',
-    'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  /* 颜色、字号、圆角、阴影、动效都来自全局 src/styles/tokens.css */
   color: var(--text-1);
 }
 
@@ -94,7 +58,7 @@
   padding: 0 9px;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
-  background: rgba(255, 253, 250, 0.55);
+  background: var(--surface-3);
   color: var(--text-1);
   font-size: var(--fs-sm);
   font-weight: 500;
@@ -128,7 +92,7 @@
   cursor: pointer;
   transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
 }
-.lb-mars .scheme-way:hover { background: var(--sunken); color: var(--text-1); }
+.lb-mars .scheme-way:hover { border-color: var(--accent); border-style: solid; background: var(--accent-softer); color: var(--text-1); }
 .lb-mars .scheme-way:active { transform: scale(0.97); }
 
 /* 精选 / 我的：分段控件 */
@@ -239,7 +203,7 @@
 .lb-mars .scheme-card:hover { transform: translateY(-2px); border-color: var(--line-strong); box-shadow: var(--shadow-2); }
 .lb-mars .scheme-card:active { transform: translateY(0) scale(0.98); }
 .lb-mars .scheme-card.active { border-color: var(--accent); box-shadow: 0 0 0 2.5px var(--accent-ring); }
-.lb-mars .scheme-card.editing { border-color: #d29a2e; box-shadow: 0 0 0 2.5px rgba(210, 154, 46, 0.25); }
+.lb-mars .scheme-card.editing { border-color: var(--warn); box-shadow: 0 0 0 2.5px var(--warn-soft); }
 
 /* 9:8 的纸，里面是一篇按 360px 排好的真文章，按卡片宽度等比缩小 */
 .lb-mars .scheme-thumb {
@@ -290,8 +254,8 @@
   right: 5px;
   padding: 1px 5px;
   border-radius: 999px;
-  background: #fbefd6;
-  color: #94610c;
+  background: var(--warn-soft);
+  color: var(--warn);
   font-size: 9.5px;
 }
 
@@ -315,13 +279,13 @@
   padding: 0;
   border: none;
   border-radius: 50%;
-  background: rgba(255, 253, 250, 0.92);
+  background: var(--surface-2);
   color: var(--text-3);
   box-shadow: var(--shadow-1);
   cursor: pointer;
 }
 .lb-mars .scheme-act:hover:not(:disabled) { color: var(--text-1); }
-.lb-mars .scheme-act.danger:hover { color: #b3402f; }
+.lb-mars .scheme-act.danger:hover { color: var(--danger); }
 .lb-mars .scheme-act:disabled { opacity: 0.35; cursor: default; }
 
 .lb-mars .scheme-empty {
@@ -362,15 +326,15 @@
 }
 .lb-mars .m-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
 .lb-mars .m-btn.primary { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 600; height: 30px; }
-.lb-mars .m-btn.primary:hover { background: #067559; }
+.lb-mars .m-btn.primary:hover { background: var(--accent-hi); }
 .lb-mars .m-btn.primary:disabled { opacity: 0.45; cursor: default; }
 .lb-mars .scheme-inline { display: flex; gap: 6px; margin-bottom: 12px; }
 .lb-mars .scheme-note {
   margin-bottom: 12px;
   padding: 9px 10px;
-  border: 1px solid rgba(210, 154, 46, 0.3);
+  border: 1px solid var(--warn-soft);
   border-radius: var(--r-sm);
-  background: rgba(194, 137, 47, 0.08);
+  background: var(--warn-soft);
   font-size: var(--fs-sm);
   color: var(--text-2);
 }
@@ -383,8 +347,8 @@
   margin-top: 10px;
   padding: 7px 10px;
   border-radius: var(--r-sm);
-  background: rgba(179, 64, 47, 0.08);
-  color: #b3402f;
+  background: var(--danger-soft);
+  color: var(--danger);
   font-size: var(--fs-sm);
 }
 .lb-mars .scheme-confirm .row { display: flex; gap: 6px; }

@@ -1,0 +1,118 @@
+/* ============================================================
+   全局设计变量
+   ------------------------------------------------------------
+   结构照 Mars 编辑器的设计规范（whyubel1eve/Mars-Editor-APP，MIT License，
+   src/styles/_tokens.css）：颜色按「用途」命名、字号只有四档、圆角五档、
+   阴影两层（贴近 + 扩散）、动效三档时长。
+   颜色全部换成萝卜自己的浅绿：主色、文字、线条都取自工作台原来的 --wb-* 色值，
+   线条和阴影用正文墨绿 #1d3328 的半透明，所以整体仍是原来的清爽绿调。
+
+   新写的界面一律用这些变量；暗色皮肤只改这里的值。
+   ============================================================ */
+
+:root {
+  /* ---- 底色与表面 ---- */
+  --canvas: #f1f5f2;                        /* 工作台底色（= --wb-canvas） */
+  --surface-2: #ffffff;                     /* 实色：卡片 / 弹层 / 输入框（= --wb-surface） */
+  --surface-3: rgba(255, 255, 255, 0.6);    /* 更轻：静止态按钮 */
+  --field: #f5f8f6;                         /* 输入区底（= --wb-field） */
+  --sunken: rgba(29, 51, 40, 0.05);         /* 凹下去的：分段控件轨道、代码底 */
+  --sunken-strong: rgba(29, 51, 40, 0.09);
+  --scrim: rgba(15, 30, 22, 0.32);          /* 弹窗遮罩 */
+
+  /* ---- 线条（墨绿半透明，叠在任何底色上都协调） ---- */
+  --line: rgba(29, 51, 40, 0.1);            /* 卡片、弹层外框 */
+  --line-strong: rgba(29, 51, 40, 0.18);    /* 悬停、输入框、虚线按钮 */
+  --line-hair: rgba(29, 51, 40, 0.06);      /* 面板内部分隔线 */
+
+  /* ---- 文字 ---- */
+  --text-1: #1d3328;                        /* 主文字（= --wb-ink） */
+  --text-2: #3f5a4a;                        /* 次要文字（= --wb-text） */
+  --text-3: #7a8f82;                        /* 弱化：小注、提示（比 --wb-muted 略深，10.5px 也看得清） */
+  --text-eyebrow: #5f7668;                  /* 分区小标题 */
+
+  /* ---- 主色：萝卜绿 ---- */
+  --accent: #07896a;                        /* = --wb-green */
+  --accent-hi: #067358;                     /* = --wb-green-hover */
+  --accent-soft: #e8f5ee;                   /* = --wb-green-soft */
+  --accent-softer: rgba(7, 137, 106, 0.05);
+  --accent-ring: rgba(7, 137, 106, 0.24);
+  --on-accent: #ffffff;
+
+  /* ---- 语义色 ---- */
+  --warn: #a8700c;
+  --warn-soft: rgba(194, 137, 47, 0.12);
+  --danger: #b3402f;
+  --danger-soft: rgba(179, 64, 47, 0.1);
+  --ok: #3f8a5f;
+
+  /* ---- 阴影：墨绿色调，两层（贴近 + 扩散） ---- */
+  --shadow-1: 0 1px 2px rgba(20, 40, 30, 0.05);
+  --shadow-2: 0 1px 2px rgba(20, 40, 30, 0.04), 0 6px 16px -8px rgba(20, 40, 30, 0.14);
+  --shadow-3: 0 2px 6px -2px rgba(20, 40, 30, 0.1), 0 14px 34px -12px rgba(20, 40, 30, 0.22);
+  --shadow-4: 0 4px 12px -4px rgba(20, 40, 30, 0.14), 0 32px 72px -20px rgba(20, 40, 30, 0.32);
+  --sheen: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+
+  /* ---- 字号：只有四档 ----
+     小注 / 说明 / 默认 / 标题。11 和 11.5 的差别没人看得出来，只会让并排的两行互相「对不齐」。
+     文章正文不用这些：它的字号写在内联样式里，要原样粘进公众号。 */
+  --fs-xs: 10.5px;   /* 分区小标题、角标、快捷键提示 */
+  --fs-sm: 11.5px;   /* 说明文字、卡片名、次要行 */
+  --fs-md: 12.5px;   /* 控件和面板正文的默认字号 */
+  --fs-lg: 13.5px;   /* 弹窗标题、导语 */
+
+  /* ---- 圆角 ---- */
+  --r-xs: 6px;
+  --r-sm: 8px;       /* 按钮、输入框 */
+  --r-md: 11px;      /* 卡片、弹层 */
+  --r-lg: 15px;      /* 大面板、对话框 */
+  --r-xl: 20px;
+  --r-full: 999px;
+
+  /* ---- 动效：三档时长、两条曲线 ---- */
+  --t-fast: 120ms;   /* 状态变化：悬停、按下 */
+  --t-base: 200ms;   /* 出现与消失 */
+  --t-slow: 340ms;   /* 布局位移 */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --spring: cubic-bezier(0.34, 1.42, 0.64, 1);
+}
+
+/* 暗色皮肤：色值取自 ui-skin.css 里工作台的暗色变量 */
+:root[data-app-skin='dark'] {
+  --canvas: #0f1813;
+  --surface-2: #17231c;
+  --surface-3: rgba(225, 236, 229, 0.045);
+  --field: #1d2d23;
+  --sunken: rgba(225, 236, 229, 0.055);
+  --sunken-strong: rgba(225, 236, 229, 0.1);
+  --scrim: rgba(4, 8, 6, 0.55);
+
+  --line: rgba(225, 236, 229, 0.1);
+  --line-strong: rgba(225, 236, 229, 0.19);
+  --line-hair: rgba(225, 236, 229, 0.06);
+
+  --text-1: #e1ece5;
+  --text-2: #c5d8cb;
+  --text-3: #8aa093;
+  --text-eyebrow: #a3b8aa;
+
+  --accent: #61cda6;
+  --accent-hi: #4fb893;
+  --accent-soft: #1f3d2d;
+  --accent-softer: rgba(97, 205, 166, 0.08);
+  --accent-ring: rgba(97, 205, 166, 0.3);
+  --on-accent: #0d1a13;
+
+  --warn: #d9a445;
+  --warn-soft: rgba(217, 164, 69, 0.14);
+  --danger: #e0705c;
+  --danger-soft: rgba(224, 112, 92, 0.14);
+  --ok: #6fb98c;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-2: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 16px -8px rgba(0, 0, 0, 0.5);
+  --shadow-3: 0 2px 6px -2px rgba(0, 0, 0, 0.4), 0 14px 34px -12px rgba(0, 0, 0, 0.6);
+  --shadow-4: 0 4px 12px -4px rgba(0, 0, 0, 0.45), 0 32px 72px -20px rgba(0, 0, 0, 0.7);
+  --sheen: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
