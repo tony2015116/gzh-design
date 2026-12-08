@@ -28,6 +28,10 @@ use tauri::{AppHandle, Emitter, Manager, State};
 const CLAUDE: &str = "claude";
 const CODEX: &str = "codex";
 const ARTICLE_FILE: &str = "article.md";
+/// 作者的写作档案，agent 可以往里加偏好，跑完页面读回来
+const PROFILE_FILE: &str = "writer-profile.md";
+/// 作者的 Skill 放在这里：Claude Code 会自己发现 .claude/skills/<名字>/SKILL.md
+const SKILLS_DIR: &str = ".claude/skills";
 
 /// 正在跑的进程，「停止」要找得到它们
 #[derive(Default)]
@@ -216,6 +220,43 @@ fn workspace(app: &AppHandle, article_id: &str) -> Result<PathBuf, String> {
     Ok(base.join("agent").join(id))
 }
 
+/// 页面送来的附带文件只能落在 .claude/ 下或者就是写作档案；不许绝对路径、不许 ..
+fn safe_extra_path(rel: &str) -> Option<PathBuf> {
+    use std::path::Component;
+    let path = Path::new(rel);
+    let parts: Vec<_> = path.components().collect();
+    if parts.is_empty() || !parts.iter().all(|c| matches!(c, Component::Normal(_))) {
+        return None;
+    }
+    let first = parts[0].as_os_str().to_str()?;
+    if first == ".claude" || (parts.len() == 1 && first == PROFILE_FILE) {
+        Some(path.to_path_buf())
+    } else {
+        None
+    }
+}
+
+/// 每轮重新放一遍 Skill 和写作档案：作者删掉的 Skill、关掉的档案不能留在目录里
+fn sync_extras(dir: &Path, files: &[ExtraFile]) -> Result<(), String> {
+    let skills = dir.join(SKILLS_DIR);
+    if skills.exists() {
+        std::fs::remove_dir_all(&skills).map_err(|e| format!("清不掉旧的 Skill：{e}"))?;
+    }
+    let profile = dir.join(PROFILE_FILE);
+    if profile.exists() {
+        std::fs::remove_file(&profile).map_err(|e| format!("清不掉旧的写作档案：{e}"))?;
+    }
+    for file in files {
+        let rel = safe_extra_path(&file.path).ok_or_else(|| format!("不允许写这个位置：{}", file.path))?;
+        let target = dir.join(rel);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("建不了目录：{e}"))?;
+        }
+        std::fs::write(&target, &file.content).map_err(|e| format!("写不了 {}：{e}", file.path))?;
+    }
+    Ok(())
+}
+
 /* ---------------- 启动参数 ---------------- */
 
 /// 除提示词以外的全部参数（提示词走 stdin，见 feed_prompt）
@@ -321,6 +362,13 @@ fn reap(app: &AppHandle, run_id: &str) -> String {
 }
 
 #[derive(Deserialize)]
+pub struct ExtraFile {
+    /// 相对工作目录的路径
+    path: String,
+    content: String,
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunRequest {
     kind: String,
@@ -331,6 +379,9 @@ pub struct RunRequest {
     guide: String,
     prompt: String,
     resume: Option<String>,
+    /// 作者的 Skill（.claude/skills/…）和写作档案（writer-profile.md）
+    #[serde(default)]
+    files: Vec<ExtraFile>,
 }
 
 #[derive(Serialize)]
@@ -342,7 +393,7 @@ pub struct RunStarted {
 
 #[tauri::command(async)]
 pub fn agent_run(app: AppHandle, state: State<'_, AgentState>, request: RunRequest) -> Result<RunStarted, String> {
-    let RunRequest { kind, article_id, markdown, guide, prompt, resume } = request;
+    let RunRequest { kind, article_id, markdown, guide, prompt, resume, files } = request;
     if kind != CLAUDE && kind != CODEX {
         return Err(format!("不认识的 agent：{kind}"));
     }
@@ -360,6 +411,7 @@ pub fn agent_run(app: AppHandle, state: State<'_, AgentState>, request: RunReque
     for name in ["CLAUDE.md", "AGENTS.md"] {
         std::fs::write(dir.join(name), &guide).map_err(|e| format!("写不了 {name}：{e}"))?;
     }
+    sync_extras(&dir, &files)?;
     let dir_text = dir.display().to_string();
 
     let mut cmd = Command::new(&bin);
@@ -407,11 +459,16 @@ pub fn agent_run(app: AppHandle, state: State<'_, AgentState>, request: RunReque
     Ok(RunStarted { run_id, dir: dir_text })
 }
 
-/// 跑完以后读回 article.md
+/// 跑完以后读回 article.md，或者 agent 改过的写作档案
 #[tauri::command(async)]
-pub fn agent_read(app: AppHandle, article_id: String) -> Result<String, String> {
-    let file = workspace(&app, &article_id)?.join(ARTICLE_FILE);
-    std::fs::read_to_string(&file).map_err(|e| format!("读不了 article.md：{e}"))
+pub fn agent_read(app: AppHandle, article_id: String, file: Option<String>) -> Result<String, String> {
+    let name = match file.as_deref() {
+        None | Some(ARTICLE_FILE) => ARTICLE_FILE,
+        Some(PROFILE_FILE) => PROFILE_FILE,
+        Some(other) => return Err(format!("不能读这个文件：{other}")),
+    };
+    let path = workspace(&app, &article_id)?.join(name);
+    std::fs::read_to_string(&path).map_err(|e| format!("读不了 {name}：{e}"))
 }
 
 #[tauri::command]
@@ -456,6 +513,32 @@ mod tests {
         assert!(sandbox < resume && args.iter().position(|a| a == "--json").unwrap() < resume);
         assert_eq!(args.last().unwrap(), "-");
         assert!(!args.iter().any(|a| a.contains("dangerously")));
+    }
+
+    #[test]
+    fn 附带文件只能写在_claude_目录或写作档案() {
+        assert!(safe_extra_path(".claude/skills/title/SKILL.md").is_some());
+        assert!(safe_extra_path("writer-profile.md").is_some());
+        assert!(safe_extra_path("article.md").is_none());
+        assert!(safe_extra_path("../x").is_none());
+        assert!(safe_extra_path(".claude/../../x").is_none());
+        assert!(safe_extra_path("/etc/passwd").is_none());
+        assert!(safe_extra_path("CLAUDE.md").is_none());
+    }
+
+    #[test]
+    fn 每轮重放_skill_和档案_删掉的不留() {
+        let dir = std::env::temp_dir().join(format!("luobo-agent-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = |p: &str, c: &str| ExtraFile { path: p.into(), content: c.into() };
+        sync_extras(&dir, &[file(".claude/skills/a/SKILL.md", "a"), file("writer-profile.md", "p")]).unwrap();
+        assert!(dir.join(".claude/skills/a/SKILL.md").exists());
+        sync_extras(&dir, &[file(".claude/skills/b/SKILL.md", "b")]).unwrap();
+        assert!(!dir.join(".claude/skills/a").exists());
+        assert!(!dir.join("writer-profile.md").exists());
+        assert!(sync_extras(&dir, &[file("../escape.md", "x")]).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

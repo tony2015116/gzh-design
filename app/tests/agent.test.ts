@@ -102,3 +102,55 @@ test('Electron 版启动参数和 Tauri 版一致：不给 shell、只能写工�
   assert.ok(!codex.some((arg) => arg.includes('dangerously')));
   assert.equal(safeId('../../etc'), 'etc');
 });
+
+test('Skill 和写作档案放进工作目录：目录名合法且不重名，参考资料不越界，档案可关', async () => {
+  const { buildExtras, buildGuide, skillPrompt, skillDirName } = await import('../src/features/agent/agentGuide');
+  const used = new Set<string>();
+  assert.equal(skillDirName('Title Maker!', used), 'title-maker');
+  assert.equal(skillDirName('title maker', used), 'title-maker-2', '重名加序号');
+  assert.equal(skillDirName('标题生成', used), 'skill', '纯中文名换成合法目录名');
+
+  const extras = buildExtras([
+    { id: 'a', name: '标题生成', displayName: '标题生成器', description: '拟 5 个标题', body: '按下面规则拟标题', output: 'panel', references: [{ path: '../../secret.md', text: 'ref' }, { path: 'refs/style.md', text: 'style' }] },
+    { id: 'b', name: 'polish', displayName: '润色', description: '改得更顺', body: '逐段润色', output: 'rewrite', references: [] },
+  ], '# 写作档案\n\n- 标题别用问句\n');
+
+  const paths = extras.files.map((file) => file.path);
+  assert.deepEqual(paths, [
+    '.claude/skills/skill/SKILL.md',
+    '.claude/skills/skill/secret.md',
+    '.claude/skills/skill/refs/style.md',
+    '.claude/skills/polish/SKILL.md',
+    'writer-profile.md',
+  ]);
+  assert.ok(paths.every((path) => !path.includes('..')));
+  const skillMd = extras.files[0].content;
+  assert.match(skillMd, /^---\nname: skill\ndescription: "「标题生成器」拟 5 个标题"\n---\n\n按下面规则拟标题/);
+
+  const guide = buildGuide(extras);
+  assert.match(guide, /「标题生成器」—— `\.claude\/skills\/skill\/SKILL\.md`.*写在回复里/);
+  assert.match(guide, /「润色」.*直接改 article\.md/);
+  assert.match(guide, /writer-profile\.md` 是作者长期的写作偏好/);
+  assert.match(guide, /只改 `article\.md`（以及下面说的 `writer-profile\.md`）/);
+
+  const off = buildExtras([], null);
+  assert.equal(off.files.length, 0);
+  assert.doesNotMatch(buildGuide(off), /writer-profile|作者的 Skill/, '没 Skill、档案关掉时不提');
+
+  assert.match(skillPrompt(extras.skills[0], ''), /不要改 article\.md/);
+  assert.match(skillPrompt(extras.skills[1], '语气轻松点'), /直接改 article\.md[\s\S]*另外：语气轻松点$/);
+});
+
+test('Electron 版：附带文件只能落在 .claude/ 或写作档案，每轮重放、删掉的不留', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { safeExtraPath, createAgent } = require('../desktop/agent.cjs') as {
+    safeExtraPath: (rel: string) => string | null;
+    createAgent: (options: { dataDir: string; send: () => void }) => unknown;
+  };
+  assert.ok(safeExtraPath('.claude/skills/a/SKILL.md'));
+  assert.ok(safeExtraPath('writer-profile.md'));
+  for (const bad of ['article.md', 'CLAUDE.md', '../x', '.claude/../../x', '/etc/passwd', 'C:\\x', '']) {
+    assert.equal(safeExtraPath(bad), null, bad);
+  }
+  assert.equal(typeof createAgent, 'function');
+});

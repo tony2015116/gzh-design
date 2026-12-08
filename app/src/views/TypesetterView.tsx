@@ -68,6 +68,8 @@ import { blockingIssues, imageSources, runPublishChecks } from '../features/publ
 import { WechatDraftModal } from '../features/publish/WechatDraftModal';
 import { FitToWidth } from '../features/preview/FitToWidth';
 import { AgentPanel } from '../features/agent/AgentPanel';
+import { getAgentBridge } from '../features/agent/agentBridge';
+import type { SkillSource } from '../features/agent/agentGuide';
 import { IllustrationJobPanel } from '../components/ui/IllustrationJobPanel';
 import { IllustrationPlanModal } from '../components/ui/IllustrationPlanModal';
 import { useIllustration } from '../features/illustration/useIllustration';
@@ -75,7 +77,7 @@ import { useSkills } from '../features/skills/useSkills';
 import { useWriterProfile } from '../features/profile/useWriterProfile';
 import { WriterProfileModal } from '../components/ui/WriterProfileModal';
 import { ProfileFeedback } from '../components/ui/ProfileFeedback';
-import { clearLearningBaseline, setLearningBaseline } from '../profile/writerProfile';
+import { clearLearningBaseline, loadProfile, saveProfileContent, setLearningBaseline } from '../profile/writerProfile';
 import { SkillCenterModal } from '../components/ui/SkillCenterModal';
 import { SkillResultModal } from '../components/ui/SkillResultModal';
 import { getSkillSource, importSkillFile, removeImportedSkill, saveSkillDraft, setImportedSkillOutput } from '../skills/registry';
@@ -134,6 +136,7 @@ function TypesetterView() {
   const [showHistory, setShowHistory] = useState(false);
   const [showDraftPush, setShowDraftPush] = useState(false);
   const [showAgent, setShowAgent] = useState(false);
+  const [agentSkillRequest, setAgentSkillRequest] = useState<{ id: string; nonce: number } | null>(null);
   const [draftSaveState, setDraftSaveState] = useState<'saving' | 'saved' | 'error'>('saving');
   const [previewWidth, setPreviewWidth] = useState<375 | 677>(375);
   const splitPane = useSplitPane();
@@ -385,6 +388,26 @@ function TypesetterView() {
     onMissingApiKey: () => setShowSettings(true),
     onRewriteResult: (result) => setPendingAiResult(result),
   });
+  // 「AI 助手」里的 Skill 和写作档案，Agent 每轮都带上
+  const agentSkills: SkillSource[] = skillRunner.skills.map((entry) => ({
+    id: entry.id,
+    name: entry.skill.name,
+    displayName: entry.skill.displayName,
+    description: entry.skill.description,
+    body: entry.skill.body,
+    output: entry.output,
+    references: entry.references,
+  }));
+  /** 桌面版没配 API 时，Skill 交给 Agent（本机的 Claude Code / Codex）去跑 */
+  const runSkillEntry = (entry: (typeof skillRunner.skills)[number]) => {
+    if (!apiKey.trim() && getAgentBridge()) {
+      if (!showAgent && studio) closeStudio();
+      setShowAgent(true);
+      setAgentSkillRequest({ id: entry.id, nonce: Date.now() });
+      return;
+    }
+    void skillRunner.runSkill(entry);
+  };
   const skillMenuItems = skillRunner.skills.length
     ? skillRunner.skills.map((entry) => ({
       key: `skill-${entry.id}`,
@@ -392,7 +415,7 @@ function TypesetterView() {
       hint: `${entry.output === 'rewrite' ? '改写全文' : '生成内容'}${entry.skill.description && entry.skill.description !== entry.skill.displayName ? ` · ${entry.skill.description}` : ''}`,
       icon: <Puzzle className={`mr-2.5 h-4 w-4 ${entry.output === 'rewrite' ? 'text-amber-500' : 'text-sky-500'} ${skillRunner.runningId === entry.id ? 'animate-pulse' : ''}`} />,
       disabled: skillRunner.runningId !== null,
-      onSelect: () => void skillRunner.runSkill(entry),
+      onSelect: () => runSkillEntry(entry),
     }))
     : [];
   const exportSkill = (entry: { id: string; skill: { displayName: string } }) => {
@@ -605,7 +628,7 @@ function TypesetterView() {
     { id: 'profile', group: 'AI 助手', label: '我的写作档案', keywords: 'xiezuo dangan profile', run: () => { writerProfile.refresh(); setShowWriterProfile(true); } },
     ...skillRunner.skills.map((entry) => ({
       id: `skill-${entry.id}`, group: '运行 Skill', label: entry.skill.displayName, keywords: `skill ${entry.skill.description ?? ''}`,
-      disabled: skillRunner.runningId !== null, run: () => void skillRunner.runSkill(entry),
+      disabled: skillRunner.runningId !== null, run: () => runSkillEntry(entry),
     })),
     ...[...customStyleSchemes, ...STYLE_SCHEMES].map((scheme) => ({
       id: `scheme-${scheme.id}`, group: '套用风格方案', label: scheme.name, keywords: `fangan scheme ${scheme.description}`, run: () => handleApplyStyleScheme(scheme),
@@ -975,8 +998,19 @@ function TypesetterView() {
           articleId={library.current.id}
           title={library.title}
           getMarkdown={() => latestMarkdown.current}
-          onApply={(next) => replaceMarkdownWithUndo(next, 'Agent 改写')}
+          onApply={(next) => {
+            replaceMarkdownWithUndo(next, 'Agent 改写');
+            // 和采用 AI 结果一样：发布前作者再改的地方，会被写作档案学走
+            setLearningBaseline(next, 'Agent 改写');
+          }}
           onClose={() => setShowAgent(false)}
+          skills={agentSkills}
+          getProfile={() => loadProfile().content}
+          onProfileChange={(content) => {
+            saveProfileContent(content, 'Agent 记下的偏好');
+            writerProfile.refresh();
+          }}
+          skillRequest={agentSkillRequest}
         />
       )}
       {studio && <PreviewPicker rootId="wechat-article-preview" onPick={handleStudioPick} onHover={setPickHover} />}
@@ -1038,6 +1072,7 @@ function TypesetterView() {
           getPreviewElement={() => document.getElementById('wechat-article-preview')}
           onSaveMeta={(patch) => void library.updateMeta(patch).catch(() => undefined)}
           onClose={() => setShowDraftPush(false)}
+          onPushed={() => writerProfile.learnFromEdits(latestMarkdown.current)}
         />
       )}
       {showHistory && (
@@ -1074,7 +1109,7 @@ function TypesetterView() {
           skills={skillRunner.skills}
           runningId={skillRunner.runningId}
           startWithCreate={showSkillCenter === 'create'}
-          onRun={(entry) => void skillRunner.runSkill(entry)}
+          onRun={(entry) => runSkillEntry(entry)}
           onSave={(draft, id) => {
             const entry = saveSkillDraft(draft, id);
             skillRunner.refresh();

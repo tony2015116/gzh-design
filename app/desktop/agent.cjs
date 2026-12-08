@@ -13,6 +13,8 @@ const readline = require('node:readline');
 const CLAUDE = 'claude';
 const CODEX = 'codex';
 const ARTICLE_FILE = 'article.md';
+const PROFILE_FILE = 'writer-profile.md';
+const SKILLS_DIR = path.join('.claude', 'skills');
 const isWin = process.platform === 'win32';
 
 /** macOS / Linux 从图形界面启动拿不到 shell 里的 PATH，借登录 shell 问一下 */
@@ -78,6 +80,29 @@ function buildArgs(kind, dir, resume) {
 
 const safeId = (id) => String(id || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80);
 
+/** 和 agent.rs 的 safe_extra_path 一致：只能是 .claude/ 下的相对路径，或者写作档案 */
+function safeExtraPath(rel) {
+  const text = String(rel || '');
+  if (!text || path.isAbsolute(text) || /^[a-zA-Z]:/.test(text)) return null;
+  const parts = text.split(/[\\/]+/).filter(Boolean);
+  if (!parts.length || parts.some((part) => part === '.' || part === '..')) return null;
+  if (parts[0] === '.claude' || (parts.length === 1 && parts[0] === PROFILE_FILE)) return path.join(...parts);
+  return null;
+}
+
+/** 每轮重放 Skill 和写作档案，作者删掉的不留在目录里 */
+function syncExtras(dir, files) {
+  fs.rmSync(path.join(dir, SKILLS_DIR), { recursive: true, force: true });
+  fs.rmSync(path.join(dir, PROFILE_FILE), { force: true });
+  for (const file of Array.isArray(files) ? files : []) {
+    const rel = safeExtraPath(file && file.path);
+    if (!rel) throw new Error(`不允许写这个位置：${file && file.path}`);
+    const target = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, String(file.content ?? ''), 'utf8');
+  }
+}
+
 function createAgent({ dataDir, send }) {
   const running = new Map();
   let seq = 1;
@@ -97,7 +122,7 @@ function createAgent({ dataDir, send }) {
   return {
     probe: () => [CLAUDE, CODEX].map((kind) => ({ kind, bin: resolveBin(kind) })),
 
-    run({ kind, articleId, markdown, guide, prompt, resume }) {
+    run({ kind, articleId, markdown, guide, prompt, resume, files }) {
       if (kind !== CLAUDE && kind !== CODEX) throw new Error(`不认识的 agent：${kind}`);
       if (!String(prompt || '').trim()) throw new Error('要说点什么它才知道改哪儿');
       const bin = resolveBin(kind);
@@ -107,6 +132,7 @@ function createAgent({ dataDir, send }) {
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, ARTICLE_FILE), String(markdown ?? ''), 'utf8');
       for (const name of ['CLAUDE.md', 'AGENTS.md']) fs.writeFileSync(path.join(dir, name), String(guide ?? ''), 'utf8');
+      syncExtras(dir, files);
 
       const env = { ...process.env, PATH: loginPath() };
       const strip = kind === CLAUDE
@@ -145,8 +171,10 @@ function createAgent({ dataDir, send }) {
       return { runId, dir };
     },
 
-    read(articleId) {
-      return fs.readFileSync(path.join(workspace(articleId), ARTICLE_FILE), 'utf8');
+    read(articleId, file) {
+      const name = !file || file === ARTICLE_FILE ? ARTICLE_FILE : file === PROFILE_FILE ? PROFILE_FILE : null;
+      if (!name) throw new Error(`不能读这个文件：${file}`);
+      return fs.readFileSync(path.join(workspace(articleId), name), 'utf8');
     },
 
     stop(runId) {
@@ -158,4 +186,4 @@ function createAgent({ dataDir, send }) {
   };
 }
 
-module.exports = { createAgent, buildArgs, safeId };
+module.exports = { createAgent, buildArgs, safeId, safeExtraPath };

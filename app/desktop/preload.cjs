@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('gzhDesktop', {
   agent: {
     probe: () => invoke('agent:probe'),
     run: (request) => invoke('agent:run', request),
-    read: (articleId) => invoke('agent:read', articleId),
+    read: (articleId, file) => invoke('agent:read', articleId, file),
     stop: (runId) => invoke('agent:stop', runId),
     onEvent: (callback) => {
       const listener = (_event, payload) => callback(payload);

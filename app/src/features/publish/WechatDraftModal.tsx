@@ -14,6 +14,8 @@ interface Props {
   getPreviewElement: () => HTMLElement | null;
   onSaveMeta: (patch: ArticleMeta & { title?: string }) => void;
   onClose: () => void;
+  /** 推送成功（发布的时刻：写作档案从作者对 AI 结果的修改里学习） */
+  onPushed?: () => void;
 }
 
 /** 推送时会拦下的正文问题（标题、作者、摘要在这个窗口里改，单独检查） */
@@ -27,7 +29,7 @@ function Counter({ value, max }: { value: string; max: number }) {
   return <span className={`text-[11px] ${count > max ? 'text-red-500' : 'text-gray-400'}`}>{count}/{max}</span>;
 }
 
-export function WechatDraftModal({ title: initialTitle, meta, images, report, getPreviewElement, onSaveMeta, onClose }: Props) {
+export function WechatDraftModal({ title: initialTitle, meta, images, report, getPreviewElement, onSaveMeta, onClose, onPushed }: Props) {
   const bridge = getWechatBridge();
   const [connected, setConnected] = useState(false);
   const [appId, setAppId] = useState('');
@@ -88,6 +90,7 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
       const pushed = await pushToDraftBox({ element, title, author, digest, sourceUrl, openComment, cover, draftMediaId: updating ? previousDraft : undefined, onProgress: setProgress });
       onSaveMeta({ draftMediaId: pushed.mediaId, draftAppId: appId, draftPushedAt: Date.now() });
       setResult(pushed);
+      onPushed?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

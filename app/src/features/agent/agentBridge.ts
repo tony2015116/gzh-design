@@ -22,7 +22,18 @@ export interface AgentRunRequest {
   prompt: string;
   /** 续接上一轮对话 */
   resume?: string;
+  /** 作者的 Skill（.claude/skills/…）和写作档案（writer-profile.md），每轮重放 */
+  files?: AgentFile[];
 }
+
+export interface AgentFile {
+  /** 相对工作目录的路径，只能在 .claude/ 下或者是 writer-profile.md */
+  path: string;
+  content: string;
+}
+
+/** 跑完能读回的文件 */
+export type AgentReadable = 'article.md' | 'writer-profile.md';
 
 export interface AgentRawEvent {
   runId: string;
@@ -34,7 +45,7 @@ export interface AgentRawEvent {
 export interface AgentBridge {
   probe(): Promise<Result<AgentInfo[]>>;
   run(request: AgentRunRequest): Promise<Result<{ runId: string; dir: string }>>;
-  read(articleId: string): Promise<Result<string>>;
+  read(articleId: string, file?: AgentReadable): Promise<Result<string>>;
   stop(runId: string): Promise<Result<void>>;
   /** 订阅输出，返回取消订阅 */
   onEvent(callback: (event: AgentRawEvent) => void): () => void;
