@@ -130,7 +130,7 @@ function createAgentBridge(): AgentBridge {
   return {
     probe: () => settle(() => invoke<AgentInfo[]>('agent_probe')),
     run: (request) => settle(() => invoke<{ runId: string; dir: string }>('agent_run', { request })),
-    read: (articleId) => settle(() => invoke<string>('agent_read', { articleId })),
+    read: (articleId, file) => settle(() => invoke<string>('agent_read', { articleId, file: file ?? null })),
     stop: (runId) => settle(() => invoke<void>('agent_stop', { runId })),
     onEvent: (callback) => {
       let off: (() => void) | null = null;

@@ -139,7 +139,7 @@ function registerAgentHandlers() {
   });
   handle('agent:probe', () => agent.probe());
   handle('agent:run', (request) => agent.run(request ?? {}));
-  handle('agent:read', (articleId) => agent.read(articleId));
+  handle('agent:read', (articleId, file) => agent.read(articleId, file));
   handle('agent:stop', (runId) => agent.stop(runId));
 }
 

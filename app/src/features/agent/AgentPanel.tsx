@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ArrowUp,
+  BookUser,
   Bot,
+  ChevronDown,
   Check,
   Copy,
   FileText,
@@ -12,13 +14,14 @@ import {
   Search,
   Square,
   SquareTerminal,
+  Wand2,
   Wrench,
   X,
 } from 'lucide-react';
 
 import { getAgentBridge, type AgentInfo, type AgentKind, type AgentRawEvent } from './agentBridge';
 import { diagnose, interpret, type Beat, type Diagnosis, type ToolAct } from './agentEvents';
-import { AGENT_GUIDE, withContext } from './agentGuide';
+import { buildExtras, buildGuide, skillPrompt, withContext, type AgentSkill, type SkillSource } from './agentGuide';
 import './agent-panel.css';
 
 /**
@@ -34,6 +37,7 @@ import './agent-panel.css';
 
 const KIND_KEY = 'gzh_agent_kind';
 const SESSIONS_KEY = 'gzh_agent_sessions';
+const PROFILE_ON_KEY = 'gzh_agent_profile_on';
 
 const AGENT_NAMES: Record<AgentKind, string> = { claude: 'Claude Code', codex: 'Codex' };
 const INSTALL: Record<AgentKind, string> = {
@@ -56,6 +60,9 @@ function loadSessions(): Sessions {
 function saveSessions(value: Sessions) {
   try { localStorage.setItem(SESSIONS_KEY, JSON.stringify(value)); } catch { /* 只在本次生效 */ }
 }
+function loadProfileOn(): boolean {
+  try { return localStorage.getItem(PROFILE_ON_KEY) !== '0'; } catch { return true; }
+}
 function loadKind(): AgentKind {
   try { return localStorage.getItem(KIND_KEY) === 'codex' ? 'codex' : 'claude'; } catch { return 'claude'; }
 }
@@ -73,6 +80,14 @@ interface Props {
   /** 用 agent 改好的正文替换编辑器内容（会先留撤销快照） */
   onApply: (markdown: string) => void;
   onClose: () => void;
+  /** 「AI 助手」里的 Skill：每轮放进工作目录，也能在面板里点名用 */
+  skills: SkillSource[];
+  /** 当前写作档案（Markdown） */
+  getProfile: () => string;
+  /** agent 往写作档案里加了偏好：存回档案 */
+  onProfileChange: (content: string) => void;
+  /** 从「AI 助手」菜单点了 Skill：打开面板并选中它（nonce 每次点都变） */
+  skillRequest?: { id: string; nonce: number } | null;
 }
 
 const TOOL_ICONS: Record<ToolAct, typeof FileText> = {
@@ -104,7 +119,7 @@ function CopyCommand({ command }: { command: string }) {
   );
 }
 
-export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose }: Props) {
+export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, skills, getProfile, onProfileChange, skillRequest }: Props) {
   const bridge = getAgentBridge();
   const [infos, setInfos] = useState<AgentInfo[] | null>(null);
   const [probing, setProbing] = useState(false);
@@ -114,6 +129,17 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose }: 
   const [draft, setDraft] = useState('');
   const [runId, setRunId] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  const [profileOn, setProfileOn] = useState(loadProfileOn);
+  const [skillId, setSkillId] = useState<string | null>(skillRequest?.id ?? null);
+  const [seenNonce, setSeenNonce] = useState(skillRequest?.nonce ?? 0);
+  const [skillMenu, setSkillMenu] = useState(false);
+  // 面板已经开着时又从菜单点了 Skill：渲染时同步选中（不在 effect 里 setState）
+  if (skillRequest && skillRequest.nonce !== seenNonce) {
+    setSeenNonce(skillRequest.nonce);
+    setSkillId(skillRequest.id);
+  }
+  /** 这一轮发出去时放进目录的写作档案，结束时比对有没有被改 */
+  const sentProfileRef = useRef<string | null>(null);
   const [sessions, setSessions] = useState<Sessions>(loadSessions);
 
   const seq = useRef(1);
@@ -129,6 +155,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose }: 
   const finishRef = useRef<(code: string) => void>(() => undefined);
 
   const running = runId !== null;
+  const chosenSkill = skillId ? skills.find((skill) => skill.id === skillId) ?? null : null;
   const installed = (k: AgentKind) => Boolean(infos?.find((info) => info.kind === k)?.bin);
   const session = sessions[articleId]?.kind === kind ? sessions[articleId] : undefined;
 
@@ -161,6 +188,16 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose }: 
     return () => { alive = false; };
   }, [bridge, applyProbe]);
   useEffect(() => { try { localStorage.setItem(KIND_KEY, kind); } catch { /* 忽略 */ } }, [kind]);
+
+  // Skill 菜单：点外面收起
+  useEffect(() => {
+    if (!skillMenu) return;
+    const close = (event: MouseEvent) => {
+      if (!(event.target as HTMLElement).closest?.('.ag-skill-wrap')) setSkillMenu(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [skillMenu]);
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
@@ -222,6 +259,15 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose }: 
     }
     if (stopped) push({ role: 'note', text: '已停止' });
     if (!bridge) return;
+    const sentProfile = sentProfileRef.current;
+    if (sentProfile !== null && !stopped) {
+      void bridge.read(articleId, 'writer-profile.md').then((result) => {
+        if (result.ok && result.data.trim() && result.data !== sentProfile) {
+          onProfileChange(result.data);
+          push({ role: 'note', text: '已把你说的偏好记进写作档案' });
+        }
+      });
+    }
     void bridge.read(articleId).then((result) => {
       if (!result.ok) return;
       const next = result.data;
@@ -241,11 +287,17 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose }: 
   });
 
   const send = async (text?: string) => {
-    const prompt = (text ?? draft).trim();
-    if (!bridge || !prompt || running || !installed(kind)) return;
+    const said = (text ?? draft).trim();
+    if (!bridge || (!said && !chosenSkill) || running || !installed(kind)) return;
+    const profile = profileOn ? getProfile() : null;
+    const extras = buildExtras(skills, profile);
+    const skill: AgentSkill | undefined = chosenSkill ? extras.skills.find((item) => item.id === chosenSkill.id) : undefined;
+    const prompt = skill ? skillPrompt(skill, said) : said;
     setDraft('');
+    setSkillId(null);
     setPending(null);
-    push({ role: 'you', text: prompt });
+    push({ role: 'you', text: skill ? `用「${skill.displayName}」${said ? `：${said}` : ''}` : said });
+    sentProfileRef.current = profile;
     evidenceRef.current = [];
     failedRef.current = false;
     earlyRef.current = [];
@@ -257,9 +309,10 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose }: 
       kind,
       articleId,
       markdown,
-      guide: AGENT_GUIDE,
+      guide: buildGuide(extras),
       prompt: withContext(prompt, title),
       resume: session?.id,
+      files: extras.files,
     });
     if (!result.ok) {
       setRunId(null);
@@ -366,6 +419,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose }: 
               <Bot size={26} className="ag-rest-icon" />
               <p className="ag-rest-title">让 {AGENT_NAMES[kind]} 改这篇</p>
               <p className="ag-rest-line">它会读当前正文，按你说的直接改好，结束后写回编辑器，可以撤销。只问问题时它只回答、不动文章。</p>
+              <p className="ag-rest-line">「AI 助手」里的 Skill 和写作档案它都能用：点下面的「Skill」点名用哪个；说「以后…」它会记进写作档案。</p>
               <p className="ag-rest-line ag-quiet">运行的是你电脑上的 {kind === 'claude' ? 'claude' : 'codex'}，用你自己的账号；它只能改这篇文章的副本，碰不到别的文件。</p>
             </div>
           )
@@ -418,25 +472,74 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose }: 
           </div>
         )}
         <div className="ag-box">
+          {chosenSkill && (
+            <div className="ag-chosen">
+              <Wand2 size={12} />
+              <span>用 Skill「{chosenSkill.displayName}」</span>
+              <em>{chosenSkill.output === 'rewrite' ? '直接改文章' : '结果写在回复里'}</em>
+              <button type="button" onClick={() => setSkillId(null)} aria-label="不用这个 Skill"><X size={12} /></button>
+            </div>
+          )}
           <textarea
             ref={inputRef}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onKeyDown}
-            placeholder={currentMissing ? `先装好 ${AGENT_NAMES[kind]}` : session ? '接着说…' : '想让它怎么改？'}
+            placeholder={currentMissing ? `先装好 ${AGENT_NAMES[kind]}` : chosenSkill ? '还有什么要补充的？（可以不写，直接发送）' : session ? '接着说…' : '想让它怎么改？'}
             disabled={currentMissing}
             rows={3}
             aria-label="给 agent 的指令"
           />
           <div className="ag-box-foot">
-            <span className="ag-context" title="这轮会告诉它你正在改这篇">
-              <FileText size={11} />{title || '未命名文章'}
-            </span>
+            <div className="ag-skill-wrap">
+              <button
+                type="button"
+                className={`ag-chip${skillMenu ? ' is-on' : ''}`}
+                onClick={() => setSkillMenu((open) => !open)}
+                disabled={currentMissing}
+                aria-expanded={skillMenu}
+                title={skills.length ? '点名用「AI 助手」里的某个 Skill' : '还没有 Skill：在「AI 助手 → Skill 中心」里添加'}
+              >
+                <Wand2 size={11} />Skill<ChevronDown size={10} />
+              </button>
+              {skillMenu && (
+                <div className="ag-skill-menu" role="menu">
+                  {skills.length ? skills.map((skill) => (
+                    <button
+                      key={skill.id}
+                      type="button"
+                      role="menuitem"
+                      className={skill.id === skillId ? 'is-on' : ''}
+                      onClick={() => { setSkillId(skill.id); setSkillMenu(false); inputRef.current?.focus(); }}
+                    >
+                      <strong>{skill.displayName}</strong>
+                      <span>{skill.description}</span>
+                      <em>{skill.output === 'rewrite' ? '改文章' : '回复'}</em>
+                    </button>
+                  )) : (
+                    <div className="ag-skill-empty">还没有 Skill。在「AI 助手 → Skill 中心」里新建或导入，这里就能用；Agent 每轮也都能看到它们。</div>
+                  )}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              className={`ag-chip${profileOn ? ' is-on' : ''}`}
+              aria-pressed={profileOn}
+              onClick={() => {
+                const next = !profileOn;
+                setProfileOn(next);
+                try { localStorage.setItem(PROFILE_ON_KEY, next ? '1' : '0'); } catch { /* 只在本次生效 */ }
+              }}
+              title={profileOn ? '按你的写作档案来写；你说「以后…」时它会记进档案。点一下关掉' : '这几轮不参考写作档案'}
+            >
+              <BookUser size={11} />写作档案
+            </button>
             {session && <span className="ag-context" title="会接着这篇之前的对话">接着聊</span>}
             {running ? (
               <button type="button" className="ag-send is-stop" onClick={stop} disabled={runId === 'starting'} aria-label="停止"><Square size={11} fill="currentColor" /></button>
             ) : (
-              <button type="button" className="ag-send" onClick={() => void send()} disabled={!draft.trim() || currentMissing} aria-label="发送（Enter）" title="发送（Enter，Shift+Enter 换行）"><ArrowUp size={14} /></button>
+              <button type="button" className="ag-send" onClick={() => void send()} disabled={(!draft.trim() && !chosenSkill) || currentMissing} aria-label="发送（Enter）" title="发送（Enter，Shift+Enter 换行）"><ArrowUp size={14} /></button>
             )}
           </div>
         </div>
