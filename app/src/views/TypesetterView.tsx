@@ -8,7 +8,6 @@ import {
   FolderOpen,
   Globe,
   ImageDown,
-  ImagePlus,
   Monitor,
   Pencil,
   Plus,
@@ -16,8 +15,8 @@ import {
   Send,
   Smartphone,
   Sparkles,
+  Bot,
   Undo2,
-  Wand2,
 } from 'lucide-react';
 
 import { getAITypesetMarkdown } from '../ai/formatter';
@@ -67,6 +66,8 @@ import type { Article, ArticleVersion } from '../features/library/libraryModel';
 import { PublishCheck } from '../features/publish/PublishCheck';
 import { blockingIssues, imageSources, runPublishChecks } from '../features/publish/publishChecks';
 import { WechatDraftModal } from '../features/publish/WechatDraftModal';
+import { FitToWidth } from '../features/preview/FitToWidth';
+import { AgentPanel } from '../features/agent/AgentPanel';
 import { IllustrationJobPanel } from '../components/ui/IllustrationJobPanel';
 import { IllustrationPlanModal } from '../components/ui/IllustrationPlanModal';
 import { useIllustration } from '../features/illustration/useIllustration';
@@ -132,6 +133,7 @@ function TypesetterView() {
   const [urlImportTarget, setUrlImportTarget] = useState<{ folderId?: string } | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [showDraftPush, setShowDraftPush] = useState(false);
+  const [showAgent, setShowAgent] = useState(false);
   const [draftSaveState, setDraftSaveState] = useState<'saving' | 'saved' | 'error'>('saving');
   const [previewWidth, setPreviewWidth] = useState<375 | 677>(375);
   const splitPane = useSplitPane();
@@ -232,6 +234,8 @@ function TypesetterView() {
     if (next.linkFootnotes !== linkFootnotes) setLinkFootnotes(next.linkFootnotes);
   };
   const openStudio = (section?: StudioSectionId) => {
+    // 「自己调」和 Agent 面板占同一个位置
+    setShowAgent(false);
     if (!studio) {
       setStudio({ origin: studioValue, startId: editingScheme?.id ?? activeStyleScheme?.id, sidebarWasOpen: sidebarOpen });
       // 三栏（编辑、预览、自己调）已经很挤，先收起文章栏，关掉自己调时再放回来
@@ -243,6 +247,10 @@ function TypesetterView() {
     if (studio?.sidebarWasOpen) setSidebarOpenState(true);
     setStudio(null);
     setStudioPick(null);
+  };
+  const toggleAgent = () => {
+    if (!showAgent && studio) closeStudio();
+    setShowAgent(!showAgent);
   };
   const handleStudioPick = useCallback((section: StudioSectionId) => setStudioPick({ section, at: Date.now() }), []);
   const startStudioFrom = (scheme: StyleScheme) => {
@@ -577,6 +585,7 @@ function TypesetterView() {
     { id: 'publish', group: '操作', label: '推送到公众号草稿箱', hint: shortcutHint('publish'), keywords: 'tuisong caogao publish draft', run: () => setShowDraftPush(true) },
     { id: 'export', group: '操作', label: '导出图片（长图、切片、封面、小红书）', hint: shortcutHint('exportImage'), keywords: 'daochu export changtu', run: () => setShowImageExportPanel(true) },
     { id: 'ai-typeset', group: '操作', label: 'AI 一键排版', hint: shortcutHint('aiTypeset'), keywords: 'ai paiban', disabled: isTypesetting, run: () => void handleAITypeset() },
+    { id: 'agent', group: 'AI 助手', label: showAgent ? '收起 Agent 面板' : '打开 Agent（Claude Code / Codex）', keywords: 'agent claude codex daili', run: toggleAgent },
     { id: 'illustrate', group: '操作', label: '智能配图', keywords: 'peitu illustration', disabled: illustration.isPlanning, run: () => void illustration.requestPlan() },
     ...(undoSnapshot ? [{ id: 'undo-replace', group: '操作', label: `撤销：${undoSnapshot.label}`, keywords: 'chexiao undo', run: handleUndoReplace }] : []),
     { id: 'new', group: '文章', label: '新建文章', hint: shortcutHint('newArticle'), keywords: 'xinjian new', run: () => void createArticle() },
@@ -615,6 +624,7 @@ function TypesetterView() {
       <WorkbenchShell
         draftState={draftSaveState}
         sidebar={{ open: sidebarOpen, onToggle: openLibrary }}
+        onFocusChange={(focus) => { if (focus) setSidebarOpenState(false); }}
         title={(
           <button className="wb-title-button" onClick={openLibrary} title={`${sidebarOpen ? '收起' : '打开'}左侧文章栏（${shortcutHint('library')}）`} aria-label={`当前文章：${library.title}，${sidebarOpen ? '收起' : '打开'}文章栏`}>
             <span>{library.title}</span><ChevronDown size={14} />
@@ -625,6 +635,16 @@ function TypesetterView() {
         onCommand={() => setShowPalette(true)}
         onHelp={() => setShowCheatsheet(true)}
         actions={(<>
+          <button
+            type="button"
+            onClick={toggleAgent}
+            className={`wb-button wb-agent-button${showAgent ? ' is-on' : ''}`}
+            aria-pressed={showAgent}
+            title="让本机的 Claude Code 或 Codex 直接改这篇（桌面版）"
+          >
+            <Bot className="h-4 w-4" />
+            Agent
+          </button>
           <HeaderMenu
             label="AI 助手"
             icon={<Sparkles className="mr-1.5 h-4 w-4 wb-ai-icon" />}
@@ -639,23 +659,6 @@ function TypesetterView() {
                 hint: skillMenuItems.length ? undefined : '把常让 AI 做的事写成 Skill，一点就能用',
                 icon: <Plus className="mr-2.5 h-4 w-4 text-emerald-600" />,
                 onSelect: () => setShowSkillCenter('create'),
-              },
-              { key: 'sec-layout', section: '排版与配图' },
-              {
-                key: 'ai-typeset',
-                label: isTypesetting ? 'AI 排版中…' : 'AI 一键排版',
-                hint: '自动拆小标题、加粗、加组件',
-                icon: <Wand2 className={`mr-2.5 h-4 w-4 text-amber-500 ${isTypesetting ? 'animate-spin' : ''}`} />,
-                disabled: isTypesetting,
-                onSelect: () => void handleAITypeset(),
-              },
-              {
-                key: 'illustration-plan',
-                label: illustration.isPlanning ? '分析配图中…' : '智能配图',
-                hint: '找出该配图的位置并生成',
-                icon: <ImagePlus className={`mr-2.5 h-4 w-4 text-sky-500 ${illustration.isPlanning ? 'animate-pulse' : ''}`} />,
-                disabled: illustration.isPlanning,
-                onSelect: () => void illustration.requestPlan(),
               },
               { key: 'sec-mine', section: '我的' },
               {
@@ -680,9 +683,9 @@ function TypesetterView() {
             ]}
           />
           <div className="wb-split-button">
-            <button onClick={handleCopy} className="wb-button wb-primary-button" title={`复制到公众号（${shortcutHint('copy')}）`}>
-              <Copy className="h-4 w-4" />
-              复制到公众号
+            <button onClick={() => setShowDraftPush(true)} className="wb-button wb-primary-button" title="图片自动上传，直接推进公众号草稿箱（不会群发）">
+              <Send className="h-4 w-4" />
+              推草稿
             </button>
             <HeaderMenu
               label=""
@@ -691,11 +694,11 @@ function TypesetterView() {
               menuClassName="w-64"
               items={[
                 {
-                  key: 'push-draft',
-                  label: '推送到公众号草稿箱',
-                  hint: '图片自动上传，不用复制粘贴（桌面版）',
-                  icon: <Send className="mr-2.5 h-4 w-4 text-emerald-600" />,
-                  onSelect: () => setShowDraftPush(true),
+                  key: 'copy',
+                  label: '复制到公众号',
+                  hint: `复制富文本，去公众号编辑器粘贴（${shortcutHint('copy')}）`,
+                  icon: <Copy className="mr-2.5 h-4 w-4 text-emerald-600" />,
+                  onSelect: () => void handleCopy(),
                 },
                 {
                   key: 'export-image',
@@ -925,6 +928,7 @@ function TypesetterView() {
               onScroll={handlePreviewScroll}
               className="wb-preview-scroll"
             >
+              <FitToWidth width={previewWidth}>
               <div
                 style={{ width: `${previewWidth}px`, margin: '0 auto' }}
                 data-preview-frame
@@ -944,6 +948,7 @@ function TypesetterView() {
                 sourceAnchors
               />
               </div>
+              </FitToWidth>
             </div>
           )}
         </section>
@@ -962,6 +967,16 @@ function TypesetterView() {
           onSaveAs={(name) => { const scheme = handleSaveAsStyleScheme(name); rebaseStudio(scheme.id); }}
           onSniff={() => setShowSniff(true)}
           onClose={closeStudio}
+        />
+      )}
+      {showAgent && library.current && (
+        <AgentPanel
+          key={library.current.id}
+          articleId={library.current.id}
+          title={library.title}
+          getMarkdown={() => latestMarkdown.current}
+          onApply={(next) => replaceMarkdownWithUndo(next, 'Agent 改写')}
+          onClose={() => setShowAgent(false)}
         />
       )}
       {studio && <PreviewPicker rootId="wechat-article-preview" onPick={handleStudioPick} onHover={setPickHover} />}

@@ -1,0 +1,446 @@
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  ArrowUp,
+  Bot,
+  Check,
+  Copy,
+  FileText,
+  Globe,
+  Pencil,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Square,
+  SquareTerminal,
+  Wrench,
+  X,
+} from 'lucide-react';
+
+import { getAgentBridge, type AgentInfo, type AgentKind, type AgentRawEvent } from './agentBridge';
+import { diagnose, interpret, type Beat, type Diagnosis, type ToolAct } from './agentEvents';
+import { AGENT_GUIDE, withContext } from './agentGuide';
+import './agent-panel.css';
+
+/**
+ * Agent 面板：在右侧和本机的 Claude Code / Codex 对话，让它直接改这篇文章。
+ * 交互参考 Mars 编辑器的 Agent 面板（whyubel1eve/Mars-Editor-APP，MIT License）。
+ *
+ * 一轮的流程：当前正文写进这篇文章的工作目录（article.md）→ CLI 在里面读、改 →
+ * 结束后读回来。编辑器里的正文在这期间没被动过，就直接替换（留快照，可在「AI 助手」里撤销）；
+ * 动过的话不覆盖，等作者点「采用」。
+ *
+ * 外层用文章 id 做 key：换文章时面板整个重建，时间线自然清空（会话 id 按文章记着，回来还能接着聊）。
+ */
+
+const KIND_KEY = 'gzh_agent_kind';
+const SESSIONS_KEY = 'gzh_agent_sessions';
+
+const AGENT_NAMES: Record<AgentKind, string> = { claude: 'Claude Code', codex: 'Codex' };
+const INSTALL: Record<AgentKind, string> = {
+  claude: 'npm install -g @anthropic-ai/claude-code',
+  codex: 'npm install -g @openai/codex',
+};
+
+const SEED_PROMPTS = [
+  '通读一遍，指出啰嗦的段落',
+  '给这篇拟三个公众号标题',
+  '把开头改得更抓人一点',
+  '按萝卜语法补上小标题和重点',
+];
+
+type Sessions = Record<string, { kind: AgentKind; id: string }>;
+
+function loadSessions(): Sessions {
+  try { return JSON.parse(localStorage.getItem(SESSIONS_KEY) || '{}') as Sessions; } catch { return {}; }
+}
+function saveSessions(value: Sessions) {
+  try { localStorage.setItem(SESSIONS_KEY, JSON.stringify(value)); } catch { /* 只在本次生效 */ }
+}
+function loadKind(): AgentKind {
+  try { return localStorage.getItem(KIND_KEY) === 'codex' ? 'codex' : 'claude'; } catch { return 'claude'; }
+}
+
+interface Entry extends Beat {
+  id: number;
+  fail?: Diagnosis;
+}
+
+interface Props {
+  articleId: string;
+  title: string;
+  /** 最新正文（发出去时读一次，结束时再读一次判断作者有没有动过） */
+  getMarkdown: () => string;
+  /** 用 agent 改好的正文替换编辑器内容（会先留撤销快照） */
+  onApply: (markdown: string) => void;
+  onClose: () => void;
+}
+
+const TOOL_ICONS: Record<ToolAct, typeof FileText> = {
+  read: FileText,
+  edit: Pencil,
+  search: Search,
+  web: Globe,
+  run: SquareTerminal,
+  other: Wrench,
+};
+
+function CopyCommand({ command }: { command: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className="ag-cmd"
+      title="复制命令"
+      onClick={() => {
+        void navigator.clipboard?.writeText(command).then(() => {
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1400);
+        });
+      }}
+    >
+      <code>{command}</code>
+      {copied ? <Check size={12} /> : <Copy size={12} />}
+    </button>
+  );
+}
+
+export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose }: Props) {
+  const bridge = getAgentBridge();
+  const [infos, setInfos] = useState<AgentInfo[] | null>(null);
+  const [probing, setProbing] = useState(false);
+  const [kind, setKind] = useState<AgentKind>(loadKind);
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [live, setLive] = useState('');
+  const [draft, setDraft] = useState('');
+  const [runId, setRunId] = useState<string | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<Sessions>(loadSessions);
+
+  const seq = useRef(1);
+  const runRef = useRef<string | null>(null);
+  const sentRef = useRef('');
+  const evidenceRef = useRef<string[]>([]);
+  const failedRef = useRef(false);
+  const liveRef = useRef('');
+  /** run() 返回 runId 之前就到的事件先存着 */
+  const earlyRef = useRef<AgentRawEvent[]>([]);
+  const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const finishRef = useRef<(code: string) => void>(() => undefined);
+
+  const running = runId !== null;
+  const installed = (k: AgentKind) => Boolean(infos?.find((info) => info.kind === k)?.bin);
+  const session = sessions[articleId]?.kind === kind ? sessions[articleId] : undefined;
+
+  const push = useCallback((beat: Beat & { fail?: Diagnosis }) => {
+    setEntries((list) => [...list, { ...beat, id: seq.current++ }]);
+  }, []);
+
+  const applyProbe = useCallback((list: AgentInfo[]) => {
+    setInfos(list);
+    // 默认选中的没装、另一个装了：自动换过去
+    const has = (k: AgentKind) => Boolean(list.find((info) => info.kind === k)?.bin);
+    setKind((current) => {
+      const other: AgentKind = current === 'claude' ? 'codex' : 'claude';
+      return !has(current) && has(other) ? other : current;
+    });
+  }, []);
+
+  const probe = async () => {
+    if (!bridge) return;
+    setProbing(true);
+    const result = await bridge.probe();
+    setProbing(false);
+    if (result.ok) applyProbe(result.data);
+  };
+
+  useEffect(() => {
+    if (!bridge) return;
+    let alive = true;
+    void bridge.probe().then((result) => { if (alive && result.ok) applyProbe(result.data); });
+    return () => { alive = false; };
+  }, [bridge, applyProbe]);
+  useEffect(() => { try { localStorage.setItem(KIND_KEY, kind); } catch { /* 忽略 */ } }, [kind]);
+
+  useEffect(() => {
+    logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
+  }, [entries, live, pending]);
+
+  const sealLive = useCallback((text?: string) => {
+    const final = (text ?? liveRef.current).trim();
+    liveRef.current = '';
+    setLive('');
+    if (final) push({ role: 'agent', text: final });
+  }, [push]);
+
+  const handle = useCallback((event: AgentRawEvent) => {
+    const result = interpret(event);
+    if (result.delta) {
+      liveRef.current += result.delta;
+      setLive(liveRef.current);
+    }
+    if (result.live !== undefined) {
+      liveRef.current = result.live;
+      setLive(result.live);
+    }
+    if (result.seal !== undefined) sealLive(result.seal);
+    if (result.beats.length) {
+      if (liveRef.current) sealLive();
+      result.beats.forEach(push);
+    }
+    if (result.sessionId) {
+      setSessions((all) => {
+        const next = { ...all, [articleId]: { kind: event.kind, id: result.sessionId! } };
+        saveSessions(next);
+        return next;
+      });
+    }
+    if (result.evidence) evidenceRef.current.push(result.evidence);
+    if (result.failed) failedRef.current = true;
+    if (result.exitCode !== undefined) finishRef.current(result.exitCode);
+  }, [articleId, push, sealLive]);
+
+  // 订阅一次；只处理当前这一轮的事件
+  useEffect(() => {
+    if (!bridge) return;
+    return bridge.onEvent((event) => {
+      if (!runRef.current) { earlyRef.current.push(event); return; }
+      if (event.runId === runRef.current) handle(event);
+    });
+  }, [bridge, handle]);
+
+  // 每次渲染后更新「结束一轮」要做的事（要读到最新的 kind / articleId / getMarkdown）
+  useEffect(() => {
+  finishRef.current = (code: string) => {
+    const stopped = code === 'stopped';
+    if (liveRef.current) sealLive();
+    runRef.current = null;
+    setRunId(null);
+    const kindNow = kind;
+    if (!stopped && (failedRef.current || (code !== '0' && code !== ''))) {
+      push({ role: 'fail', text: '', fail: diagnose(kindNow, evidenceRef.current, code) });
+    }
+    if (stopped) push({ role: 'note', text: '已停止' });
+    if (!bridge) return;
+    void bridge.read(articleId).then((result) => {
+      if (!result.ok) return;
+      const next = result.data;
+      if (next === sentRef.current) {
+        if (!stopped) push({ role: 'note', text: '正文没有改动' });
+        return;
+      }
+      // 停下来的那一轮可能只改了一半，不自动替换
+      if (!stopped && getMarkdown() === sentRef.current) {
+        onApply(next);
+        push({ role: 'note', text: '已把改动写回编辑器（「AI 助手」菜单里可以撤销）' });
+      } else {
+        setPending(next);
+      }
+    });
+  };
+  });
+
+  const send = async (text?: string) => {
+    const prompt = (text ?? draft).trim();
+    if (!bridge || !prompt || running || !installed(kind)) return;
+    setDraft('');
+    setPending(null);
+    push({ role: 'you', text: prompt });
+    evidenceRef.current = [];
+    failedRef.current = false;
+    earlyRef.current = [];
+    const markdown = getMarkdown();
+    sentRef.current = markdown;
+    runRef.current = null;
+    setRunId('starting');
+    const result = await bridge.run({
+      kind,
+      articleId,
+      markdown,
+      guide: AGENT_GUIDE,
+      prompt: withContext(prompt, title),
+      resume: session?.id,
+    });
+    if (!result.ok) {
+      setRunId(null);
+      push({ role: 'fail', text: '', fail: { title: `${AGENT_NAMES[kind]} 没能启动`, hint: result.error } });
+      return;
+    }
+    runRef.current = result.data.runId;
+    setRunId(result.data.runId);
+    const early = earlyRef.current.filter((event) => event.runId === result.data.runId);
+    earlyRef.current = [];
+    early.forEach(handle);
+  };
+
+  const stop = () => {
+    if (bridge && runRef.current) void bridge.stop(runRef.current);
+  };
+
+  const newConversation = () => {
+    setSessions((all) => {
+      const next = { ...all };
+      delete next[articleId];
+      saveSessions(next);
+      return next;
+    });
+    setEntries([]);
+    setLive('');
+    setPending(null);
+    inputRef.current?.focus();
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void send();
+    }
+  };
+
+  /* ---------------- 渲染 ---------------- */
+
+  const head = (
+    <div className="ag-head">
+      <span className="ag-title"><Bot size={15} />Agent</span>
+      {bridge && (
+        <div className="ag-seg" role="radiogroup" aria-label="选择 agent" style={{ ['--seg-i' as string]: kind === 'claude' ? 0 : 1 }}>
+          {(['claude', 'codex'] as AgentKind[]).map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={kind === k}
+              className={kind === k ? 'is-on' : ''}
+              disabled={running}
+              title={infos && !installed(k) ? `${AGENT_NAMES[k]} 没装` : AGENT_NAMES[k]}
+              onClick={() => setKind(k)}
+            >
+              {k === 'claude' ? 'Claude' : 'Codex'}
+              {infos && !installed(k) && <span className="ag-off" aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
+      )}
+      <button type="button" className="ag-icon" onClick={newConversation} disabled={running} title="新对话（忘掉这篇之前聊过的）" aria-label="新对话">
+        <RotateCcw size={14} />
+      </button>
+      <button type="button" className="ag-icon" onClick={onClose} title="收起" aria-label="收起 Agent 面板"><X size={15} /></button>
+    </div>
+  );
+
+  if (!bridge) {
+    return (
+      <aside className="agent-panel" aria-label="Agent">
+        {head}
+        <div className="ag-rest">
+          <Bot size={26} className="ag-rest-icon" />
+          <p className="ag-rest-title">Agent 需要桌面版</p>
+          <p className="ag-rest-line">它会在你电脑上运行已经装好、已经登录的 Claude Code 或 Codex，直接改这篇文章。网页里没法启动本机程序，请用萝卜排版桌面版。</p>
+        </div>
+      </aside>
+    );
+  }
+
+  const nothingInstalled = infos !== null && !installed('claude') && !installed('codex');
+  const currentMissing = infos !== null && !installed(kind);
+
+  return (
+    <aside className="agent-panel" aria-label="Agent">
+      {head}
+
+      <div className="ag-log" ref={logRef} aria-live="polite">
+        {entries.length === 0 && !live && (
+          currentMissing ? (
+            <div className="ag-rest">
+              <Bot size={26} className="ag-rest-icon" />
+              <p className="ag-rest-title">{nothingInstalled ? '还没装 Claude Code 或 Codex' : `没找到 ${AGENT_NAMES[kind]}`}</p>
+              <p className="ag-rest-line">Agent 用的是你电脑上的命令行工具和你自己的账号，萝卜不另收费。在终端里装好、登录一次：</p>
+              <CopyCommand command={INSTALL[kind]} />
+              <p className="ag-rest-line">装完运行一次 <code>{kind === 'claude' ? 'claude' : 'codex login'}</code> 登录，再点：</p>
+              <button type="button" className="ag-btn" onClick={() => void probe()} disabled={probing}>
+                <RefreshCw size={13} className={probing ? 'ag-spin' : ''} />重新检测
+              </button>
+            </div>
+          ) : (
+            <div className="ag-rest">
+              <Bot size={26} className="ag-rest-icon" />
+              <p className="ag-rest-title">让 {AGENT_NAMES[kind]} 改这篇</p>
+              <p className="ag-rest-line">它会读当前正文，按你说的直接改好，结束后写回编辑器，可以撤销。只问问题时它只回答、不动文章。</p>
+              <p className="ag-rest-line ag-quiet">运行的是你电脑上的 {kind === 'claude' ? 'claude' : 'codex'}，用你自己的账号；它只能改这篇文章的副本，碰不到别的文件。</p>
+            </div>
+          )
+        )}
+
+        {entries.map((entry) => {
+          if (entry.role === 'you') return <div key={entry.id} className="ag-you">{entry.text}</div>;
+          if (entry.role === 'agent') return <div key={entry.id} className="ag-say">{entry.text}</div>;
+          if (entry.role === 'note') return <div key={entry.id} className="ag-note">{entry.text}</div>;
+          if (entry.role === 'fail' && entry.fail) {
+            return (
+              <div key={entry.id} className="ag-fail" role="alert">
+                <strong>{entry.fail.title}</strong>
+                <span>{entry.fail.hint}</span>
+                {entry.fail.command && <CopyCommand command={entry.fail.command} />}
+              </div>
+            );
+          }
+          const Icon = TOOL_ICONS[entry.act ?? 'other'];
+          return (
+            <div key={entry.id} className={`ag-tool${entry.bad ? ' is-bad' : ''}`} title={entry.text}>
+              <Icon size={12} className="ag-tool-icon" />
+              <span className="ag-tool-verb">{entry.verb}</span>
+              <span className="ag-tool-target">{entry.text}</span>
+            </div>
+          );
+        })}
+
+        {live && <div className="ag-say is-live">{live}</div>}
+        {running && !live && <div className="ag-working"><span /><span /><span /></div>}
+
+        {pending !== null && (
+          <div className="ag-pending">
+            <strong>它改好了，但还没写回编辑器</strong>
+            <span>这期间你自己也改过正文，或者这轮是中途停下的。采用会用它的版本替换整篇（可以撤销）。</span>
+            <div className="ag-pending-acts">
+              <button type="button" className="ag-btn is-primary" onClick={() => { onApply(pending); setPending(null); push({ role: 'note', text: '已采用它的版本（可以撤销）' }); }}>采用</button>
+              <button type="button" className="ag-btn" onClick={() => setPending(null)}>不要</button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="ag-composer">
+        {entries.length === 0 && !running && !currentMissing && (
+          <div className="ag-seeds">
+            {SEED_PROMPTS.map((seed) => (
+              <button key={seed} type="button" className="ag-seed" onClick={() => { setDraft(seed); inputRef.current?.focus(); }}>{seed}</button>
+            ))}
+          </div>
+        )}
+        <div className="ag-box">
+          <textarea
+            ref={inputRef}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={onKeyDown}
+            placeholder={currentMissing ? `先装好 ${AGENT_NAMES[kind]}` : session ? '接着说…' : '想让它怎么改？'}
+            disabled={currentMissing}
+            rows={3}
+            aria-label="给 agent 的指令"
+          />
+          <div className="ag-box-foot">
+            <span className="ag-context" title="这轮会告诉它你正在改这篇">
+              <FileText size={11} />{title || '未命名文章'}
+            </span>
+            {session && <span className="ag-context" title="会接着这篇之前的对话">接着聊</span>}
+            {running ? (
+              <button type="button" className="ag-send is-stop" onClick={stop} disabled={runId === 'starting'} aria-label="停止"><Square size={11} fill="currentColor" /></button>
+            ) : (
+              <button type="button" className="ag-send" onClick={() => void send()} disabled={!draft.trim() || currentMissing} aria-label="发送（Enter）" title="发送（Enter，Shift+Enter 换行）"><ArrowUp size={14} /></button>
+            )}
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+}

@@ -44,7 +44,7 @@ export interface DesktopWebBridge {
 
 declare global {
   interface Window {
-    gzhDesktop?: { wechat?: WechatBridge; web?: DesktopWebBridge };
+    gzhDesktop?: { wechat?: WechatBridge; web?: DesktopWebBridge; agent?: import('../features/agent/agentBridge').AgentBridge };
   }
 }
 
