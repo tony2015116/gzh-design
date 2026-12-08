@@ -209,7 +209,7 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
               <button type="button" onClick={startCreate} className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700"><FilePlus2 className="h-3.5 w-3.5" />新建第一个 Skill</button>
             </div>
           )}
-          <p className="mt-4 text-[11px] leading-5 text-slate-400">排版和智能配图是软件自带的功能，在「AI 助手」菜单里，不需要在这里添加。</p>
+          <p className="mt-4 text-[11px] leading-5 text-slate-400">AI 一键排版和智能配图是软件自带的功能，在命令面板（Ctrl/⌘ K）里搜索就能用，不需要在这里添加。</p>
         </div>
 
         <div className="border-t border-slate-200 bg-white px-6 py-4">

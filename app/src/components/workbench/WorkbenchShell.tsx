@@ -16,11 +16,16 @@ interface WorkbenchShellProps {
   onCommand?: () => void;
   /** 左侧文章栏的开关 */
   sidebar?: { open: boolean; onToggle: () => void };
+  /** 进入 / 退出专注全屏时通知外层（进入时把文章栏收起来，不挡写作区） */
+  onFocusChange?: (focus: boolean) => void;
 }
 
-export function WorkbenchShell({ children, actions, title, onHistory, draftState, onSettings, onHelp, onCommand, sidebar }: WorkbenchShellProps) {
+export function WorkbenchShell({ children, actions, title, onHistory, draftState, onSettings, onHelp, onCommand, sidebar, onFocusChange }: WorkbenchShellProps) {
   const [focusMode, setFocusMode] = useState(false);
   const [focusBusy, setFocusBusy] = useState(false);
+  const onFocusChangeRef = useRef(onFocusChange);
+  useEffect(() => { onFocusChangeRef.current = onFocusChange; });
+  useEffect(() => { onFocusChangeRef.current?.(focusMode); }, [focusMode]);
   const focusRequestedRef = useRef(false);
   const ownsFullscreenRef = useRef(false);
   const leaveFocus = useCallback(async () => {

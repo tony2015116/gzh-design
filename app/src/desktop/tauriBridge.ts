@@ -11,10 +11,12 @@
  * - 文件下载：<a download> 在 WebView2 里不可靠，改成「另存为」对话框（save_file 命令），见 saveFile.ts。
  */
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { checkImageFile, createWechatClient, fetchEgressIp, fetchImageBytes, fetchPageHtml } from '../../desktop/wechat-core.mjs';
 import type { DesktopWebBridge, WechatBridge, WechatCredentialsInfo } from '../services/wechatDraft';
+import type { AgentBridge, AgentInfo, AgentRawEvent } from '../features/agent/agentBridge';
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string; code?: number };
 
@@ -120,7 +122,25 @@ function createBridges(fetchImpl: typeof window.fetch, apiBase: string) {
   const web: DesktopWebBridge = {
     fetchPage: (url) => settle(() => fetchPageHtml(fetchImpl, url)),
   };
-  return { wechat, web };
+  return { wechat, web, agent: createAgentBridge() };
+}
+
+/** 本机 agent：命令在 src-tauri/src/agent.rs，输出通过 agent:event 事件推过来 */
+function createAgentBridge(): AgentBridge {
+  return {
+    probe: () => settle(() => invoke<AgentInfo[]>('agent_probe')),
+    run: (request) => settle(() => invoke<{ runId: string; dir: string }>('agent_run', { request })),
+    read: (articleId) => settle(() => invoke<string>('agent_read', { articleId })),
+    stop: (runId) => settle(() => invoke<void>('agent_stop', { runId })),
+    onEvent: (callback) => {
+      let off: (() => void) | null = null;
+      let cancelled = false;
+      void listen<AgentRawEvent>('agent:event', (event) => callback(event.payload)).then((unlisten) => {
+        if (cancelled) unlisten(); else off = unlisten;
+      });
+      return () => { cancelled = true; off?.(); };
+    },
+  };
 }
 
 /** 在 Tauri 里运行时调用一次（main.tsx），渲染之前装好 */

@@ -1,0 +1,467 @@
+//! 在本机跑命令行 agent（claude / codex），把它的输出转给页面。
+//!
+//! 做法参考 Mars 编辑器（whyubel1eve/Mars-Editor-APP，MIT License）的 src-tauri/src/agent.rs：
+//! 不接任何模型 API，跑的是用户自己电脑上已经装好、已经登录的 CLI，用的是用户自己的账号和配置。
+//!
+//! 和 Mars 不同的地方：萝卜的文章存在页面的 IndexedDB 里，不是磁盘上的文件。所以每篇文章在
+//! 应用数据目录下有一个自己的工作目录（agent/<文章 id>/），每轮开始前页面把当前正文写进
+//! article.md，CLI 在这个目录里改它，跑完页面再读回来。
+//!
+//! 权限也比 Mars 收得紧：这里的 agent 只需要改一个 Markdown 文件——
+//!   claude：acceptEdits，只放行读写文件和搜索类工具，不给 shell；
+//!   codex：workspace-write 沙箱，只能写工作目录。
+//!
+//! 两个 CLI 的结构化输出：
+//!   claude -p --output-format stream-json --verbose --include-partial-messages（提示词走 stdin）
+//!   codex exec --json … -（提示词走 stdin）
+//! 事件格式完全不同，翻译成同一条时间线是页面的事（src/features/agent/agentEvents.ts）。
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+const CLAUDE: &str = "claude";
+const CODEX: &str = "codex";
+const ARTICLE_FILE: &str = "article.md";
+
+/// 正在跑的进程，「停止」要找得到它们
+#[derive(Default)]
+pub struct AgentState(pub Mutex<HashMap<String, Child>>);
+
+static RUN_SEQ: AtomicU64 = AtomicU64::new(1);
+
+/* ---------------- 找到可执行文件 ---------------- */
+
+/// 从「访达 / 开始菜单」启动的 GUI 程序拿不到用户 shell 里的 PATH（nvm、homebrew、~/.local/bin 都不在），
+/// 所以在 macOS / Linux 上借一个登录 + 交互 shell 问一下真正的 PATH。Windows 没这个问题。
+fn ask_shell() -> Option<String> {
+    #[cfg(unix)]
+    {
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
+        let fish = Path::new(&shell).file_name().and_then(|n| n.to_str()) == Some("fish");
+        let script = if fish { "string join : $PATH" } else { "printf %s \"$PATH\"" };
+        let out = Command::new(&shell)
+            .args(["-l", "-i", "-c", script])
+            .stdin(Stdio::null())
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        // rc 文件可能自己打印欢迎语，要的是最后一段
+        text.lines().rev().find(|l| l.contains('/')).map(|s| s.trim().to_string())
+    }
+    #[cfg(not(unix))]
+    {
+        std::env::var("PATH").ok()
+    }
+}
+
+static PATH_CACHE: OnceLock<Option<String>> = OnceLock::new();
+
+fn login_path() -> Option<String> {
+    PATH_CACHE.get_or_init(ask_shell).clone()
+}
+
+fn exe_names(kind: &str) -> Vec<String> {
+    if cfg!(windows) {
+        vec![format!("{kind}.exe"), format!("{kind}.cmd"), kind.to_string()]
+    } else {
+        vec![kind.to_string()]
+    }
+}
+
+fn find_in_dirs(dirs: impl IntoIterator<Item = PathBuf>, names: &[String]) -> Option<PathBuf> {
+    for dir in dirs {
+        for name in names {
+            let p = dir.join(name);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+/// PATH 里没有时再找的常见安装位置
+fn fallback_dirs(app: &AppHandle) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    #[cfg(not(windows))]
+    {
+        dirs.push(PathBuf::from("/opt/homebrew/bin"));
+        dirs.push(PathBuf::from("/usr/local/bin"));
+        #[cfg(target_os = "linux")]
+        {
+            dirs.push(PathBuf::from("/home/linuxbrew/.linuxbrew/bin"));
+            dirs.push(PathBuf::from("/snap/bin"));
+        }
+        if let Ok(home) = app.path().home_dir() {
+            for rel in [".local/bin", ".bun/bin", ".npm-global/bin", ".volta/bin", ".local/share/pnpm"] {
+                dirs.push(home.join(rel));
+            }
+            if let Ok(entries) = std::fs::read_dir(home.join(".nvm/versions/node")) {
+                for e in entries.flatten() {
+                    dirs.push(e.path().join("bin"));
+                }
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        // npm i -g 的 shim 直接放在 prefix 目录里
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            dirs.push(PathBuf::from(&appdata).join("npm"));
+        }
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            dirs.push(PathBuf::from(&local).join("Programs"));
+            dirs.push(PathBuf::from(&local).join("Volta\\bin"));
+        }
+        if let Ok(pf) = std::env::var("ProgramFiles") {
+            dirs.push(PathBuf::from(&pf).join("nodejs"));
+        }
+        if let Ok(home) = app.path().home_dir() {
+            // claude 官方 Windows 安装脚本把 claude.exe 放在 ~/.local/bin
+            for rel in [".local\\bin", "scoop\\shims", ".bun\\bin"] {
+                dirs.push(home.join(rel));
+            }
+        }
+    }
+    dirs
+}
+
+fn resolve(app: &AppHandle, kind: &str) -> Option<PathBuf> {
+    let names = exe_names(kind);
+    if let Some(path_env) = login_path() {
+        if let Some(p) = find_in_dirs(std::env::split_paths(&path_env), &names) {
+            return Some(p);
+        }
+    }
+    find_in_dirs(fallback_dirs(app), &names)
+}
+
+/* ---------------- Windows / 进程组 ---------------- */
+
+/// .cmd 会经由 cmd.exe 启动，不加这个会闪一个黑色控制台窗口
+#[cfg(windows)]
+fn no_console(cmd: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    cmd.creation_flags(CREATE_NO_WINDOW);
+}
+#[cfg(not(windows))]
+fn no_console(_cmd: &mut Command) {}
+
+/// 自成一个进程组，「停止」时连同它起的子进程一起结束
+#[cfg(unix)]
+fn own_process_group(cmd: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    cmd.process_group(0);
+}
+#[cfg(not(unix))]
+fn own_process_group(_cmd: &mut Command) {}
+
+fn kill_tree(child: &mut Child) {
+    #[cfg(windows)]
+    {
+        let mut c = Command::new("taskkill");
+        c.args(["/PID", &child.id().to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        no_console(&mut c);
+        let _ = c.status();
+    }
+    #[cfg(unix)]
+    {
+        let _ = Command::new("kill")
+            .args(["-KILL", &format!("-{}", child.id())])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+}
+
+/// 这些环境变量会让 CLI 不用自己登录的账号、改走别的 key / 网关；身份交给 CLI 自己的配置决定
+fn scrub_env(cmd: &mut Command, kind: &str) {
+    let keys: &[&str] = if kind == CLAUDE {
+        &["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS"]
+    } else {
+        &["OPENAI_API_KEY", "OPENAI_BASE_URL"]
+    };
+    for key in keys {
+        cmd.env_remove(key);
+    }
+}
+
+/* ---------------- 工作目录 ---------------- */
+
+/// 文章 id 只留字母数字和 - _，防止拼出工作目录以外的路径
+fn safe_id(article_id: &str) -> Option<String> {
+    let id: String = article_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(80)
+        .collect();
+    if id.is_empty() { None } else { Some(id) }
+}
+
+fn workspace(app: &AppHandle, article_id: &str) -> Result<PathBuf, String> {
+    let id = safe_id(article_id).ok_or("文章 id 不合法")?;
+    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    Ok(base.join("agent").join(id))
+}
+
+/* ---------------- 启动参数 ---------------- */
+
+/// 除提示词以外的全部参数（提示词走 stdin，见 feed_prompt）
+fn build_args(kind: &str, dir: &str, resume: Option<&str>) -> Vec<String> {
+    let s = str::to_string;
+    if kind == CLAUDE {
+        let mut args = vec![
+            s("-p"),
+            s("--output-format"),
+            s("stream-json"),
+            // -p 下用 stream-json 必须带 --verbose，否则直接拒绝启动
+            s("--verbose"),
+            // 逐字输出，面板上能看到它边想边说
+            s("--include-partial-messages"),
+            // 自动接受工作目录里的文件改动；不在名单里的工具（比如 Bash）在 -p 下会被直接拒绝
+            s("--permission-mode"),
+            s("acceptEdits"),
+            s("--allowedTools"),
+            s("Read,Edit,MultiEdit,Write,Glob,Grep,TodoWrite,WebSearch,WebFetch"),
+        ];
+        if let Some(id) = resume {
+            args.push(s("--resume"));
+            args.push(s(id));
+        }
+        args
+    } else {
+        // codex 的全局选项必须写在 resume 子命令前面
+        let mut args = vec![
+            s("exec"),
+            s("--json"),
+            s("--skip-git-repo-check"),
+            // 只能写工作目录
+            s("--sandbox"),
+            s("workspace-write"),
+            s("-C"),
+            s(dir),
+        ];
+        if let Some(id) = resume {
+            args.push(s("resume"));
+            args.push(s(id));
+        }
+        // `-` 表示从 stdin 读提示词
+        args.push(s("-"));
+        args
+    }
+}
+
+/// 提示词从 stdin 喂进去：Windows 上 npm 装的 CLI 是 .cmd 批处理，命令行里放不下换行，也有 8191 字长度上限
+fn feed_prompt(child: &mut Child, prompt: String) {
+    let Some(mut stdin) = child.stdin.take() else { return };
+    std::thread::spawn(move || {
+        use std::io::Write;
+        let _ = stdin.write_all(prompt.as_bytes());
+        // 写完即关闭，CLI 等的就是这个 EOF
+    });
+}
+
+/* ---------------- 命令 ---------------- */
+
+#[derive(Serialize)]
+pub struct AgentInfo {
+    kind: String,
+    bin: Option<String>,
+}
+
+#[tauri::command(async)]
+pub fn agent_probe(app: AppHandle) -> Vec<AgentInfo> {
+    [CLAUDE, CODEX]
+        .iter()
+        .map(|kind| AgentInfo {
+            kind: kind.to_string(),
+            bin: resolve(&app, kind).map(|p| p.display().to_string()),
+        })
+        .collect()
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct AgentEvent {
+    run_id: String,
+    kind: String,
+    stream: &'static str,
+    line: String,
+}
+
+fn emit(app: &AppHandle, run_id: &str, kind: &str, stream: &'static str, line: String) {
+    let _ = app.emit(
+        "agent:event",
+        AgentEvent { run_id: run_id.to_string(), kind: kind.to_string(), stream, line },
+    );
+}
+
+fn reap(app: &AppHandle, run_id: &str) -> String {
+    let state = app.state::<AgentState>();
+    let child = state.0.lock().ok().and_then(|mut m| m.remove(run_id));
+    match child {
+        Some(mut c) => match c.wait() {
+            Ok(s) => s.code().map(|c| c.to_string()).unwrap_or_else(|| s.to_string()),
+            Err(e) => e.to_string(),
+        },
+        None => "stopped".to_string(),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunRequest {
+    kind: String,
+    article_id: String,
+    /// 当前正文，写进 article.md
+    markdown: String,
+    /// 写进 CLAUDE.md / AGENTS.md 的说明（萝卜的 Markdown 语法）
+    guide: String,
+    prompt: String,
+    resume: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunStarted {
+    run_id: String,
+    dir: String,
+}
+
+#[tauri::command(async)]
+pub fn agent_run(app: AppHandle, state: State<'_, AgentState>, request: RunRequest) -> Result<RunStarted, String> {
+    let RunRequest { kind, article_id, markdown, guide, prompt, resume } = request;
+    if kind != CLAUDE && kind != CODEX {
+        return Err(format!("不认识的 agent：{kind}"));
+    }
+    if prompt.trim().is_empty() {
+        return Err("要说点什么它才知道改哪儿".into());
+    }
+    let bin = resolve(&app, &kind).ok_or_else(|| {
+        let probe = if cfg!(windows) { "where" } else { "which" };
+        format!("没找到 {kind}：PATH 和常见安装位置里都没有。装过的话，在终端里运行 `{probe} {kind}` 看看。")
+    })?;
+
+    let dir = workspace(&app, &article_id)?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("建不了工作目录：{e}"))?;
+    std::fs::write(dir.join(ARTICLE_FILE), &markdown).map_err(|e| format!("写不了 article.md：{e}"))?;
+    for name in ["CLAUDE.md", "AGENTS.md"] {
+        std::fs::write(dir.join(name), &guide).map_err(|e| format!("写不了 {name}：{e}"))?;
+    }
+    let dir_text = dir.display().to_string();
+
+    let mut cmd = Command::new(&bin);
+    cmd.args(build_args(&kind, &dir_text, resume.as_deref()))
+        .current_dir(&dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if let Some(path_env) = login_path() {
+        cmd.env("PATH", path_env);
+    }
+    scrub_env(&mut cmd, &kind);
+    no_console(&mut cmd);
+    own_process_group(&mut cmd);
+    let mut child = cmd.spawn().map_err(|e| format!("启动不了 {}：{e}", bin.display()))?;
+    feed_prompt(&mut child, prompt);
+
+    let run_id = format!("run-{}", RUN_SEQ.fetch_add(1, Ordering::Relaxed));
+    let stdout = child.stdout.take().ok_or("拿不到 stdout")?;
+    let stderr = child.stderr.take().ok_or("拿不到 stderr")?;
+    state.0.lock().map_err(|e| e.to_string())?.insert(run_id.clone(), child);
+
+    {
+        let (app, run_id, kind) = (app.clone(), run_id.clone(), kind.clone());
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                if !line.trim().is_empty() {
+                    emit(&app, &run_id, &kind, "stderr", line);
+                }
+            }
+        });
+    }
+    {
+        let (app, run_id, kind) = (app.clone(), run_id.clone(), kind.clone());
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if !line.trim().is_empty() {
+                    emit(&app, &run_id, &kind, "stdout", line);
+                }
+            }
+            let code = reap(&app, &run_id);
+            emit(&app, &run_id, &kind, "exit", code);
+        });
+    }
+    Ok(RunStarted { run_id, dir: dir_text })
+}
+
+/// 跑完以后读回 article.md
+#[tauri::command(async)]
+pub fn agent_read(app: AppHandle, article_id: String) -> Result<String, String> {
+    let file = workspace(&app, &article_id)?.join(ARTICLE_FILE);
+    std::fs::read_to_string(&file).map_err(|e| format!("读不了 article.md：{e}"))
+}
+
+#[tauri::command]
+pub fn agent_stop(state: State<AgentState>, run_id: String) -> Result<(), String> {
+    let child = state.0.lock().map_err(|e| e.to_string())?.remove(&run_id);
+    if let Some(mut c) = child {
+        kill_tree(&mut c);
+        let _ = c.wait();
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn claude_流式输出带_verbose_且不给_shell() {
+        let args = build_args(CLAUDE, "/w", None);
+        assert!(args.contains(&"--verbose".to_string()));
+        assert!(args.contains(&"--include-partial-messages".to_string()));
+        let mode = args.iter().position(|a| a == "--permission-mode").unwrap();
+        assert_eq!(args[mode + 1], "acceptEdits");
+        let tools = args.iter().position(|a| a == "--allowedTools").unwrap();
+        assert!(!args[tools + 1].contains("Bash"));
+        assert!(!args.contains(&"--resume".to_string()));
+    }
+
+    #[test]
+    fn 续接时才带_resume() {
+        let again = build_args(CLAUDE, "/w", Some("sess-1"));
+        let i = again.iter().position(|a| a == "--resume").unwrap();
+        assert_eq!(again[i + 1], "sess-1");
+    }
+
+    #[test]
+    fn codex_只能写工作目录_全局选项在_resume_前面_提示词走_stdin() {
+        let args = build_args(CODEX, "/w", Some("t-1"));
+        let sandbox = args.iter().position(|a| a == "--sandbox").unwrap();
+        assert_eq!(args[sandbox + 1], "workspace-write");
+        let resume = args.iter().position(|a| a == "resume").unwrap();
+        assert!(sandbox < resume && args.iter().position(|a| a == "--json").unwrap() < resume);
+        assert_eq!(args.last().unwrap(), "-");
+        assert!(!args.iter().any(|a| a.contains("dangerously")));
+    }
+
+    #[test]
+    fn 文章_id_不能拼出工作目录以外的路径() {
+        assert_eq!(safe_id("../../etc").as_deref(), Some("etc"));
+        assert_eq!(safe_id("abc-123_x").as_deref(), Some("abc-123_x"));
+        assert_eq!(safe_id("../.."), None);
+    }
+}

@@ -58,7 +58,9 @@
   .lib-backdrop{display:block;position:absolute;inset:0;z-index:44;background:#0f18130f}
   .lib-sidebar{position:absolute;left:0;top:0;bottom:0;z-index:45;box-shadow:12px 0 32px #1d33281f}
 }
-.is-focus-mode .lib-sidebar,.is-focus-mode .lib-backdrop{display:none}
+/* 专注模式：文章栏照样能打开，浮在编辑区上面，点空白处收起 */
+.is-focus-mode .lib-backdrop{display:block;position:absolute;inset:0;z-index:44;background:#0f18130f}
+.is-focus-mode .lib-sidebar{position:absolute;left:0;top:0;bottom:0;z-index:45;box-shadow:12px 0 32px #1d33281f}
 
 [data-app-skin="dark"] .lib-sidebar{background:#121d17}
 [data-app-skin="dark"] .lib-row.is-active{background:#1d2d23}

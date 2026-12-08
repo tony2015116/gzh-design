@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { checkImageFile, createWechatClient, fetchEgressIp, fetchImageBytes, fetchPageHtml } = require('./wechat.cjs');
 const { installCors } = require('./cors.cjs');
+const { createAgent } = require('./agent.cjs');
 const { pathToFileURL } = require('node:url');
 
 const scheme = 'luobo';
@@ -128,6 +129,20 @@ function registerWebHandlers() {
   handle('web:fetch-page', (url) => fetchPageHtml(net.fetch.bind(net), url));
 }
 
+// —— 本机命令行 agent（claude / codex），见 agent.cjs ——
+function registerAgentHandlers() {
+  const agent = createAgent({
+    dataDir: app.getPath('userData'),
+    send: (event) => {
+      for (const window of BrowserWindow.getAllWindows()) window.webContents.send('agent:event', event);
+    },
+  });
+  handle('agent:probe', () => agent.probe());
+  handle('agent:run', (request) => agent.run(request ?? {}));
+  handle('agent:read', (articleId) => agent.read(articleId));
+  handle('agent:stop', (runId) => agent.stop(runId));
+}
+
 function createWindow() {
   const window = new BrowserWindow({
     width: 1360,
@@ -163,6 +178,7 @@ if (!app.requestSingleInstanceLock()) {
     installCors(session.defaultSession, appOrigin);
     registerWechatHandlers();
     registerWebHandlers();
+    registerAgentHandlers();
     createWindow();
   });
   app.on('window-all-closed', () => app.quit());

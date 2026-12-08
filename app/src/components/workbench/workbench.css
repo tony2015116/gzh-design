@@ -20,6 +20,8 @@
 .wb-button:hover{background:var(--wb-hover)}
 .wb-button[aria-expanded="true"]{background:var(--wb-hover);border-color:#c9dbcf}
 .wb-ai-button .wb-ai-icon{color:#d0891c}
+.wb-agent-button svg{color:var(--wb-green)}
+.wb-agent-button.is-on{background:var(--wb-green-soft);border-color:#b7dcc8;color:var(--wb-ink)}
 .wb-primary-button{background:var(--wb-green);border-color:var(--wb-green);color:#fff;font-weight:600;padding:0 15px}
 .wb-primary-button:hover{background:var(--wb-green-hover);border-color:var(--wb-green-hover)}
 .wb-appbar-divider{width:1px;height:20px;background:var(--wb-line);margin:0 2px}

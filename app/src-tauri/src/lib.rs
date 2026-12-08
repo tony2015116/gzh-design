@@ -4,8 +4,11 @@
 //! - 公众号 AppSecret 存进系统凭据管理器（Windows 凭据管理器 / macOS 钥匙串），页面只能写不能读；
 //!   换取 access_token 也在这里做，AppSecret 不经过页面。
 //! - 「另存为」对话框 + 写文件（导出备份、导出图片、导出 Markdown）。
+//! - 本机命令行 agent（claude / codex）：在每篇文章自己的工作目录里跑，见 agent.rs。
 //! - 其余网络请求（PicGo、AI、公众号接口、下载图片）由 tauri-plugin-http 在 Rust 里发，不受跨域限制，
 //!   页面那边在 src/desktop/tauriBridge.ts 里接管 fetch。
+
+mod agent;
 
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
@@ -204,7 +207,12 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .manage(agent::AgentState::default())
         .invoke_handler(tauri::generate_handler![
+            agent::agent_probe,
+            agent::agent_run,
+            agent::agent_read,
+            agent::agent_stop,
             credentials_get,
             credentials_save,
             credentials_clear,
