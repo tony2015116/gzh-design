@@ -11,7 +11,6 @@ import {
   Plus,
   RotateCcw,
   Save,
-  Sparkles,
   Trash2,
   Upload,
   Pipette,
@@ -117,7 +116,7 @@ function emphasisStyle(scheme: StyleScheme, accent: string): CSSProperties {
 
 function PreviewHeading({ scheme, ink, accent, soft, dark }: { scheme: StyleScheme; ink: string; accent: string; soft: string; dark: boolean }) {
   const text = '标题示例';
-  const common: CSSProperties = { fontSize: 11.5, fontWeight: Number(scheme.typography.headingWeight) >= 800 ? 800 : 700, lineHeight: 1.35, color: ink, marginBottom: 7 };
+  const common: CSSProperties = { fontSize: 13.5, fontWeight: Number(scheme.typography.headingWeight) >= 800 ? 800 : 700, lineHeight: 1.35, color: ink, marginBottom: 7 };
   switch (scheme.layoutId) {
     case 'magazine':
       return <div style={{ ...common, textAlign: 'center' }}><span style={{ borderBottom: `1.5px solid ${accent}`, paddingBottom: 2 }}>{text}</span></div>;
@@ -190,10 +189,12 @@ function SchemePreview({ scheme }: { scheme: StyleScheme }) {
 
   return (
     <div
-      className="scheme-preview pointer-events-none relative h-[150px] overflow-hidden px-3 pt-3 text-left"
+      className="scheme-preview pointer-events-none relative h-[89px] overflow-hidden text-left"
       style={{ background: paper, color: ink, fontFamily: previewFont(scheme) }}
       aria-hidden="true"
     >
+      {/* 和 Mars 一样：按正常尺寸排一小段文章，再整体缩小一半，字更细更精致 */}
+      <div style={{ width: '200%', padding: '14px 14px 0', transform: 'scale(0.5)', transformOrigin: '0 0' }}>
       <PreviewHeading scheme={scheme} ink={ink} accent={accent} soft={soft} dark={dark} />
       <p style={{ fontSize: 9, lineHeight: 1.75, margin: 0, opacity: 0.92, textAlign: scheme.layoutId === 'classic' ? 'justify' : 'left' }}>
         这是一段正文，用来看清这套主题的<span style={emphasisStyle(scheme, accent)}>字号</span>、
@@ -204,6 +205,7 @@ function SchemePreview({ scheme }: { scheme: StyleScheme }) {
         <span style={{ color: accent, fontWeight: 700 }}>{LIST_MARKERS[scheme.layoutId] ?? '•'}</span>
         列表的一项
       </div>
+      </div>
     </div>
   );
 }
@@ -213,12 +215,12 @@ function SchemeCard({ scheme, selected, editing, actions, onApply }: SchemeCardP
   const accent = scheme.preview.accent;
   return (
     <div
-      className={`scheme-card group relative overflow-hidden rounded-2xl border bg-white transition-all hover:-translate-y-0.5 hover:shadow-lg ${
+      className={`scheme-card group relative overflow-hidden rounded-[9px] border bg-[#FDFBF8] transition-colors ${
         editing
-          ? 'border-amber-300 ring-2 ring-amber-200'
+          ? 'border-amber-300 ring-1 ring-amber-200'
           : selected
-          ? 'ring-2'
-          : 'border-gray-200 hover:border-gray-300'
+          ? 'ring-1'
+          : 'border-[#EDEBE8] hover:border-[#D9D5CE]'
       }`}
       style={selected && !editing ? { borderColor: accent, ['--tw-ring-color' as string]: `${accent}40` } : undefined}
       title={scheme.description}
@@ -231,19 +233,19 @@ function SchemeCard({ scheme, selected, editing, actions, onApply }: SchemeCardP
         aria-pressed={selected}
       >
         <SchemePreview scheme={scheme} />
-        <div className="flex h-11 items-center gap-1.5 border-t border-gray-100 px-3">
-          <span className="truncate text-[13px] font-medium text-gray-700">{scheme.name}</span>
+        <div className="flex h-[28px] items-center gap-1 border-t border-[#F1EEEA] px-2">
+          <span className="truncate text-[12px] text-[#6D6A61]">{scheme.name}</span>
           {editing ? (
-            <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700">编辑中</span>
+            <span className="shrink-0 rounded-full bg-amber-100 px-1 text-[9px] text-amber-700">编辑中</span>
           ) : selected && (
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-white" style={{ background: accent }}>
-              <Check className="h-2.5 w-2.5" />
+            <span className="flex h-3 w-3 shrink-0 items-center justify-center rounded-full text-white" style={{ background: accent }}>
+              <Check className="h-2 w-2" />
             </span>
           )}
         </div>
       </button>
       {actions && (
-        <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5 rounded-lg border border-black/5 bg-white/95 p-0.5 opacity-0 shadow-sm backdrop-blur transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+        <div className="absolute right-1 top-1 flex items-center rounded-md border border-black/5 bg-white/95 p-px opacity-0 shadow-sm backdrop-blur transition-opacity focus-within:opacity-100 group-hover:opacity-100">
           {actions}
         </div>
       )}
@@ -251,13 +253,13 @@ function SchemeCard({ scheme, selected, editing, actions, onApply }: SchemeCardP
   );
 }
 
-const gridClass = 'grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-3';
+const gridClass = 'grid grid-cols-4 gap-[7px]';
 
 function GroupTitle({ children }: { children: ReactNode }) {
-  return <div className="mb-2 mt-1 text-[13px] font-semibold text-gray-500">{children}</div>;
+  return <div className="mb-1.5 mt-3 text-[11.5px] font-semibold tracking-[0.06em] text-[#7C786E] first:mt-0">{children}</div>;
 }
 
-const actionButtonClass = 'flex h-5 w-5 items-center justify-center rounded text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-30';
+const actionButtonClass = 'flex h-[18px] w-[18px] items-center justify-center rounded text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-30';
 
 export function StyleSchemeControl({
   activeSchemeId,
@@ -347,18 +349,17 @@ export function StyleSchemeControl({
       </button>
 
       {open && (
-        <div className="wb-control-popover scheme-popover absolute right-0 top-9 z-50 flex max-h-[min(780px,calc(100vh-80px))] w-[min(720px,calc(100vw-24px))] flex-col rounded-2xl border border-gray-200 bg-[#FCFCFA] p-4 shadow-2xl shadow-gray-900/15">
-          <div className="mb-3 flex items-center justify-between gap-4">
+        <div className="wb-control-popover scheme-popover absolute right-0 top-9 z-50 flex max-h-[min(680px,calc(100vh-80px))] w-[min(448px,calc(100vw-24px))] flex-col rounded-xl border border-[#EBE8E5] bg-[#FFFDFA] p-3.5 shadow-[0_12px_32px_-8px_rgba(60,50,40,0.18)]">
+          <div className="mb-2.5 flex items-center justify-between gap-4">
             <div>
-              <div className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
-                <Sparkles className="h-4 w-4 text-emerald-600" />
+              <div className="flex items-center gap-1.5 text-[12px] font-semibold tracking-[0.04em] text-[#7C786E]">
                 文章主题
               </div>
             </div>
             <button
               type="button"
               onClick={() => setCreating((current) => !current)}
-              className="flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm hover:bg-emerald-700"
+              className="flex h-6 items-center gap-1 rounded-md border border-[#E3DFD8] px-2 text-[11px] text-[#6D6A61] hover:bg-[#F3F0EB]"
             >
               <Plus className="h-3 w-3" />
               保存当前
@@ -366,7 +367,7 @@ export function StyleSchemeControl({
           </div>
 
           {(onStudio || onSniff) && (
-            <div className="theme-ways">
+            <div className="theme-ways scheme-ways">
               {onStudio && (
                 <button type="button" className="theme-way" title="从当前样子出发，主题色（可任选颜色）、版式、密度、字体间距、强调、组件都能改" onClick={() => { setOpen(false); onStudio(); }}>
                   <SlidersHorizontal className="h-4 w-4" />自己调
@@ -474,19 +475,19 @@ export function StyleSchemeControl({
             </div>
           )}
 
-          <div className="mb-3 flex items-center justify-between border-b border-gray-100">
+          <div className="mb-2.5 flex items-center justify-between border-b border-[#EFECE7]">
             <div className="flex items-center gap-4">
               <button
                 type="button"
                 onClick={() => setTab('featured')}
-                className={`border-b-2 pb-2 text-xs font-semibold ${tab === 'featured' ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-gray-400'}`}
+                className={`border-b-[1.5px] pb-1.5 text-[12px] ${tab === 'featured' ? 'border-[#4A4740] font-semibold text-[#3F3C36]' : 'border-transparent text-[#A9A49A]'}`}
               >
                 精选方案
               </button>
               <button
                 type="button"
                 onClick={() => setTab('mine')}
-                className={`border-b-2 pb-2 text-xs font-semibold ${tab === 'mine' ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-gray-400'}`}
+                className={`border-b-[1.5px] pb-1.5 text-[12px] ${tab === 'mine' ? 'border-[#4A4740] font-semibold text-[#3F3C36]' : 'border-transparent text-[#A9A49A]'}`}
               >
                 我的方案 {customSchemes.length}
               </button>
@@ -525,7 +526,7 @@ export function StyleSchemeControl({
           {tab === 'featured' ? (
             <div className="min-h-0 flex-1 overflow-y-auto pr-1">
               {groupFeatured(STYLE_SCHEMES).map((group) => (
-                <section key={group.title} className="mb-4">
+                <section key={group.title} className="mb-2.5">
                   <GroupTitle>{group.title}</GroupTitle>
                   <div className={gridClass}>
                     {group.items.map((scheme) => (
@@ -542,12 +543,11 @@ export function StyleSchemeControl({
                               onEditFeatured(scheme);
                               setTab('mine');
                             }}
-                            className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-medium text-emerald-700 hover:bg-emerald-50"
+                            className="flex h-5 w-5 items-center justify-center rounded text-[#6D6A61] hover:bg-[#F3F0EB] hover:text-gray-900"
                             aria-label={`复制并编辑方案 ${scheme.name}`}
-                            title="精选方案不能直接改：复制一份到「我的方案」再调整"
+                            title="复制并编辑（精选方案不能直接改，会复制一份到「我的方案」）"
                           >
                             <Pencil className="h-3 w-3" />
-                            复制并编辑
                           </button>
                         )}
                       />
@@ -616,8 +616,8 @@ export function StyleSchemeControl({
             </div>
           )}
 
-          <div className="mt-3 border-t border-gray-100 pt-3 text-[10px] leading-4 text-gray-400">
-            点卡片直接套用；鼠标移上去可「复制并编辑」。个人方案保存在当前浏览器，JSON 可备份或迁移到其他设备。
+          <div className="mt-2.5 border-t border-[#F4F2EF] pt-2 text-[11px] leading-4 text-[#A9A49A]">
+            点卡片直接套用，悬停可复制并编辑。个人方案存在本机，可导出 JSON 备份。
           </div>
         </div>
       )}
