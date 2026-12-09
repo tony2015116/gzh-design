@@ -176,7 +176,7 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
       <label className="block">
         <span className="mb-1 flex items-center justify-between text-xs font-medium text-slate-600">
           指令
-          <span className="font-normal text-slate-400">当前文章会自动附上；写作档案里的偏好也会一起带上</span>
+          <span className="font-normal text-slate-400">当前文章会自动附上；文风里的偏好也会一起带上</span>
         </span>
         <textarea value={draft.instructions} onChange={(event) => setDraft({ ...draft, instructions: event.target.value })} rows={11} placeholder={PLACEHOLDER} className={`${field} resize-y font-mono text-[13px] leading-6`} />
       </label>

@@ -210,6 +210,7 @@ pub fn run() {
         .manage(agent::AgentState::default())
         .invoke_handler(tauri::generate_handler![
             agent::agent_probe,
+            agent::agent_models,
             agent::agent_run,
             agent::agent_read,
             agent::agent_stop,

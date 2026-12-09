@@ -7,8 +7,8 @@
 .ag-title{display:flex;align-items:center;gap:6px;margin-right:auto;font-size:var(--fs-lg);font-weight:700}
 .ag-title svg{color:var(--accent)}
 .ag-seg{position:relative;display:flex;padding:2px;border-radius:var(--r-sm);background:var(--sunken);isolation:isolate}
-.ag-seg::before{content:"";position:absolute;z-index:-1;top:2px;bottom:2px;left:2px;width:calc((100% - 4px) / var(--seg-n,2));border-radius:calc(var(--r-sm) - 2px);background:var(--surface-2);box-shadow:var(--shadow-1);transform:translateX(calc(var(--seg-i,0) * 100%));transition:transform var(--t-base) var(--spring)}
-.ag-seg button{position:relative;flex:1;min-width:50px;padding:3px 8px;border:0;background:transparent;color:var(--text-2);font-size:var(--fs-sm);font-weight:500;cursor:pointer}
+.ag-seg::before{content:"";position:absolute;z-index:-1;top:2px;bottom:2px;left:2px;width:calc((100% - 4px) / 2);border-radius:calc(var(--r-sm) - 2px);background:var(--surface-2);box-shadow:var(--shadow-1);transform:translateX(calc(var(--seg-i,0) * 100%));transition:transform var(--t-base) var(--spring)}
+.ag-seg button{position:relative;flex:1;min-width:54px;padding:3px 10px;border:0;background:transparent;color:var(--text-2);font-size:var(--fs-sm);font-weight:500;cursor:pointer}
 .ag-seg button.is-on{color:var(--text-1);font-weight:600}
 .ag-seg button:disabled{cursor:default}
 .ag-off{position:absolute;top:3px;right:4px;width:5px;height:5px;border-radius:50%;background:var(--text-3)}
@@ -75,7 +75,7 @@
 .ag-send:disabled{opacity:.35;cursor:default}
 .ag-send.is-stop{background:var(--text-1)}
 
-/* 输入框底部的小开关：Skill / 写作档案 */
+/* 输入框底部的小开关：Skill / 文风 */
 .ag-chip{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border:1px solid var(--line);border-radius:var(--r-full);background:transparent;color:var(--text-3);font-size:var(--fs-xs);font-weight:500;white-space:nowrap;cursor:pointer;transition:background var(--t-fast) var(--ease),color var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease)}
 .ag-chip:hover:not(:disabled){border-color:var(--line-strong);color:var(--text-1)}
 .ag-chip.is-on{border-color:transparent;background:var(--accent-soft);color:var(--accent)}
@@ -95,3 +95,20 @@
 .ag-chosen em{flex:none;font-style:normal;font-weight:400;font-size:var(--fs-xs);color:var(--text-3)}
 .ag-chosen button{display:grid;place-items:center;flex:none;margin-left:auto;width:20px;height:20px;border:0;border-radius:6px;background:transparent;color:var(--text-3);cursor:pointer}
 .ag-chosen button:hover{background:var(--surface-2);color:var(--text-1)}
+
+/* 输入框下面的模型 / 思考程度下拉（照 Mars） */
+.ag-choices{display:flex;align-items:center;gap:4px;margin-top:6px;padding:0 2px}
+.ag-choice{position:relative}
+.ag-choice-chip{display:inline-flex;align-items:center;gap:3px;max-width:190px;height:24px;padding:0 7px;border:1px solid transparent;border-radius:var(--r-xs);background:transparent;color:var(--text-2);font-size:var(--fs-sm);cursor:pointer;transition:background var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease)}
+.ag-choice-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ag-choice-chip:first-child span{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:var(--fs-xs)}
+.ag-choice-chip.is-inherited{color:var(--text-3)}
+.ag-choice-chip:hover:not(:disabled),.ag-choice-chip.is-open{background:var(--sunken);border-color:var(--line)}
+.ag-choice-chip:disabled{opacity:.5;cursor:default}
+.ag-choice-menu{position:absolute;left:0;bottom:calc(100% + 6px);z-index:6;width:220px;max-height:320px;overflow-y:auto;padding:5px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2);box-shadow:var(--shadow-3);animation:ag-pop var(--t-base) var(--spring);transform-origin:bottom left}
+.ag-choice-menu button{display:flex;align-items:center;gap:8px;width:100%;padding:7px 9px;border:0;border-radius:var(--r-sm);background:transparent;text-align:left;color:var(--text-1);cursor:pointer}
+.ag-choice-menu button:hover{background:var(--sunken)}
+.ag-choice-menu button svg{flex:none;margin-left:auto;color:var(--accent)}
+.ag-choice-text{display:flex;flex-direction:column;min-width:0}
+.ag-choice-text strong{font-size:var(--fs-md);font-weight:500}
+.ag-choice-text em{font-style:normal;font-size:var(--fs-xs);color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

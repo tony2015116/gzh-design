@@ -44,15 +44,15 @@ export function useWriterProfile({ apiKey, apiBaseUrl, apiModel, notify }: UseWr
       });
       const result = parseLearnResult(raw);
       if (!result.changed) {
-        if (!quiet) notify('info', '写作档案没有变化', '这次没有发现需要记住的新偏好。');
+        if (!quiet) notify('info', '文风没有变化', '这次没有发现需要记住的新偏好。');
         return false;
       }
       setProfile(saveProfileContent(result.profile, reason));
-      notify('success', '写作档案更新了', `${result.learned.join('\n') || '已更新偏好。'}\n不对的话，可以在「AI 助手 → 我的写作档案」里修改或恢复。`);
+      notify('success', '文风更新了', `${result.learned.join('\n') || '已更新偏好。'}\n不对的话，可以在「AI 助手 → 我的文风」里修改或恢复。`);
       return true;
     } catch (error) {
-      if (!quiet) notify('error', '写作档案更新失败', errorMessage(error, '请稍后重试。'));
-      console.warn('写作档案学习失败：', error);
+      if (!quiet) notify('error', '文风更新失败', errorMessage(error, '请稍后重试。'));
+      console.warn('文风学习失败：', error);
       return false;
     } finally {
       learningRef.current = false;
@@ -63,7 +63,7 @@ export function useWriterProfile({ apiKey, apiBaseUrl, apiModel, notify }: UseWr
   /** 作者明确说出的偏好，例如“以后别用‘赋能’” */
   const remember = async (statement: string, context?: string) => {
     if (!apiKey.trim()) {
-      notify('info', '需要配置 API Key', '整理偏好要用到你的个人 API；也可以直接在写作档案里手动添加。');
+      notify('info', '需要配置 API Key', '整理偏好要用到你的个人 API；也可以直接在文风里手动添加。');
       return false;
     }
     return learn({ statement, context }, '你告诉它的偏好');

@@ -19,9 +19,9 @@ import {
   X,
 } from 'lucide-react';
 
-import { getAgentBridge, type AgentInfo, type AgentKind, type AgentRawEvent } from './agentBridge';
-import { AGENT_NAMES, diagnose, interpret, loginCommand, type Beat, type Diagnosis, type ToolAct } from './agentEvents';
-import { buildExtras, buildGuide, skillPrompt, skillsRootFor, withContext, type AgentSkill, type SkillSource } from './agentGuide';
+import { getAgentBridge, type AgentInfo, type AgentKind, type AgentModelList, type AgentRawEvent } from './agentBridge';
+import { diagnose, interpret, type Beat, type Diagnosis, type ToolAct } from './agentEvents';
+import { buildExtras, buildGuide, skillPrompt, withContext, type AgentSkill, type SkillSource } from './agentGuide';
 import './agent-panel.css';
 
 /**
@@ -39,15 +39,10 @@ const KIND_KEY = 'gzh_agent_kind';
 const SESSIONS_KEY = 'gzh_agent_sessions';
 const PROFILE_ON_KEY = 'gzh_agent_profile_on';
 
-const KINDS: AgentKind[] = ['claude', 'codex', 'gemini'];
-const SHORT_NAMES: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
-/** 可执行文件名（Gemini 实际跑的是 Antigravity CLI） */
-const BIN_NAMES: Record<AgentKind, string> = { claude: 'claude', codex: 'codex', gemini: 'agy' };
-/** 安装方式：能给命令的给命令；Antigravity CLI 按系统不同，给官方安装页 */
-const INSTALL: Record<AgentKind, { command?: string; link?: string }> = {
-  claude: { command: 'npm install -g @anthropic-ai/claude-code' },
-  codex: { command: 'npm install -g @openai/codex' },
-  gemini: { link: 'https://antigravity.google/docs/cli/overview' },
+const AGENT_NAMES: Record<AgentKind, string> = { claude: 'Claude Code', codex: 'Codex' };
+const INSTALL: Record<AgentKind, string> = {
+  claude: 'npm install -g @anthropic-ai/claude-code',
+  codex: 'npm install -g @openai/codex',
 };
 
 const SEED_PROMPTS = [
@@ -65,14 +60,80 @@ function loadSessions(): Sessions {
 function saveSessions(value: Sessions) {
   try { localStorage.setItem(SESSIONS_KEY, JSON.stringify(value)); } catch { /* 只在本次生效 */ }
 }
+/** 模型和思考程度按 CLI 分开记：opus 对 codex 没意义 */
+const modelKey = (kind: AgentKind) => `gzh_agent_model_${kind}`;
+const effortKey = (kind: AgentKind) => `gzh_agent_effort_${kind}`;
+function loadChoice(key: string): string {
+  try { return localStorage.getItem(key) ?? ''; } catch { return ''; }
+}
+function saveChoice(key: string, value: string) {
+  try { if (value) localStorage.setItem(key, value); else localStorage.removeItem(key); } catch { /* 只在本次生效 */ }
+}
+
+interface MenuChoice { id: string; label: string; note?: string }
+
+/** 输入框下面的小下拉（模型、思考程度），向上展开 */
+function ChoiceMenu({ title, chip, inherited, value, choices, disabled, onPick }: {
+  title: string;
+  chip: string;
+  /** 没选、跟着 CLI 配置走时，字灰一点 */
+  inherited: boolean;
+  value: string;
+  choices: MenuChoice[];
+  disabled?: boolean;
+  onPick: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => { if (!rootRef.current?.contains(event.target as Node)) setOpen(false); };
+    const esc = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  return (
+    <div className="ag-choice" ref={rootRef}>
+      <button
+        type="button"
+        className={`ag-choice-chip${inherited ? ' is-inherited' : ''}${open ? ' is-open' : ''}`}
+        onClick={() => setOpen((v) => !v)}
+        disabled={disabled}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={title}
+      >
+        <span>{chip}</span><ChevronDown size={11} />
+      </button>
+      {open && (
+        <div className="ag-choice-menu" role="menu" aria-label={title}>
+          {choices.map((choice) => (
+            <button
+              key={choice.id || 'default'}
+              type="button"
+              role="menuitemradio"
+              aria-checked={choice.id === value}
+              onClick={() => { onPick(choice.id); setOpen(false); }}
+            >
+              <span className="ag-choice-text">
+                <strong>{choice.label}</strong>
+                {choice.note && <em>{choice.note}</em>}
+              </span>
+              {choice.id === value && <Check size={13} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function loadProfileOn(): boolean {
   try { return localStorage.getItem(PROFILE_ON_KEY) !== '0'; } catch { return true; }
 }
 function loadKind(): AgentKind {
-  try {
-    const saved = localStorage.getItem(KIND_KEY);
-    return KINDS.includes(saved as AgentKind) ? (saved as AgentKind) : 'claude';
-  } catch { return 'claude'; }
+  try { return localStorage.getItem(KIND_KEY) === 'codex' ? 'codex' : 'claude'; } catch { return 'claude'; }
 }
 
 interface Entry extends Beat {
@@ -90,9 +151,9 @@ interface Props {
   onClose: () => void;
   /** 「AI 助手」里的 Skill：每轮放进工作目录，也能在面板里点名用 */
   skills: SkillSource[];
-  /** 当前写作档案（Markdown） */
+  /** 当前文风（Markdown） */
   getProfile: () => string;
-  /** agent 往写作档案里加了偏好：存回档案 */
+  /** agent 往文风里加了偏好：存回档案 */
   onProfileChange: (content: string) => void;
   /** 从「AI 助手」菜单点了 Skill：打开面板并选中它（nonce 每次点都变） */
   skillRequest?: { id: string; nonce: number } | null;
@@ -138,6 +199,12 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
   const [runId, setRunId] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [profileOn, setProfileOn] = useState(loadProfileOn);
+  /** 每个 CLI 的模型菜单（打开面板 / 切换时读一次） */
+  const [modelLists, setModelLists] = useState<Partial<Record<AgentKind, AgentModelList>>>({});
+  const [choices, setChoices] = useState(() => ({
+    claude: { model: loadChoice(modelKey('claude')), effort: loadChoice(effortKey('claude')) },
+    codex: { model: loadChoice(modelKey('codex')), effort: loadChoice(effortKey('codex')) },
+  }));
   const [skillId, setSkillId] = useState<string | null>(skillRequest?.id ?? null);
   const [seenNonce, setSeenNonce] = useState(skillRequest?.nonce ?? 0);
   const [skillMenu, setSkillMenu] = useState(false);
@@ -146,7 +213,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
     setSeenNonce(skillRequest.nonce);
     setSkillId(skillRequest.id);
   }
-  /** 这一轮发出去时放进目录的写作档案，结束时比对有没有被改 */
+  /** 这一轮发出去时放进目录的文风，结束时比对有没有被改 */
   const sentProfileRef = useRef<string | null>(null);
   const [sessions, setSessions] = useState<Sessions>(loadSessions);
 
@@ -166,6 +233,14 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
   const chosenSkill = skillId ? skills.find((skill) => skill.id === skillId) ?? null : null;
   const installed = (k: AgentKind) => Boolean(infos?.find((info) => info.kind === k)?.bin);
   const session = sessions[articleId]?.kind === kind ? sessions[articleId] : undefined;
+  const modelList = modelLists[kind];
+  // 记下的模型不在当前菜单里了（换了 provider）就当没选：传一个 CLI 不认的名字只会在发送时报错
+  const model = modelList && modelList.models.some((m) => m.id === choices[kind].model) ? choices[kind].model : '';
+  const effort = modelList && modelList.efforts.includes(choices[kind].effort) ? choices[kind].effort : '';
+  const pickChoice = (field: 'model' | 'effort', value: string) => {
+    setChoices((all) => ({ ...all, [kind]: { ...all[kind], [field]: value } }));
+    saveChoice(field === 'model' ? modelKey(kind) : effortKey(kind), value);
+  };
 
   const push = useCallback((beat: Beat & { fail?: Diagnosis }) => {
     setEntries((list) => [...list, { ...beat, id: seq.current++ }]);
@@ -173,9 +248,12 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
 
   const applyProbe = useCallback((list: AgentInfo[]) => {
     setInfos(list);
-    // 选中的没装、别的装了：自动换到第一个装了的
+    // 默认选中的没装、另一个装了：自动换过去
     const has = (k: AgentKind) => Boolean(list.find((info) => info.kind === k)?.bin);
-    setKind((current) => (has(current) ? current : KINDS.find(has) ?? current));
+    setKind((current) => {
+      const other: AgentKind = current === 'claude' ? 'codex' : 'claude';
+      return !has(current) && has(other) ? other : current;
+    });
   }, []);
 
   const probe = async () => {
@@ -192,6 +270,16 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
     void bridge.probe().then((result) => { if (alive && result.ok) applyProbe(result.data); });
     return () => { alive = false; };
   }, [bridge, applyProbe]);
+  // 切到哪个 CLI 就读它的模型菜单（codex 的列表在每台电脑上不一样，要读它自己的配置）
+  useEffect(() => {
+    if (!bridge || modelLists[kind]) return;
+    let alive = true;
+    void bridge.models(kind).then((result) => {
+      if (alive && result.ok) setModelLists((all) => ({ ...all, [kind]: result.data }));
+    });
+    return () => { alive = false; };
+  }, [bridge, kind, modelLists]);
+
   useEffect(() => { try { localStorage.setItem(KIND_KEY, kind); } catch { /* 忽略 */ } }, [kind]);
 
   // Skill 菜单：点外面收起
@@ -208,16 +296,11 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [entries, live, pending]);
 
-  /** 这一轮它有没有说过话（Gemini 的 result 里还会带一份完整回复，说过了就不重复） */
-  const saidRef = useRef(false);
   const sealLive = useCallback((text?: string) => {
     const final = (text ?? liveRef.current).trim();
     liveRef.current = '';
     setLive('');
-    if (final) {
-      saidRef.current = true;
-      push({ role: 'agent', text: final });
-    }
+    if (final) push({ role: 'agent', text: final });
   }, [push]);
 
   const handle = useCallback((event: AgentRawEvent) => {
@@ -231,11 +314,6 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
       setLive(result.live);
     }
     if (result.seal !== undefined) sealLive(result.seal);
-    if (result.flush && liveRef.current) sealLive();
-    if (result.fallback) {
-      if (liveRef.current) sealLive();
-      if (!saidRef.current) sealLive(result.fallback);
-    }
     if (result.beats.length) {
       if (liveRef.current) sealLive();
       result.beats.forEach(push);
@@ -279,7 +357,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
       void bridge.read(articleId, 'writer-profile.md').then((result) => {
         if (result.ok && result.data.trim() && result.data !== sentProfile) {
           onProfileChange(result.data);
-          push({ role: 'note', text: '已把你说的偏好记进写作档案' });
+          push({ role: 'note', text: '已把你说的偏好记进「我的文风」' });
         }
       });
     }
@@ -293,7 +371,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
       // 停下来的那一轮可能只改了一半，不自动替换
       if (!stopped && getMarkdown() === sentRef.current) {
         onApply(next);
-        push({ role: 'note', text: '已把改动写回编辑器（「AI 助手」菜单里可以撤销）' });
+        push({ role: 'note', text: '已把改动写回编辑器（Ctrl+K 搜「撤销」可以恢复）' });
       } else {
         setPending(next);
       }
@@ -305,7 +383,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
     const said = (text ?? draft).trim();
     if (!bridge || (!said && !chosenSkill) || running || !installed(kind)) return;
     const profile = profileOn ? getProfile() : null;
-    const extras = buildExtras(skills, profile, skillsRootFor(kind));
+    const extras = buildExtras(skills, profile);
     const skill: AgentSkill | undefined = chosenSkill ? extras.skills.find((item) => item.id === chosenSkill.id) : undefined;
     const prompt = skill ? skillPrompt(skill, said) : said;
     setDraft('');
@@ -313,7 +391,6 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
     setPending(null);
     push({ role: 'you', text: skill ? `用「${skill.displayName}」${said ? `：${said}` : ''}` : said });
     sentProfileRef.current = profile;
-    saidRef.current = false;
     evidenceRef.current = [];
     failedRef.current = false;
     earlyRef.current = [];
@@ -328,6 +405,8 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
       guide: buildGuide(extras),
       prompt: withContext(prompt, title),
       resume: session?.id,
+      model: model || undefined,
+      effort: effort || undefined,
       files: extras.files,
     });
     if (!result.ok) {
@@ -372,8 +451,8 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
     <div className="ag-head">
       <span className="ag-title"><Bot size={15} />Agent</span>
       {bridge && (
-        <div className="ag-seg" role="radiogroup" aria-label="选择 agent" style={{ ['--seg-i' as string]: KINDS.indexOf(kind), ['--seg-n' as string]: KINDS.length }}>
-          {KINDS.map((k) => (
+        <div className="ag-seg" role="radiogroup" aria-label="选择 agent" style={{ ['--seg-i' as string]: kind === 'claude' ? 0 : 1 }}>
+          {(['claude', 'codex'] as AgentKind[]).map((k) => (
             <button
               key={k}
               type="button"
@@ -384,7 +463,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
               title={infos && !installed(k) ? `${AGENT_NAMES[k]} 没装` : AGENT_NAMES[k]}
               onClick={() => setKind(k)}
             >
-              {SHORT_NAMES[k]}
+              {k === 'claude' ? 'Claude' : 'Codex'}
               {infos && !installed(k) && <span className="ag-off" aria-hidden="true" />}
             </button>
           ))}
@@ -422,12 +501,10 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
           currentMissing ? (
             <div className="ag-rest">
               <Bot size={26} className="ag-rest-icon" />
-              <p className="ag-rest-title">{nothingInstalled ? '还没装 Claude Code、Codex 或 Gemini' : `没找到 ${AGENT_NAMES[kind]}`}</p>
-              <p className="ag-rest-line">Agent 用的是你电脑上的命令行工具和你自己的账号，萝卜不另收费。
-                {INSTALL[kind].command ? '在终端里装好、登录一次：' : '按官方说明装好 Antigravity CLI（谷歌用它取代了 Gemini CLI）：'}
-              </p>
-              <CopyCommand command={INSTALL[kind].command ?? INSTALL[kind].link ?? ''} />
-              <p className="ag-rest-line">装完在终端里运行一次 <code>{loginCommand(kind)}</code> 登录，再点：</p>
+              <p className="ag-rest-title">{nothingInstalled ? '还没装 Claude Code 或 Codex' : `没找到 ${AGENT_NAMES[kind]}`}</p>
+              <p className="ag-rest-line">Agent 用的是你电脑上的命令行工具和你自己的账号，萝卜不另收费。在终端里装好、登录一次：</p>
+              <CopyCommand command={INSTALL[kind]} />
+              <p className="ag-rest-line">装完运行一次 <code>{kind === 'claude' ? 'claude' : 'codex login'}</code> 登录，再点：</p>
               <button type="button" className="ag-btn" onClick={() => void probe()} disabled={probing}>
                 <RefreshCw size={13} className={probing ? 'ag-spin' : ''} />重新检测
               </button>
@@ -437,8 +514,8 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
               <Bot size={26} className="ag-rest-icon" />
               <p className="ag-rest-title">让 {AGENT_NAMES[kind]} 改这篇</p>
               <p className="ag-rest-line">它会读当前正文，按你说的直接改好，结束后写回编辑器，可以撤销。只问问题时它只回答、不动文章。</p>
-              <p className="ag-rest-line">「AI 助手」里的 Skill 和写作档案它都能用：点下面的「Skill」点名用哪个；说「以后…」它会记进写作档案。</p>
-              <p className="ag-rest-line ag-quiet">运行的是你电脑上的 {BIN_NAMES[kind]}，用你自己的账号；它只能改这篇文章的副本，碰不到别的文件。</p>
+              <p className="ag-rest-line">「AI 助手」里的 Skill 和文风它都能用：点下面的「Skill」点名用哪个；说「以后…」它会记进文风。</p>
+              <p className="ag-rest-line ag-quiet">运行的是你电脑上的 {kind === 'claude' ? 'claude' : 'codex'}，用你自己的账号；它只能改这篇文章的副本，碰不到别的文件。</p>
             </div>
           )
         )}
@@ -549,9 +626,9 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
                 setProfileOn(next);
                 try { localStorage.setItem(PROFILE_ON_KEY, next ? '1' : '0'); } catch { /* 只在本次生效 */ }
               }}
-              title={profileOn ? '按你的写作档案来写；你说「以后…」时它会记进档案。点一下关掉' : '这几轮不参考写作档案'}
+              title={profileOn ? '按你的文风来写；你说「以后…」时它会记进「我的文风」。点一下关掉' : '这几轮不参考文风'}
             >
-              <BookUser size={11} />写作档案
+              <BookUser size={11} />文风
             </button>
             {session && <span className="ag-context" title="会接着这篇之前的对话">接着聊</span>}
             {running ? (
@@ -561,6 +638,34 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
             )}
           </div>
         </div>
+        {modelList && !currentMissing && (
+          <div className="ag-choices">
+            <ChoiceMenu
+              title="模型"
+              chip={model || modelList.current || '默认模型'}
+              inherited={!model}
+              value={model}
+              disabled={running}
+              choices={[
+                { id: '', label: '默认', note: modelList.current ? `跟着 ${kind} 自己的配置：${modelList.current}` : `跟着 ${kind} 自己的配置走` },
+                ...modelList.models.map((m) => ({ id: m.id, label: m.label, note: m.label !== m.id ? m.id : undefined })),
+              ]}
+              onPick={(id) => pickChoice('model', id)}
+            />
+            <ChoiceMenu
+              title="思考程度"
+              chip={effort || '思考'}
+              inherited={!effort}
+              value={effort}
+              disabled={running}
+              choices={[
+                { id: '', label: '默认', note: `跟着 ${kind} 自己的配置走` },
+                ...modelList.efforts.map((e) => ({ id: e, label: e })),
+              ]}
+              onPick={(id) => pickChoice('effort', id)}
+            />
+          </div>
+        )}
       </div>
     </aside>
   );

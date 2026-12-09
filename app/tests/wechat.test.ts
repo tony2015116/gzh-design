@@ -135,3 +135,31 @@ test('the IP WeChat rejected is pulled out of the 40164 explanation', async () =
   assert.equal(ipFromError(explain(40164, 'invalid ip 1.2.3.4 ipv6 ::ffff:1.2.3.4, not in whitelist')), '1.2.3.4');
   assert.equal(ipFromError('AppSecret 不对'), null);
 });
+
+test('草稿箱：列表不带正文、封面换 https；单篇按 media_id 取回正文', async () => {
+  const { client, calls } = fakeWechat([
+    token('T1'),
+    () => ({
+      total_count: 23,
+      item_count: 1,
+      item: [{ media_id: 'M1', update_time: 1765000000, content: { news_item: [
+        { title: '第一篇', author: '萝卜', digest: '摘要', thumb_url: 'http://mmbiz.qpic.cn/cover', url: '' },
+        { title: '第二篇', thumb_url: '' },
+      ] } }],
+    }),
+    () => ({ news_item: [{ title: '第一篇', content: '<p>正文</p>', thumb_url: 'http://mmbiz.qpic.cn/cover' }] }),
+  ]);
+  const page = await client.listDrafts(credentials, 20, 50);
+  assert.equal(page.total, 23);
+  assert.equal(page.items[0].mediaId, 'M1');
+  assert.equal(page.items[0].updateTime, 1765000000);
+  assert.equal(page.items[0].articles.length, 2);
+  assert.equal(page.items[0].articles[0].thumbUrl, 'https://mmbiz.qpic.cn/cover');
+  assert.match(calls[1].url, /\/cgi-bin\/draft\/batchget\?access_token=T1$/);
+  assert.deepEqual(JSON.parse(String(calls[1].init.body)), { offset: 20, count: 20, no_content: 1 }, '一页最多 20，不要正文');
+
+  const articles = await client.getDraft(credentials, 'M1');
+  assert.equal(articles[0].content, '<p>正文</p>');
+  assert.match(calls[2].url, /\/cgi-bin\/draft\/get\?access_token=T1$/);
+  assert.deepEqual(JSON.parse(String(calls[2].init.body)), { media_id: 'M1' });
+});

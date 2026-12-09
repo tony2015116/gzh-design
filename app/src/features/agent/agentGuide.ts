@@ -1,9 +1,8 @@
 /**
  * 每轮写进 agent 工作目录的东西：
- *   CLAUDE.md / AGENTS.md —— 它在改什么、要守哪些规矩、有哪些 Skill、写作档案怎么用；
- *   .claude/skills/<名字>/ —— 作者在「AI 助手」里装的 Skill（Claude Code 会自己发现，Codex 照 AGENTS.md 去读；
- *     Gemini 用的 Antigravity CLI 从 .agents/skills/ 发现，给它时放那里）；
- *   writer-profile.md —— 作者的写作档案，agent 可以往里加偏好，跑完读回来存进档案。
+ *   CLAUDE.md / AGENTS.md —— 它在改什么、要守哪些规矩、有哪些 Skill、文风怎么用；
+ *   .claude/skills/<名字>/ —— 作者在「AI 助手」里装的 Skill（Claude Code 会自己发现，Codex 照 AGENTS.md 去读）；
+ *   writer-profile.md —— 作者的文风，agent 可以往里加偏好，跑完读回来存进档案。
  * 语法说明直接用仓库里 skills/luobo-gzh-design 的那份，和网站渲染器保持一致，不另抄一份。
  */
 import syntax from '../../../../skills/luobo-gzh-design/references/typesetting-syntax.md?raw';
@@ -13,19 +12,11 @@ import type { AgentFile } from './agentBridge';
 
 export const PROFILE_FILE = 'writer-profile.md';
 
-/** Skill 放在工作目录的哪里：Claude Code 认 .claude/skills，Antigravity CLI（Gemini）认 .agents/skills */
-export type SkillsRoot = '.claude/skills' | '.agents/skills';
-export function skillsRootFor(kind: string): SkillsRoot {
-  return kind === 'gemini' ? '.agents/skills' : '.claude/skills';
-}
-
 /** 交给 agent 的一个 Skill */
 export interface AgentSkill {
   id: string;
-  /** Skill 目录下的目录名，也是 SKILL.md 里的 name */
+  /** .claude/skills/ 下的目录名，也是 SKILL.md 里的 name */
   dir: string;
-  /** SKILL.md 相对工作目录的路径 */
-  path: string;
   displayName: string;
   description: string;
   output: SkillOutputMode;
@@ -68,8 +59,8 @@ export interface AgentExtras {
   profile: boolean;
 }
 
-/** 把作者的 Skill 和写作档案变成工作目录里的文件 */
-export function buildExtras(sources: SkillSource[], profileContent: string | null, root: SkillsRoot = '.claude/skills'): AgentExtras {
+/** 把作者的 Skill 和文风变成工作目录里的文件 */
+export function buildExtras(sources: SkillSource[], profileContent: string | null): AgentExtras {
   const used = new Set<string>();
   const files: AgentFile[] = [];
   const skills: AgentSkill[] = [];
@@ -77,14 +68,14 @@ export function buildExtras(sources: SkillSource[], profileContent: string | nul
     const dir = skillDirName(source.name || source.displayName, used);
     const description = `「${source.displayName}」${source.description}`.slice(0, 1000);
     files.push({
-      path: `${root}/${dir}/SKILL.md`,
+      path: `.claude/skills/${dir}/SKILL.md`,
       content: `---\nname: ${dir}\ndescription: ${yamlString(description)}\n---\n\n${source.body.trim()}\n`,
     });
     for (const reference of source.references) {
       const rel = safeReferencePath(reference.path);
-      if (rel && rel !== 'SKILL.md') files.push({ path: `${root}/${dir}/${rel}`, content: reference.text });
+      if (rel && rel !== 'SKILL.md') files.push({ path: `.claude/skills/${dir}/${rel}`, content: reference.text });
     }
-    skills.push({ id: source.id, dir, path: `${root}/${dir}/SKILL.md`, displayName: source.displayName, description: source.description, output: source.output });
+    skills.push({ id: source.id, dir, displayName: source.displayName, description: source.description, output: source.output });
   }
   if (profileContent !== null) files.push({ path: PROFILE_FILE, content: profileContent });
   return { files, skills, profile: profileContent !== null };
@@ -94,7 +85,7 @@ function skillsSection(skills: AgentSkill[]): string {
   if (!skills.length) return '';
   const lines = skills.map((skill) => {
     const how = skill.output === 'rewrite' ? '结果：直接改 article.md' : '结果：写在回复里，不改 article.md';
-    return `- 「${skill.displayName}」—— \`${skill.path}\`：${skill.description}（${how}）`;
+    return `- 「${skill.displayName}」—— \`.claude/skills/${skill.dir}/SKILL.md\`：${skill.description}（${how}）`;
   });
   return `
 ## 作者的 Skill
@@ -108,7 +99,7 @@ ${lines.join('\n')}
 function profileSection(on: boolean): string {
   if (!on) return '';
   return `
-## 作者的写作档案
+## 作者的文风
 
 \`${PROFILE_FILE}\` 是作者长期的写作偏好。改写、续写、拟标题、出建议时都优先遵守；和事实、原意冲突时以事实为准，排版语法照常保留。
 
@@ -122,7 +113,7 @@ export function buildGuide(extras: Pick<AgentExtras, 'skills' | 'profile'>): str
   return `# 你在帮作者改一篇公众号文章
 
 - 文章就是这个目录里的 \`article.md\`。要改正文，就直接改这个文件并保存；作者那边的「萝卜排版」编辑器会在你结束后读回它。
-- 只改 ${editable}。不要新建别的文件，不要改 CLAUDE.md / AGENTS.md 和 .claude/、.agents/ 里的东西。
+- 只改 ${editable}。不要新建别的文件，不要改 CLAUDE.md / AGENTS.md 和 .claude/ 里的东西。
 - 作者只是问问题、要建议或要标题时，在回复里回答就行，不要动文件。
 - 保留作者的观点、事实和数据，不要编造来源、引语或数字。
 - 文章用的是「萝卜排版」的 Markdown 扩展语法（见文末）。改动时沿用文中已有的写法；没列出的写法渲染器不认识，不要用。
@@ -150,5 +141,5 @@ export function skillPrompt(skill: AgentSkill, extra: string): string {
     ? '按 Skill 的要求直接改 article.md，改完用一两句话说明改了什么。'
     : '把 Skill 要的结果写在回复里，不要改 article.md。';
   const note = extra.trim() ? `\n\n另外：${extra.trim()}` : '';
-  return `请用 Skill「${skill.displayName}」处理这篇文章：先读 ${skill.path} 和它的参考资料，严格照做。${how}${note}`;
+  return `请用 Skill「${skill.displayName}」处理这篇文章：先读 .claude/skills/${skill.dir}/SKILL.md 和它的参考资料，严格照做。${how}${note}`;
 }

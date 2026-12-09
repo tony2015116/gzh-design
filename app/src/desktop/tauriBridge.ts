@@ -16,7 +16,7 @@ import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { checkImageFile, createWechatClient, fetchEgressIp, fetchImageBytes, fetchPageHtml } from '../../desktop/wechat-core.mjs';
 import type { DesktopWebBridge, WechatBridge, WechatCredentialsInfo } from '../services/wechatDraft';
-import type { AgentBridge, AgentInfo, AgentRawEvent } from '../features/agent/agentBridge';
+import type { AgentBridge, AgentInfo, AgentModelList, AgentRawEvent } from '../features/agent/agentBridge';
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string; code?: number };
 
@@ -118,6 +118,11 @@ function createBridges(fetchImpl: typeof window.fetch, apiBase: string) {
       if (!article?.title || !article?.content || !article?.thumbMediaId) throw new Error('标题、正文和封面都不能为空。');
       return client.saveDraft(await credentials(), article, mediaId || undefined);
     }),
+    listDrafts: (offset, count) => settle(async () => client.listDrafts(await credentials(), offset, count)),
+    getDraft: (mediaId) => settle(async () => {
+      if (!mediaId) throw new Error('缺少草稿 id。');
+      return client.getDraft(await credentials(), mediaId);
+    }),
   };
   const web: DesktopWebBridge = {
     fetchPage: (url) => settle(() => fetchPageHtml(fetchImpl, url)),
@@ -129,6 +134,7 @@ function createBridges(fetchImpl: typeof window.fetch, apiBase: string) {
 function createAgentBridge(): AgentBridge {
   return {
     probe: () => settle(() => invoke<AgentInfo[]>('agent_probe')),
+    models: (kind) => settle(() => invoke<AgentModelList>('agent_models', { kind })),
     run: (request) => settle(() => invoke<{ runId: string; dir: string }>('agent_run', { request })),
     read: (articleId, file) => settle(() => invoke<string>('agent_read', { articleId, file: file ?? null })),
     stop: (runId) => settle(() => invoke<void>('agent_stop', { runId })),

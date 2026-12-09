@@ -57,7 +57,7 @@ export function WriterProfileModal({ profile, learning, onRemember, onChanged, o
     if (!file) return;
     const text = await file.text();
     if (!text.trim().startsWith('#')) {
-      setNotice('这个文件不像写作档案（应以 # 标题开头）。');
+      setNotice('这个文件不像文风档案（应以 # 标题开头）。');
       return;
     }
     saveProfileContent(text, `导入 ${file.name}`);
@@ -75,7 +75,7 @@ export function WriterProfileModal({ profile, learning, onRemember, onChanged, o
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-600 text-white"><BookUser className="h-5 w-5" /></div>
             <div>
-              <h2 id="writer-profile-title" className="text-lg font-semibold text-slate-900">我的写作档案</h2>
+              <h2 id="writer-profile-title" className="text-lg font-semibold text-slate-900">我的文风</h2>
               <p className="mt-1 text-xs leading-5 text-slate-500">
                 所有 AI 功能和 Skill 运行前都会先读这份档案。目前记录了 {rules} 条偏好{profile.updatedAt ? `，最近更新于 ${formatTime(profile.updatedAt)}` : ''}{learning ? '，正在学习中…' : '。'}
               </p>
@@ -145,7 +145,7 @@ export function WriterProfileModal({ profile, learning, onRemember, onChanged, o
           </div>
           <div className="flex gap-2">
             {dirty && <button type="button" onClick={() => setDraft(profile.content)} className="rounded-full px-3 py-1.5 text-xs text-slate-500 hover:text-slate-800">撤销修改</button>}
-            <button type="button" onClick={() => { if (window.confirm('清空写作档案？清空前的版本会保留在历史里。')) { saveProfileContent(DEFAULT_PROFILE, '清空'); onChanged(); setDraft(DEFAULT_PROFILE); } }} className="rounded-full px-3 py-1.5 text-xs text-slate-500 hover:text-rose-600">清空</button>
+            <button type="button" onClick={() => { if (window.confirm('清空文风？清空前的版本会保留在历史里。')) { saveProfileContent(DEFAULT_PROFILE, '清空'); onChanged(); setDraft(DEFAULT_PROFILE); } }} className="rounded-full px-3 py-1.5 text-xs text-slate-500 hover:text-rose-600">清空</button>
             <button type="button" disabled={!dirty} onClick={save} className="rounded-full bg-slate-900 px-4 py-1.5 text-xs font-medium text-white hover:bg-slate-700 disabled:bg-slate-300">保存</button>
           </div>
         </div>

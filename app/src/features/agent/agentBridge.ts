@@ -4,8 +4,7 @@
  */
 type Result<T> = { ok: true; data: T } | { ok: false; error: string; code?: number };
 
-/** gemini 实际跑的是 Antigravity CLI（agy）：谷歌已用它取代个人版 Gemini CLI */
-export type AgentKind = 'claude' | 'codex' | 'gemini';
+export type AgentKind = 'claude' | 'codex';
 
 export interface AgentInfo {
   kind: AgentKind;
@@ -23,7 +22,11 @@ export interface AgentRunRequest {
   prompt: string;
   /** 续接上一轮对话 */
   resume?: string;
-  /** 作者的 Skill（.claude/skills/…）和写作档案（writer-profile.md），每轮重放 */
+  /** 模型；不填 = 跟着 CLI 自己的配置 */
+  model?: string;
+  /** 思考程度；不填 = 跟着 CLI 自己的配置 */
+  effort?: string;
+  /** 作者的 Skill（.claude/skills/…）和文风（writer-profile.md），每轮重放 */
   files?: AgentFile[];
 }
 
@@ -43,8 +46,18 @@ export interface AgentRawEvent {
   line: string;
 }
 
+/** 模型菜单 */
+export interface AgentModelList {
+  models: Array<{ id: string; label: string }>;
+  /** CLI 自己配置里写的模型（「默认」那一项说明用） */
+  current: string | null;
+  /** 这个 CLI 认的思考程度 */
+  efforts: string[];
+}
+
 export interface AgentBridge {
   probe(): Promise<Result<AgentInfo[]>>;
+  models(kind: AgentKind): Promise<Result<AgentModelList>>;
   run(request: AgentRunRequest): Promise<Result<{ runId: string; dir: string }>>;
   read(articleId: string, file?: AgentReadable): Promise<Result<string>>;
   stop(runId: string): Promise<Result<void>>;

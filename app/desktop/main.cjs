@@ -118,6 +118,11 @@ function registerWechatHandlers() {
   handle('wechat:fetch-image', (url) => fetchImageBytes(net.fetch.bind(net), url));
   handle('wechat:upload-image', (file) => wechat.uploadContentImage(requireCredentials(), checkImageFile(file)));
   handle('wechat:upload-cover', (file) => wechat.uploadCover(requireCredentials(), checkImageFile(file)));
+  handle('wechat:list-drafts', (offset, count) => wechat.listDrafts(requireCredentials(), Number(offset) || 0, Number(count) || 20));
+  handle('wechat:get-draft', (mediaId) => {
+    if (typeof mediaId !== 'string' || !mediaId) throw new Error('缺少草稿 id。');
+    return wechat.getDraft(requireCredentials(), mediaId);
+  });
   handle('wechat:save-draft', (article, mediaId) => {
     if (!article?.title || !article?.content || !article?.thumbMediaId) throw new Error('标题、正文和封面都不能为空。');
     return wechat.saveDraft(requireCredentials(), article, typeof mediaId === 'string' && mediaId ? mediaId : undefined);
@@ -138,6 +143,7 @@ function registerAgentHandlers() {
     },
   });
   handle('agent:probe', () => agent.probe());
+  handle('agent:models', (kind) => agent.models(kind));
   handle('agent:run', (request) => agent.run(request ?? {}));
   handle('agent:read', (articleId, file) => agent.read(articleId, file));
   handle('agent:stop', (runId) => agent.stop(runId));

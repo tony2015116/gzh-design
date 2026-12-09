@@ -1,6 +1,6 @@
 /**
- * 把 claude / codex / gemini（agy）的结构化输出翻译成面板上的同一条时间线。
- * 三个 CLI 的事件格式毫无共同点，桌面端只负责逐行转发，理解它们是这里的事。
+ * 把 claude / codex 的结构化输出翻译成面板上的同一条时间线。
+ * 两个 CLI 的事件格式毫无共同点，桌面端只负责逐行转发，理解它们是这里的事。
  * 解析规则参考 Mars 编辑器（whyubel1eve/Mars-Editor-APP，MIT License）的 src/store/agent.ts。
  */
 import type { AgentKind, AgentRawEvent } from './agentBridge';
@@ -26,10 +26,6 @@ export interface Interpreted {
   live?: string;
   /** 这句话说完了，最终文本是这个 */
   seal?: string;
-  /** 这句话说完了，以已经累积的逐字输出为准 */
-  flush?: boolean;
-  /** 这一轮的完整回复；只在这一轮还什么都没说出来时才用（防止重复） */
-  fallback?: string;
   /** 续接下一轮要用的会话 id */
   sessionId?: string;
   /** 这一轮结束了 */
@@ -185,68 +181,6 @@ function fromCodex(obj: Record<string, any>): Interpreted {
 
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-/* ---------------- gemini：Antigravity CLI（agy）的 stream-json ----------------
-   事件：init（会话 id、模型）→ 若干 step_update（逐字回复、工具调用）→ result（每轮一次）。
-   见 https://antigravity.google/docs/cli/headless/ */
-
-function geminiAct(name: string): ToolAct {
-  if (/web|url|fetch|browse|search_web|google/i.test(name)) return 'web';
-  if (/read|view|open|cat/i.test(name)) return 'read';
-  if (/write|edit|replace|create|patch|insert|delete/i.test(name)) return 'edit';
-  if (/grep|find|glob|search|list|ls/i.test(name)) return 'search';
-  if (/command|shell|run|terminal|exec/i.test(name)) return 'run';
-  return 'other';
-}
-
-function describeGeminiTool(name: string, params: Record<string, unknown>): Beat {
-  const act = geminiAct(name);
-  const entries = Object.entries(params).filter(([, value]) => typeof value === 'string') as [string, string][];
-  const file = entries.find(([key]) => /path|file|target/i.test(key));
-  if (file) return { role: 'tool', act, verb: name, text: rel(file[1]) };
-  const gist = entries.find(([key]) => /query|url|command|pattern|description/i.test(key));
-  return { role: 'tool', act, verb: name, text: gist ? clip(gist[1]) : '' };
-}
-
-/* eslint-disable @typescript-eslint/no-explicit-any -- agy 的 JSON 没有类型定义 */
-function fromGemini(obj: Record<string, any>): Interpreted {
-  if (obj.event === 'init') {
-    const model = typeof obj.init?.model === 'string' ? obj.init.model : '';
-    return {
-      beats: [{ role: 'note', text: model ? `开始工作 · ${model}` : '开始工作' }],
-      sessionId: typeof obj.conversation_id === 'string' ? obj.conversation_id : undefined,
-    };
-  }
-  if (obj.event === 'step_update') {
-    const step = (obj.step_update ?? {}) as Record<string, any>;
-    if (step.step_type === 'agent_response') {
-      if (typeof step.text_delta === 'string' && step.text_delta) return { beats: [], delta: step.text_delta };
-      return step.state === 'DONE' ? { beats: [], flush: true } : NOTHING;
-    }
-    if (step.step_type === 'tool' && step.state === 'DONE') {
-      const info = (step.tool_info ?? {}) as Record<string, any>;
-      const name = String(info.name ?? step.tool_name ?? 'tool');
-      const beat = describeGeminiTool(name, (info.parameters ?? {}) as Record<string, unknown>);
-      if (info.error) {
-        const why = String(info.error.message ?? info.error.type ?? '失败');
-        return { beats: [{ ...beat, bad: true, text: beat.text ? `${beat.text}（${clip(why, 60)}）` : clip(why, 80) }] };
-      }
-      return { beats: [beat] };
-    }
-    return NOTHING;
-  }
-  if (obj.event === 'result') {
-    const result = (obj.result ?? {}) as Record<string, any>;
-    const fallback = typeof result.response === 'string' && result.response.trim() ? result.response.trim() : undefined;
-    const sessionId = typeof result.conversation_id === 'string' ? result.conversation_id : undefined;
-    if (result.status === 'SUCCESS') return { beats: [], done: true, fallback, sessionId };
-    const error = result.error;
-    const why = typeof error === 'string' ? error : String(error?.message ?? result.status ?? '这轮出错了');
-    return { beats: [], done: true, fallback, sessionId, failed: true, evidence: why };
-  }
-  return NOTHING;
-}
-/* eslint-enable @typescript-eslint/no-explicit-any */
-
 /** 提示词是从 stdin 喂的，codex 每次都会提一句，不是消息 */
 const OUR_OWN_NOISE = /^Reading (additional )?(prompt|input) from stdin/i;
 const TRACING_PREFIX = /^\d{4}-\d\d-\d\dT[\d:.]+Z\s+(?:ERROR|WARN|INFO|DEBUG|TRACE)\s+[\w:]+:\s*/;
@@ -258,7 +192,7 @@ export function interpret(event: AgentRawEvent): Interpreted {
     const line = event.line.replace(TRACING_PREFIX, '').trim();
     if (!line || OUR_OWN_NOISE.test(line)) return NOTHING;
     // stderr 里多数是日志，只有像报错的才当证据收着
-    return /error|fail|denied|unauthori[sz]ed|authenticat|not logged|login|401|403|429|rate limit|ENOENT|无法|错误|失败/i.test(line)
+    return /error|fail|denied|unauthori[sz]ed|not logged|login|401|403|429|rate limit|ENOENT|无法|错误|失败/i.test(line)
       ? { beats: [], evidence: line }
       : NOTHING;
   }
@@ -269,9 +203,7 @@ export function interpret(event: AgentRawEvent): Interpreted {
     return NOTHING;
   }
   if (!obj || typeof obj !== 'object') return NOTHING;
-  if (event.kind === 'claude') return fromClaude(obj as Record<string, unknown>);
-  if (event.kind === 'gemini') return fromGemini(obj as Record<string, unknown>);
-  return fromCodex(obj as Record<string, unknown>);
+  return event.kind === 'claude' ? fromClaude(obj as Record<string, unknown>) : fromCodex(obj as Record<string, unknown>);
 }
 
 /* ---------------- 出错时说一句人话 ---------------- */
@@ -283,16 +215,13 @@ export interface Diagnosis {
   command?: string;
 }
 
-export const AGENT_NAMES: Record<AgentKind, string> = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini' };
-
-/** 登录命令：agy 无界面模式用的是交互模式里登录后缓存的谷歌账号，所以先交互运行一次 */
 export function loginCommand(kind: AgentKind): string {
-  return kind === 'claude' ? 'claude' : kind === 'codex' ? 'codex login' : 'agy';
+  return kind === 'claude' ? 'claude' : 'codex login';
 }
 
 export function diagnose(kind: AgentKind, evidence: string[], exitCode?: string): Diagnosis {
   const text = evidence.join('\n');
-  const name = AGENT_NAMES[kind];
+  const name = kind === 'claude' ? 'Claude Code' : 'Codex';
   if (/not logged|log ?in|unauthori[sz]ed|401|invalid api key|authentication|credential/i.test(text)) {
     return { title: `${name} 还没登录`, hint: '在终端里运行下面的命令登录一次，再回来重试。', command: loginCommand(kind) };
   }

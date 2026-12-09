@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { diagnose, interpret } from '../src/features/agent/agentEvents';
 import { AGENT_GUIDE, withContext } from '../src/features/agent/agentGuide';
 import type { AgentKind } from '../src/features/agent/agentBridge';
@@ -103,7 +106,7 @@ test('Electron 版启动参数和 Tauri 版一致：不给 shell、只能写工�
   assert.equal(safeId('../../etc'), 'etc');
 });
 
-test('Skill 和写作档案放进工作目录：目录名合法且不重名，参考资料不越界，档案可关', async () => {
+test('Skill 和文风放进工作目录：目录名合法且不重名，参考资料不越界，档案可关', async () => {
   const { buildExtras, buildGuide, skillPrompt, skillDirName } = await import('../src/features/agent/agentGuide');
   const used = new Set<string>();
   assert.equal(skillDirName('Title Maker!', used), 'title-maker');
@@ -113,7 +116,7 @@ test('Skill 和写作档案放进工作目录：目录名合法且不重名，�
   const extras = buildExtras([
     { id: 'a', name: '标题生成', displayName: '标题生成器', description: '拟 5 个标题', body: '按下面规则拟标题', output: 'panel', references: [{ path: '../../secret.md', text: 'ref' }, { path: 'refs/style.md', text: 'style' }] },
     { id: 'b', name: 'polish', displayName: '润色', description: '改得更顺', body: '逐段润色', output: 'rewrite', references: [] },
-  ], '# 写作档案\n\n- 标题别用问句\n');
+  ], '# 文风\n\n- 标题别用问句\n');
 
   const paths = extras.files.map((file) => file.path);
   assert.deepEqual(paths, [
@@ -141,7 +144,7 @@ test('Skill 和写作档案放进工作目录：目录名合法且不重名，�
   assert.match(skillPrompt(extras.skills[1], '语气轻松点'), /直接改 article\.md[\s\S]*另外：语气轻松点$/);
 });
 
-test('Electron 版：附带文件只能落在 .claude/ 或写作档案，每轮重放、删掉的不留', () => {
+test('Electron 版：附带文件只能落在 .claude/ 或文风，每轮重放、删掉的不留', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { safeExtraPath, createAgent } = require('../desktop/agent.cjs') as {
     safeExtraPath: (rel: string) => string | null;
@@ -155,60 +158,34 @@ test('Electron 版：附带文件只能落在 .claude/ 或写作档案，每轮�
   assert.equal(typeof createAgent, 'function');
 });
 
-test('gemini（agy）：init 拿会话 id，逐字回复，DONE 时收句，工具调用，result 结束', () => {
-  const init = line('gemini', { event: 'init', conversation_id: 'c-9', init: { cwd: '/w', model: 'gemini-3.5-flash', permission_mode: 'request-review' } });
-  assert.equal(init.sessionId, 'c-9');
-  assert.match(init.beats[0].text, /gemini-3\.5-flash/);
-
-  const delta = line('gemini', { event: 'step_update', step_update: { step_index: 1, state: 'ACTIVE', step_type: 'agent_response', text_delta: '我先读' } });
-  assert.equal(delta.delta, '我先读');
-  assert.equal(line('gemini', { event: 'step_update', step_update: { state: 'DONE', step_type: 'agent_response' } }).flush, true);
-
-  const active = line('gemini', { event: 'step_update', step_update: { state: 'ACTIVE', step_type: 'tool', tool_name: 'edit_file' } });
-  assert.equal(active.beats.length, 0, '工具开始时不记，结束时记一次');
-  const edit = line('gemini', { event: 'step_update', step_update: { state: 'DONE', step_type: 'tool', tool_info: { name: 'edit_file', parameters: { TargetFile: 'C:\\Users\\me\\agent\\a\\article.md' } } } });
-  assert.deepEqual(edit.beats[0], { role: 'tool', act: 'edit', verb: 'edit_file', text: 'article.md' });
-  const bad = line('gemini', { event: 'step_update', step_update: { state: 'DONE', step_type: 'tool', tool_info: { name: 'run_command', parameters: { command: 'rm -rf /' }, error: { type: 'denied', message: 'approval required' } } } });
-  assert.equal(bad.beats[0].bad, true);
-  assert.equal(bad.beats[0].act, 'run');
-  assert.match(bad.beats[0].text, /approval required/);
-
-  const ok = line('gemini', { event: 'result', result: { conversation_id: 'c-9', status: 'SUCCESS', response: '改好了。' } });
-  assert.equal(ok.done, true);
-  assert.equal(ok.fallback, '改好了。', '完整回复只作兜底，面板里说过就不重复');
-  assert.equal(ok.failed, undefined);
-
-  const failed = line('gemini', { event: 'result', result: { status: 'ERROR', error: { message: 'authentication required' } } });
-  assert.equal(failed.failed, true);
-  assert.equal(failed.evidence, 'authentication required');
-  const verdict = diagnose('gemini', [failed.evidence!]);
-  assert.match(verdict.title, /Gemini 还没登录/);
-  assert.equal(verdict.command, 'agy');
-  assert.equal(line('gemini', 'authentication required', 'stderr').evidence, 'authentication required');
-});
-
-test('gemini 的 Skill 放进 .agents/skills，说明和提示词里的路径跟着变', async () => {
-  const { buildExtras, buildGuide, skillPrompt, skillsRootFor } = await import('../src/features/agent/agentGuide');
-  assert.equal(skillsRootFor('gemini'), '.agents/skills');
-  assert.equal(skillsRootFor('claude'), '.claude/skills');
-  const extras = buildExtras([{ id: 'a', name: 'polish', displayName: '润色', description: '改顺', body: 'x', output: 'rewrite', references: [{ path: 'refs/a.md', text: 'r' }] }], null, '.agents/skills');
-  assert.deepEqual(extras.files.map((file) => file.path), ['.agents/skills/polish/SKILL.md', '.agents/skills/polish/refs/a.md']);
-  assert.match(buildGuide(extras), /`\.agents\/skills\/polish\/SKILL\.md`/);
-  assert.match(skillPrompt(extras.skills[0], ''), /先读 \.agents\/skills\/polish\/SKILL\.md/);
-});
-
-test('Electron 版 gemini：跑 agy、提示词作 -p 的值、只放行改文件', () => {
+test('模型和思考程度：没选不带参数；选了按各自 CLI 的写法；进命令行的东西要干净', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { buildArgs, safeExtraPath } = require('../desktop/agent.cjs') as {
-    buildArgs: (kind: string, dir: string, resume?: string, prompt?: string) => string[];
-    safeExtraPath: (rel: string) => string | null;
+  const { buildArgs, runOpts, modelsFor, tomlTopKey } = require('../desktop/agent.cjs') as {
+    buildArgs: (kind: string, dir: string, resume?: string, opts?: { model?: string; effort?: string }) => string[];
+    runOpts: (kind: string, model?: string, effort?: string) => { model?: string; effort?: string };
+    modelsFor: (kind: string, home?: string) => { models: Array<{ id: string; label: string }>; current: string | null; efforts: string[] };
+    tomlTopKey: (text: string, key: string) => string | null;
   };
-  const args = buildArgs('gemini', '/w', undefined, '改开头');
-  assert.deepEqual(args.slice(0, 2), ['-p', '改开头']);
-  assert.equal(args[args.indexOf('--mode') + 1], 'accept-edits');
-  assert.ok(!args.includes('--conversation'));
-  assert.ok(!args.some((arg) => arg.includes('dangerously')));
-  const again = buildArgs('gemini', '/w', 'c-1', 'p');
-  assert.equal(again[again.indexOf('--conversation') + 1], 'c-1');
-  assert.ok(safeExtraPath('.agents/skills/a/SKILL.md'));
+  assert.ok(!buildArgs('codex', '/w', undefined, runOpts('codex', '', ' ')).includes('-m'));
+  const codex = buildArgs('codex', '/w', 't-1', runOpts('codex', ' gpt-6.2-sol ', 'xhigh'));
+  assert.equal(codex[codex.indexOf('-m') + 1], 'gpt-6.2-sol');
+  assert.ok(codex.includes('model_reasoning_effort=xhigh'));
+  assert.ok(codex.indexOf('-m') < codex.indexOf('resume'));
+  const claude = buildArgs('claude', '/w', undefined, runOpts('claude', 'opus', 'max'));
+  assert.equal(claude[claude.indexOf('--model') + 1], 'opus');
+  assert.equal(claude[claude.indexOf('--effort') + 1], 'max');
+  assert.throws(() => runOpts('codex', 'gpt & calc'), /模型名不合法/);
+  assert.throws(() => runOpts('codex', undefined, 'max'), /不支持/);
+
+  assert.equal(tomlTopKey('model_provider = "x"\nmodel = "deepseek-v4" # c\n[p]\nmodel = "no"', 'model'), 'deepseek-v4');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'models-'));
+  fs.mkdirSync(path.join(home, '.codex'));
+  fs.writeFileSync(path.join(home, '.codex', 'config.toml'), 'model = "gpt-6.2-sol"\n');
+  fs.writeFileSync(path.join(home, '.codex', 'models_cache.json'), JSON.stringify({ models: [{ slug: 'gpt-6.2-sol', display_name: 'GPT-6.2 Sol' }, { slug: 'bad name' }] }));
+  const list = modelsFor('codex', home);
+  assert.equal(list.current, 'gpt-6.2-sol');
+  assert.deepEqual(list.models, [{ id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' }]);
+  assert.deepEqual(list.efforts, ['low', 'medium', 'high', 'xhigh']);
+  assert.ok(modelsFor('claude', home).models.some((m) => m.id === 'opus'));
+  assert.deepEqual(modelsFor('codex', path.join(home, 'none')).models, [], '没有配置就只给「默认」');
 });

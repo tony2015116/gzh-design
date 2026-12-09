@@ -26,7 +26,13 @@ export interface WechatBridge {
   uploadCover(file: UploadFile): Promise<Result<{ mediaId: string; url: string }>>;
   /** 有 mediaId 就覆盖那篇草稿；它已不在时新建 */
   saveDraft(article: DraftArticle, mediaId?: string): Promise<Result<{ mediaId: string; updated: boolean }>>;
+  /** 草稿箱一页（不带正文） */
+  listDrafts(offset: number, count: number): Promise<Result<DraftPage>>;
+  /** 一篇草稿的全部图文（带正文） */
+  getDraft(mediaId: string): Promise<Result<DraftNewsItem[]>>;
 }
+export type { DraftItem, DraftNewsItem, DraftPage } from '../../desktop/wechat-core.mjs';
+import type { DraftNewsItem, DraftPage } from '../../desktop/wechat-core.mjs';
 export interface DraftArticle {
   title: string;
   author?: string;

@@ -87,7 +87,7 @@ export function AiResultReviewModal({
                 <p className="mt-1 text-sm leading-6 text-slate-500">
                   正文 {analysis.originalChars} → {analysis.outputChars} 字
                   {diff && <>，新增 {added} 行，删除或改动 {removed} 行</>}
-                  。采用后仍可在「AI 助手」菜单中撤销。
+                  。采用后仍可恢复原文（Ctrl+K 搜「撤销」）。
                 </p>
               </div>
             </div>

@@ -34,7 +34,7 @@ test('edit evidence: real rewrites are collected, typo-level and whole-article c
 });
 
 test('learn result parsing is defensive', () => {
-  const ok = parseLearnResult('好的：\n{"changed": true, "learned": ["新增：不用“赋能”"], "profile": "# 写作档案\\n\\n## 不要这样写\\n- 不用“赋能”"}');
+  const ok = parseLearnResult('好的：\n{"changed": true, "learned": ["新增：不用“赋能”"], "profile": "# 文风\\n\\n## 不要这样写\\n- 不用“赋能”"}');
   assert.equal(ok.changed, true);
   assert.deepEqual(ok.learned, ['新增：不用“赋能”']);
   assert.equal(parseLearnResult('{"changed": false, "learned": [], "profile": ""}').changed, false);
@@ -48,7 +48,7 @@ test('empty profile is not injected; rules are, into skills and the learner prom
   const profile = DEFAULT_PROFILE.replace('## 不要这样写\n', '## 不要这样写\n- 不用“赋能”“助力”\n');
   assert.deepEqual(profileRules(profile), ['- 不用“赋能”“助力”']);
   const section = profilePromptSection(profile);
-  assert.match(section, /写作档案/);
+  assert.match(section, /文风/);
   const skill = parseSkillMarkdown('---\nname: x\n---\n说明');
   assert.match(buildSkillSystemPrompt(skill, 'rewrite', [], section), /不用“赋能”“助力”/);
   assert.match(buildLearnSystemPrompt(), /只记有证据支持的/);
