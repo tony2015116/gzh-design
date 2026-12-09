@@ -21,6 +21,7 @@ import {
 
 import { getAgentBridge, type AgentInfo, type AgentKind, type AgentModelList, type AgentRawEvent } from './agentBridge';
 import { diagnose, interpret, type Beat, type Diagnosis, type ToolAct } from './agentEvents';
+import { newWebImages, rehostAgentImages } from './agentImages';
 import { buildExtras, buildGuide, skillPrompt, withContext, type AgentSkill, type SkillSource } from './agentGuide';
 import './agent-panel.css';
 
@@ -198,6 +199,8 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
   const [draft, setDraft] = useState('');
   const [runId, setRunId] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  /** 正在把这一轮新加的网络图片转存到 PicGo */
+  const [rehosting, setRehosting] = useState<{ done: number; total: number } | null>(null);
   const [profileOn, setProfileOn] = useState(loadProfileOn);
   /** 每个 CLI 的模型菜单（打开面板 / 切换时读一次） */
   const [modelLists, setModelLists] = useState<Partial<Record<AgentKind, AgentModelList>>>({});
@@ -229,7 +232,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const finishRef = useRef<(code: string) => void>(() => undefined);
 
-  const running = runId !== null;
+  const running = runId !== null || rehosting !== null;
   const chosenSkill = skillId ? skills.find((skill) => skill.id === skillId) ?? null : null;
   const installed = (k: AgentKind) => Boolean(infos?.find((info) => info.kind === k)?.bin);
   const session = sessions[articleId]?.kind === kind ? sessions[articleId] : undefined;
@@ -361,12 +364,31 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
         }
       });
     }
-    void bridge.read(articleId).then((result) => {
+    void bridge.read(articleId).then(async (result) => {
       if (!result.ok) return;
-      const next = result.data;
+      let next = result.data;
       if (next === sentRef.current) {
         if (!stopped) push({ role: 'note', text: '正文没有改动' });
         return;
+      }
+      // 它新放进来的网络图片先转存到作者的 PicGo 图床，再写回（写回和撤销都只有一步）
+      const total = newWebImages(sentRef.current, next).length;
+      if (total) {
+        setRehosting({ done: 0, total });
+        const moved = await rehostAgentImages(sentRef.current, next, (done, all) => setRehosting({ done, total: all }));
+        setRehosting(null);
+        next = moved.markdown;
+        if (moved.uploaded) push({ role: 'note', text: `已把 ${moved.uploaded} 张网络图片转存到 PicGo 图床` });
+        if (moved.failed) {
+          push({
+            role: 'fail',
+            text: '',
+            fail: {
+              title: `${moved.failed} 张网络图片没转存到图床`,
+              hint: `保留了原地址，原图失效或被防盗链时文章里会看不到。看看 PicGo 是否打开、图床设置是否正确（设置 → 图床）。${moved.firstError ? `\n${moved.firstError}` : ''}`,
+            },
+          });
+        }
       }
       // 停下来的那一轮可能只改了一半，不自动替换
       if (!stopped && getMarkdown() === sentRef.current) {
@@ -544,7 +566,8 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
         })}
 
         {live && <div className="ag-say is-live">{live}</div>}
-        {running && !live && <div className="ag-working"><span /><span /><span /></div>}
+        {rehosting && <div className="ag-note">正在把网络图片转存到 PicGo 图床… {rehosting.done}/{rehosting.total}</div>}
+        {running && !rehosting && !live && <div className="ag-working"><span /><span /><span /></div>}
 
         {pending !== null && (
           <div className="ag-pending">

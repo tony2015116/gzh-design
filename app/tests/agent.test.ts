@@ -189,3 +189,33 @@ test('模型和思考程度：没选不带参数；选了按各自 CLI 的写法
   assert.ok(modelsFor('claude', home).models.some((m) => m.id === 'opus'));
   assert.deepEqual(modelsFor('codex', path.join(home, 'none')).models, [], '没有配置就只给「默认」');
 });
+
+test('agent 新加的网络图片才转存：原有的、公众号图床上的、本地的都不动', async () => {
+  const { newWebImages } = await import('../src/features/agent/agentImages');
+  const { rehostImages } = await import('../src/features/import/importFromUrl');
+  const before = '# 标题\n\n![旧图](https://picgo.example/old.png)\n\n![公众号](https://mmbiz.qpic.cn/a.jpg)\n';
+  const after = `${before}\n![排字托盘](https://upload.wikimedia.org/x/Metal_typesetting.jpg)\n\n![本地](data:image/png;base64,AAAA)\n\n![新公众号图](https://mmbiz.qpic.cn/b.jpg)\n\n![排字托盘](https://upload.wikimedia.org/x/Metal_typesetting.jpg)\n`;
+  const fresh = newWebImages(before, after);
+  assert.deepEqual(fresh, ['https://upload.wikimedia.org/x/Metal_typesetting.jpg'], '同一张出现两次只转一次');
+
+  const downloaded: string[] = [];
+  const result = await rehostImages(after, {
+    only: (src) => fresh.includes(src),
+    download: async (src) => { downloaded.push(src); return new Blob(['x'], { type: 'image/jpeg' }); },
+    upload: async () => 'https://picgo.example/new.jpg',
+  });
+  assert.deepEqual(downloaded, ['https://upload.wikimedia.org/x/Metal_typesetting.jpg']);
+  assert.equal(result.uploaded, 1);
+  assert.equal((result.markdown.match(/picgo\.example\/new\.jpg/g) || []).length, 2, '两处都换成图床地址');
+  assert.match(result.markdown, /picgo\.example\/old\.png/, '原有的图不动');
+  assert.doesNotMatch(result.markdown, /wikimedia/);
+
+  const failed = await rehostImages(after, {
+    only: (src) => fresh.includes(src),
+    download: async () => { throw new Error('PicGo 没开'); },
+    upload: async () => 'never',
+  });
+  assert.equal(failed.failed, 1);
+  assert.equal(failed.firstError, 'PicGo 没开');
+  assert.match(failed.markdown, /wikimedia/, '失败的保留原地址');
+});

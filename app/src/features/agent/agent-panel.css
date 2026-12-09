@@ -29,7 +29,7 @@
 .ag-tool-target{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-3);font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:var(--fs-xs)}
 .ag-tool.is-bad .ag-tool-target{color:var(--danger)}
 .ag-fail,.ag-pending{display:flex;flex-direction:column;gap:5px;padding:10px 11px;border-radius:var(--r-sm);font-size:var(--fs-sm);line-height:1.6}
-.ag-fail{background:var(--danger-soft);color:var(--text-2)}
+.ag-fail{background:var(--danger-soft);color:var(--text-2);white-space:pre-line}
 .ag-fail strong{color:var(--danger);font-size:var(--fs-md)}
 .ag-pending{border:1px solid var(--line-strong);background:var(--accent-softer);color:var(--text-2)}
 .ag-pending strong{color:var(--text-1);font-size:var(--fs-md)}
