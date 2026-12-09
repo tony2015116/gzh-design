@@ -28,6 +28,38 @@ export interface AgentRunRequest {
   effort?: string;
   /** 作者的 Skill（.claude/skills/…）和文风（writer-profile.md），每轮重放 */
   files?: AgentFile[];
+  /** 这一轮能用的 MCP 服务器 */
+  mcp?: AgentMcpRequest;
+}
+
+/** 萝卜里添加的一个 MCP 服务器（标准 mcpServers 写法里的一项，加上名字） */
+export interface McpServerSpec {
+  name: string;
+  /** stdio / http / sse；不写就按有没有 url 判断 */
+  type?: 'stdio' | 'http' | 'sse';
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  url?: string;
+  headers?: Record<string, string>;
+}
+
+export interface AgentMcpRequest {
+  /** 萝卜里加的、开着的 */
+  servers: McpServerSpec[];
+  /** CLI 自己配的、开着的（claude 要放行它的工具） */
+  allow: string[];
+  /** CLI 自己配的、作者关掉的 */
+  block: string[];
+}
+
+/** CLI 自己配好的 MCP 服务器 */
+export interface AgentMcpInfo {
+  name: string;
+  /** 命令名或网址主机，帮作者认出是哪个 */
+  detail: string;
+  /** 在 CLI 的配置里本来就停用了 */
+  disabled: boolean;
 }
 
 export interface AgentFile {
@@ -53,6 +85,8 @@ export interface AgentModelList {
   current: string | null;
   /** 这个 CLI 认的思考程度 */
   efforts: string[];
+  /** CLI 自己配好的 MCP 服务器（旧版桌面端没有这一项） */
+  mcp?: AgentMcpInfo[];
 }
 
 export interface AgentBridge {
