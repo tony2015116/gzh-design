@@ -658,6 +658,42 @@ pub fn agent_models(app: AppHandle, kind: String) -> ModelList {
     models_for(&kind, app.path().home_dir().ok())
 }
 
+/// 删 CLI 自己配置里的 MCP 服务器：用 CLI 自带的 `mcp remove`，不自己改它的配置文件
+fn mcp_remove_args(kind: &str, name: &str) -> Result<Vec<String>, String> {
+    if !valid_mcp_name(name) {
+        return Err(format!("MCP 服务器名不合法：{name}"));
+    }
+    Ok(if kind == CLAUDE {
+        // 面板里列的是 ~/.claude.json 顶层的用户级服务器
+        vec!["mcp".into(), "remove".into(), name.into(), "-s".into(), "user".into()]
+    } else if kind == CODEX {
+        vec!["mcp".into(), "remove".into(), name.into()]
+    } else {
+        return Err(format!("不认识的 agent：{kind}"));
+    })
+}
+
+#[tauri::command(async)]
+pub fn agent_mcp_remove(app: AppHandle, kind: String, name: String) -> Result<(), String> {
+    let args = mcp_remove_args(&kind, &name)?;
+    let bin = resolve(&app, &kind).ok_or_else(|| format!("没找到 {kind}"))?;
+    let mut cmd = Command::new(&bin);
+    cmd.args(&args).stdin(Stdio::null());
+    if let Ok(home) = app.path().home_dir() {
+        cmd.current_dir(home);
+    }
+    if let Some(path_env) = login_path() {
+        cmd.env("PATH", path_env);
+    }
+    no_console(&mut cmd);
+    let out = cmd.output().map_err(|e| format!("启动不了 {}：{e}", bin.display()))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let said = [out.stderr, out.stdout].iter().map(|b| String::from_utf8_lossy(b).trim().to_string()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n");
+    Err(if said.is_empty() { format!("{kind} mcp remove 没成功") } else { said })
+}
+
 /* ---------------- 启动参数 ---------------- */
 
 /// 除提示词以外的全部参数（提示词走 stdin，见 feed_prompt）
@@ -1064,6 +1100,15 @@ mod tests {
         let quoted = RunOpts::default().with_mcp(mcp(r#"{"servers":[{"name":"q","command":"a'b"}]}"#)).unwrap();
         assert!(build_args(CODEX, "/w", None, &quoted).is_err(), "codex 带引号的报错");
         assert!(build_args(CLAUDE, "/w", None, &quoted).is_ok(), "claude 走 JSON 文件，引号没关系");
+    }
+
+    #[test]
+    fn 删除_mcp_用_cli_自带的命令_名字要干净() {
+        assert_eq!(mcp_remove_args(CLAUDE, "github").unwrap(), ["mcp", "remove", "github", "-s", "user"]);
+        assert_eq!(mcp_remove_args(CODEX, "context7").unwrap(), ["mcp", "remove", "context7"]);
+        assert!(mcp_remove_args(CLAUDE, "a b").is_err());
+        assert!(mcp_remove_args(CLAUDE, "x;rm -rf").is_err());
+        assert!(mcp_remove_args("gemini", "x").is_err());
     }
 
     #[test]

@@ -26,7 +26,7 @@ function Toggle({ on, label, disabled, onChange }: { on: boolean; label: string;
  * 输入框下面的「MCP」：列出 CLI 自己配好的和萝卜里加的 MCP 服务器，可以逐个开关；
  * 可以粘贴 {"mcpServers": …} 配置添加新的。
  */
-export function McpMenu({ kind, cli, own, off, active, disabled, onChangeOwn, onChangeOff }: {
+export function McpMenu({ kind, cli, own, off, active, disabled, onChangeOwn, onChangeOff, onRemoveCli }: {
   kind: AgentKind;
   /** CLI 自己配好的；还没读到是 undefined */
   cli: AgentMcpInfo[] | undefined;
@@ -37,6 +37,8 @@ export function McpMenu({ kind, cli, own, off, active, disabled, onChangeOwn, on
   disabled?: boolean;
   onChangeOwn: (list: StoredMcpServer[]) => void;
   onChangeOff: (names: string[]) => void;
+  /** 从 CLI 自己的配置里删除（旧版桌面端没有这个能力时不显示删除） */
+  onRemoveCli?: (name: string) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -44,6 +46,10 @@ export function McpMenu({ kind, cli, own, off, active, disabled, onChangeOwn, on
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  /** CLI 配置里的服务器：确认删除中 / 正在删 / 删失败的原因 */
+  const [confirmCli, setConfirmCli] = useState<string | null>(null);
+  const [removingCli, setRemovingCli] = useState<string | null>(null);
+  const [cliError, setCliError] = useState<{ name: string; text: string } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -69,6 +75,20 @@ export function McpMenu({ kind, cli, own, off, active, disabled, onChangeOwn, on
       setAdding(false);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : '配置不对。');
+    }
+  };
+
+  const removeCli = async (name: string) => {
+    if (!onRemoveCli) return;
+    setRemovingCli(name);
+    setCliError(null);
+    try {
+      await onRemoveCli(name);
+      setConfirmCli(null);
+    } catch (problem) {
+      setCliError({ name, text: problem instanceof Error ? problem.message : '删除失败。' });
+    } finally {
+      setRemovingCli(null);
     }
   };
 
@@ -98,17 +118,32 @@ export function McpMenu({ kind, cli, own, off, active, disabled, onChangeOwn, on
           {cli === undefined ? (
             <div className="ag-mcp-empty">正在读取…</div>
           ) : theirs.length ? theirs.map((server) => (
-            <div key={server.name} className={`ag-mcp-row${server.disabled ? ' is-muted' : ''}`}>
-              <div className="ag-mcp-text">
-                <strong>{server.name}</strong>
-                <em>{server.disabled ? `在 ${kind} 的配置里已停用` : server.detail || '—'}</em>
+            <div key={server.name}>
+              <div className={`ag-mcp-row${server.disabled ? ' is-muted' : ''}`}>
+                <div className="ag-mcp-text">
+                  <strong>{server.name}</strong>
+                  <em className={confirmCli === server.name ? 'is-wrap' : undefined}>{confirmCli === server.name ? `从 ${NAMES[kind]} 的配置里删除？终端里的 ${kind} 也会用不了它` : server.disabled ? `在 ${kind} 的配置里已停用` : server.detail || '—'}</em>
+                </div>
+                {confirmCli === server.name ? (
+                  <>
+                    <button type="button" className="ag-mcp-danger" disabled={removingCli !== null} onClick={() => void removeCli(server.name)}>{removingCli === server.name ? '删除中…' : '删除'}</button>
+                    <button type="button" className="ag-mcp-icon" disabled={removingCli !== null} onClick={() => { setConfirmCli(null); setCliError(null); }} aria-label="取消"><X size={12} /></button>
+                  </>
+                ) : (
+                  <>
+                    {onRemoveCli && (
+                      <button type="button" className="ag-mcp-icon" onClick={() => { setConfirmCli(server.name); setCliError(null); }} aria-label={`从 ${NAMES[kind]} 删除 ${server.name}`} title={`从 ${NAMES[kind]} 的配置里删除`}><Trash2 size={12} /></button>
+                    )}
+                    <Toggle
+                      on={!server.disabled && !offSet.has(server.name)}
+                      label={`${server.name} 开关`}
+                      disabled={server.disabled}
+                      onChange={(on) => onChangeOff(on ? off.filter((item) => item !== server.name) : [...off, server.name])}
+                    />
+                  </>
+                )}
               </div>
-              <Toggle
-                on={!server.disabled && !offSet.has(server.name)}
-                label={`${server.name} 开关`}
-                disabled={server.disabled}
-                onChange={(on) => onChangeOff(on ? off.filter((item) => item !== server.name) : [...off, server.name])}
-              />
+              {cliError?.name === server.name && <p className="ag-mcp-error" role="alert">{cliError.text}</p>}
             </div>
           )) : (
             <div className="ag-mcp-empty">没有。用 <code>{kind} mcp add</code> 配过的服务器会出现在这里。</div>

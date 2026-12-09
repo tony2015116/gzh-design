@@ -149,3 +149,6 @@
 .ag-mcp-actions button{height:26px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-full);background:transparent;color:var(--text-2);font-size:var(--fs-sm);cursor:pointer}
 .ag-mcp-actions button.is-primary{border-color:transparent;background:var(--accent);color:#fff}
 .ag-mcp-actions button:disabled{opacity:.45;cursor:default}
+.ag-mcp-error{margin:0 8px 4px;font-size:var(--fs-xs);line-height:1.6;color:var(--danger,#e5484d);white-space:pre-line}
+.ag-mcp-danger:disabled,.ag-mcp-icon:disabled{opacity:.5;cursor:default}
+.ag-mcp-text em.is-wrap{white-space:normal;color:var(--text-2)}
