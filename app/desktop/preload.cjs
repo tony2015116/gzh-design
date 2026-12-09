@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('gzhDesktop', {
   /** 本机命令行 agent（claude / codex）：只能在每篇文章自己的工作目录里改 article.md */
   agent: {
     probe: () => invoke('agent:probe'),
+    models: (kind) => invoke('agent:models', kind),
     run: (request) => invoke('agent:run', request),
     read: (articleId, file) => invoke('agent:read', articleId, file),
     stop: (runId) => invoke('agent:stop', runId),
@@ -31,5 +32,7 @@ contextBridge.exposeInMainWorld('gzhDesktop', {
     uploadContentImage: (file) => invoke('wechat:upload-image', file),
     uploadCover: (file) => invoke('wechat:upload-cover', file),
     saveDraft: (article, mediaId) => invoke('wechat:save-draft', article, mediaId),
+    listDrafts: (offset, count) => invoke('wechat:list-drafts', offset, count),
+    getDraft: (mediaId) => invoke('wechat:get-draft', mediaId),
   },
 });

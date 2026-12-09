@@ -257,10 +257,140 @@ fn sync_extras(dir: &Path, files: &[ExtraFile]) -> Result<(), String> {
     Ok(())
 }
 
+/* ---------------- 模型和思考程度 ---------------- */
+
+/// 每个 CLI 认的思考程度
+fn efforts(kind: &str) -> &'static [&'static str] {
+    if kind == CLAUDE { &["low", "medium", "high", "xhigh", "max"] } else { &["low", "medium", "high", "xhigh"] }
+}
+
+/// 模型名只许字母、数字和 . _ - : / @：它会进命令行，Windows 上 .cmd 还要经过 cmd.exe
+fn valid_model(model: &str) -> bool {
+    !model.is_empty()
+        && model.len() <= 80
+        && model.chars().all(|c| c.is_ascii_alphanumeric() || "._-:/@".contains(c))
+}
+
+/// 这一轮选的模型和思考程度；空的表示「跟着 CLI 自己的配置走」，不替它做主
+#[derive(Default)]
+pub struct RunOpts {
+    pub model: Option<String>,
+    pub effort: Option<String>,
+}
+
+impl RunOpts {
+    fn checked(kind: &str, model: Option<String>, effort: Option<String>) -> Result<Self, String> {
+        let pick = |v: Option<String>| v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        let model = pick(model);
+        let effort = pick(effort);
+        if let Some(m) = &model {
+            if !valid_model(m) {
+                return Err(format!("模型名不合法：{m}"));
+            }
+        }
+        if let Some(e) = &effort {
+            if !efforts(kind).contains(&e.as_str()) {
+                return Err(format!("{kind} 不支持这个思考程度：{e}"));
+            }
+        }
+        Ok(Self { model, effort })
+    }
+}
+
+#[derive(Serialize)]
+pub struct ModelChoice {
+    id: String,
+    label: String,
+}
+
+#[derive(Serialize, Default)]
+pub struct ModelList {
+    models: Vec<ModelChoice>,
+    /// CLI 自己配置里写的模型，「默认」那一项用它说明到底是哪个
+    current: Option<String>,
+    efforts: Vec<String>,
+}
+
+/// claude 的模型用别名，别名跨版本稳定，不用读磁盘
+const CLAUDE_MODELS: &[(&str, &str)] = &[("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"), ("fable", "Fable")];
+
+/// 不用 TOML 解析器读顶层的一个键：只看第一个 [表] 之前的行，
+/// 所以 model 不会误中 model_provider，也不会读到 [model_providers.x] 里的 model
+fn toml_top_key(text: &str, key: &str) -> Option<String> {
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            break;
+        }
+        let Some((k, v)) = line.split_once('=') else { continue };
+        if k.trim() != key {
+            continue;
+        }
+        let v = v.trim().strip_prefix('"').and_then(|rest| rest.split('"').next())?;
+        return Some(v.to_string());
+    }
+    None
+}
+
+/// codex 自己缓存的模型列表（models_cache.json），或配置里指定的模型目录文件：都是 {"models":[{"slug","display_name"}]}
+fn codex_catalog(path: &Path) -> Vec<ModelChoice> {
+    let Some(json) = std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) else {
+        return Vec::new();
+    };
+    json.get("models")
+        .and_then(|m| m.as_array())
+        .map(|list| {
+            list.iter()
+                .filter_map(|m| {
+                    let id = m.get("slug")?.as_str()?.to_string();
+                    if !valid_model(&id) {
+                        return None;
+                    }
+                    let label = m.get("display_name").and_then(|d| d.as_str()).unwrap_or(&id).to_string();
+                    Some(ModelChoice { id, label })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn models_for(kind: &str, home: Option<PathBuf>) -> ModelList {
+    let efforts = efforts(kind).iter().map(|e| e.to_string()).collect();
+    if kind == CLAUDE {
+        return ModelList {
+            models: CLAUDE_MODELS.iter().map(|(id, label)| ModelChoice { id: id.to_string(), label: label.to_string() }).collect(),
+            current: home
+                .and_then(|h| std::fs::read_to_string(h.join(".claude/settings.json")).ok())
+                .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+                .and_then(|v| v.get("model")?.as_str().map(str::to_string)),
+            efforts,
+        };
+    }
+    // codex 的模型列表每台电脑不一样（cc-switch 之类会把它指到 DeepSeek 等别家），照 codex 自己读的文件来
+    let Some(dir) = home.map(|h| h.join(".codex")) else {
+        return ModelList { efforts, ..Default::default() };
+    };
+    let config = std::fs::read_to_string(dir.join("config.toml")).unwrap_or_default();
+    let catalog = toml_top_key(&config, "model_catalog_json")
+        .map(|p| {
+            let p = PathBuf::from(p);
+            if p.is_absolute() { p } else { dir.join(p) }
+        })
+        .filter(|p| p.exists())
+        .unwrap_or_else(|| dir.join("models_cache.json"));
+    ModelList { models: codex_catalog(&catalog), current: toml_top_key(&config, "model"), efforts }
+}
+
+/// 模型菜单里放什么
+#[tauri::command(async)]
+pub fn agent_models(app: AppHandle, kind: String) -> ModelList {
+    models_for(&kind, app.path().home_dir().ok())
+}
+
 /* ---------------- 启动参数 ---------------- */
 
 /// 除提示词以外的全部参数（提示词走 stdin，见 feed_prompt）
-fn build_args(kind: &str, dir: &str, resume: Option<&str>) -> Vec<String> {
+fn build_args(kind: &str, dir: &str, resume: Option<&str>, opts: &RunOpts) -> Vec<String> {
     let s = str::to_string;
     if kind == CLAUDE {
         let mut args = vec![
@@ -277,6 +407,14 @@ fn build_args(kind: &str, dir: &str, resume: Option<&str>) -> Vec<String> {
             s("--allowedTools"),
             s("Read,Edit,MultiEdit,Write,Glob,Grep,TodoWrite,WebSearch,WebFetch"),
         ];
+        if let Some(m) = &opts.model {
+            args.push(s("--model"));
+            args.push(m.clone());
+        }
+        if let Some(e) = &opts.effort {
+            args.push(s("--effort"));
+            args.push(e.clone());
+        }
         if let Some(id) = resume {
             args.push(s("--resume"));
             args.push(s(id));
@@ -291,9 +429,19 @@ fn build_args(kind: &str, dir: &str, resume: Option<&str>) -> Vec<String> {
             // 只能写工作目录
             s("--sandbox"),
             s("workspace-write"),
-            s("-C"),
-            s(dir),
         ];
+        if let Some(m) = &opts.model {
+            args.push(s("-m"));
+            args.push(m.clone());
+        }
+        // codex 没有 --effort，是配置项；-c 的值按 TOML 解析，解析不了就当字符串——不加引号，
+        // 免得 Windows 上经过 cmd.exe 时引号被吃掉或转义出错
+        if let Some(e) = &opts.effort {
+            args.push(s("-c"));
+            args.push(format!("model_reasoning_effort={e}"));
+        }
+        args.push(s("-C"));
+        args.push(s(dir));
         if let Some(id) = resume {
             args.push(s("resume"));
             args.push(s(id));
@@ -379,6 +527,12 @@ pub struct RunRequest {
     guide: String,
     prompt: String,
     resume: Option<String>,
+    /// 选的模型；空 = 跟着 CLI 自己的配置
+    #[serde(default)]
+    model: Option<String>,
+    /// 思考程度；空 = 跟着 CLI 自己的配置
+    #[serde(default)]
+    effort: Option<String>,
     /// 作者的 Skill（.claude/skills/…）和写作档案（writer-profile.md）
     #[serde(default)]
     files: Vec<ExtraFile>,
@@ -393,7 +547,7 @@ pub struct RunStarted {
 
 #[tauri::command(async)]
 pub fn agent_run(app: AppHandle, state: State<'_, AgentState>, request: RunRequest) -> Result<RunStarted, String> {
-    let RunRequest { kind, article_id, markdown, guide, prompt, resume, files } = request;
+    let RunRequest { kind, article_id, markdown, guide, prompt, resume, model, effort, files } = request;
     if kind != CLAUDE && kind != CODEX {
         return Err(format!("不认识的 agent：{kind}"));
     }
@@ -415,7 +569,8 @@ pub fn agent_run(app: AppHandle, state: State<'_, AgentState>, request: RunReque
     let dir_text = dir.display().to_string();
 
     let mut cmd = Command::new(&bin);
-    cmd.args(build_args(&kind, &dir_text, resume.as_deref()))
+    let opts = RunOpts::checked(&kind, model, effort)?;
+    cmd.args(build_args(&kind, &dir_text, resume.as_deref(), &opts))
         .current_dir(&dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -487,7 +642,7 @@ mod tests {
 
     #[test]
     fn claude_流式输出带_verbose_且不给_shell() {
-        let args = build_args(CLAUDE, "/w", None);
+        let args = build_args(CLAUDE, "/w", None, &RunOpts::default());
         assert!(args.contains(&"--verbose".to_string()));
         assert!(args.contains(&"--include-partial-messages".to_string()));
         let mode = args.iter().position(|a| a == "--permission-mode").unwrap();
@@ -499,20 +654,74 @@ mod tests {
 
     #[test]
     fn 续接时才带_resume() {
-        let again = build_args(CLAUDE, "/w", Some("sess-1"));
+        let again = build_args(CLAUDE, "/w", Some("sess-1"), &RunOpts::default());
         let i = again.iter().position(|a| a == "--resume").unwrap();
         assert_eq!(again[i + 1], "sess-1");
     }
 
     #[test]
     fn codex_只能写工作目录_全局选项在_resume_前面_提示词走_stdin() {
-        let args = build_args(CODEX, "/w", Some("t-1"));
+        let args = build_args(CODEX, "/w", Some("t-1"), &RunOpts::default());
         let sandbox = args.iter().position(|a| a == "--sandbox").unwrap();
         assert_eq!(args[sandbox + 1], "workspace-write");
         let resume = args.iter().position(|a| a == "resume").unwrap();
         assert!(sandbox < resume && args.iter().position(|a| a == "--json").unwrap() < resume);
         assert_eq!(args.last().unwrap(), "-");
         assert!(!args.iter().any(|a| a.contains("dangerously")));
+    }
+
+    #[test]
+    fn 选了模型和思考程度才带参数_没选不替_cli_做主() {
+        let bare = build_args(CODEX, "/w", None, &RunOpts::default());
+        assert!(!bare.contains(&"-m".to_string()));
+        assert!(!bare.iter().any(|a| a.starts_with("model_reasoning_effort")));
+
+        let opts = RunOpts::checked(CODEX, Some(" gpt-6.2-sol ".into()), Some("high".into())).unwrap();
+        let codex = build_args(CODEX, "/w", Some("t-1"), &opts);
+        let m = codex.iter().position(|a| a == "-m").unwrap();
+        assert_eq!(codex[m + 1], "gpt-6.2-sol");
+        assert!(codex.contains(&"model_reasoning_effort=high".to_string()));
+        assert!(m < codex.iter().position(|a| a == "resume").unwrap(), "全局选项在 resume 前面");
+
+        let opts = RunOpts::checked(CLAUDE, Some("opus".into()), Some("max".into())).unwrap();
+        let claude = build_args(CLAUDE, "/w", None, &opts);
+        assert_eq!(claude[claude.iter().position(|a| a == "--model").unwrap() + 1], "opus");
+        assert_eq!(claude[claude.iter().position(|a| a == "--effort").unwrap() + 1], "max");
+
+        // 空白当没选
+        let blank = RunOpts::checked(CLAUDE, Some("  ".into()), Some("".into())).unwrap();
+        assert!(blank.model.is_none() && blank.effort.is_none());
+        // 进命令行的东西要干净
+        assert!(RunOpts::checked(CODEX, Some("gpt & calc".into()), None).is_err());
+        assert!(RunOpts::checked(CODEX, Some("a\"b".into()), None).is_err());
+        assert!(RunOpts::checked(CODEX, None, Some("max".into())).is_err(), "codex 没有 max");
+    }
+
+    #[test]
+    fn 读_codex_配置里的模型和模型目录() {
+        let toml = "model_provider = \"custom\"\nmodel = \"deepseek-v4-flash\" # 注释\n\n[model_providers.custom]\nmodel = \"不该读到\"\n";
+        assert_eq!(toml_top_key(toml, "model").as_deref(), Some("deepseek-v4-flash"));
+        assert_eq!(toml_top_key(toml, "model_provider").as_deref(), Some("custom"));
+        assert_eq!(toml_top_key("[x]\nmodel = \"a\"", "model"), None);
+
+        let home = std::env::temp_dir().join(format!("luobo-models-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join(".codex")).unwrap();
+        std::fs::write(home.join(".codex/config.toml"), "model = \"gpt-6.2-sol\"\n").unwrap();
+        std::fs::write(
+            home.join(".codex/models_cache.json"),
+            r#"{"models":[{"slug":"gpt-6.2-sol","display_name":"GPT-6.2 Sol"},{"slug":"bad name"}]}"#,
+        )
+        .unwrap();
+        let list = models_for(CODEX, Some(home.clone()));
+        assert_eq!(list.current.as_deref(), Some("gpt-6.2-sol"));
+        assert_eq!(list.models.len(), 1, "不合法的模型名不放进菜单");
+        assert_eq!(list.models[0].label, "GPT-6.2 Sol");
+        assert_eq!(list.efforts, ["low", "medium", "high", "xhigh"]);
+        let claude = models_for(CLAUDE, Some(home.clone()));
+        assert!(claude.models.iter().any(|m| m.id == "opus"));
+        assert!(claude.efforts.contains(&"max".to_string()));
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

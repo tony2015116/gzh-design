@@ -6,6 +6,8 @@ export interface HeaderMenuItem {
   label: string;
   /** 小字说明，显示在名称下面 */
   hint?: string;
+  /** 快捷键，靠右灰字显示 */
+  shortcut?: string;
   icon?: ReactNode;
   disabled?: boolean;
   onSelect: () => void;
@@ -89,10 +91,11 @@ export function HeaderMenu({ label, icon, items, buttonClassName, menuClassName 
               className="flex w-full items-start px-3 py-[7px] text-left text-[12.5px] leading-5 text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span className="mt-[3px] flex shrink-0 [&_svg]:mr-2 [&_svg]:h-3.5 [&_svg]:w-3.5">{item.icon}</span>
-              <span className="min-w-0">
+              <span className="min-w-0 flex-1">
                 <span className="block">{item.label}</span>
                 {item.hint && <span className="block text-[11.5px] leading-[18px] text-gray-400">{item.hint}</span>}
               </span>
+              {item.shortcut && <span className="ml-4 shrink-0 text-[11.5px] leading-5 text-gray-400">{item.shortcut}</span>}
             </button>
           ))}
         </div>

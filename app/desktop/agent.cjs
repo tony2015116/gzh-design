@@ -64,15 +64,78 @@ function resolveBin(kind) {
   return null;
 }
 
+/* ---------------- 模型和思考程度（和 agent.rs 一致） ---------------- */
+
+const EFFORTS = { claude: ['low', 'medium', 'high', 'xhigh', 'max'], codex: ['low', 'medium', 'high', 'xhigh'] };
+const CLAUDE_MODELS = [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku'], ['fable', 'Fable']];
+
+/** 模型名只许字母、数字和 . _ - : / @：它会进命令行，Windows 上 .cmd 还要经过 cmd.exe */
+const validModel = (model) => typeof model === 'string' && model.length > 0 && model.length <= 80 && /^[A-Za-z0-9._\-:/@]+$/.test(model);
+
+/** 空的表示「跟着 CLI 自己的配置走」；不合法的直接报错 */
+function runOpts(kind, model, effort) {
+  const pick = (value) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
+  const opts = { model: pick(model), effort: pick(effort) };
+  if (opts.model && !validModel(opts.model)) throw new Error(`模型名不合法：${opts.model}`);
+  if (opts.effort && !(EFFORTS[kind] || []).includes(opts.effort)) throw new Error(`${kind} 不支持这个思考程度：${opts.effort}`);
+  return opts;
+}
+
+/** 不用 TOML 解析器读顶层的一个键：只看第一个 [表] 之前 */
+function tomlTopKey(text, key) {
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.startsWith('[')) break;
+    const at = line.indexOf('=');
+    if (at < 0 || line.slice(0, at).trim() !== key) continue;
+    const match = line.slice(at + 1).trim().match(/^"([^"]*)"/);
+    return match ? match[1] : null;
+  }
+  return null;
+}
+
+function readJson(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+}
+
+/** 模型菜单里放什么：claude 用别名；codex 照它自己读的配置和模型缓存 */
+function modelsFor(kind, home = os.homedir()) {
+  const efforts = EFFORTS[kind] || [];
+  if (kind === CLAUDE) {
+    const settings = readJson(path.join(home, '.claude', 'settings.json'));
+    return {
+      models: CLAUDE_MODELS.map(([id, label]) => ({ id, label })),
+      current: settings && typeof settings.model === 'string' ? settings.model : null,
+      efforts,
+    };
+  }
+  const dir = path.join(home, '.codex');
+  let config = '';
+  try { config = fs.readFileSync(path.join(dir, 'config.toml'), 'utf8'); } catch { /* 没配置 */ }
+  const pinned = tomlTopKey(config, 'model_catalog_json');
+  const pinnedPath = pinned && (path.isAbsolute(pinned) ? pinned : path.join(dir, pinned));
+  const catalog = readJson(pinnedPath && fs.existsSync(pinnedPath) ? pinnedPath : path.join(dir, 'models_cache.json'));
+  const models = (catalog && Array.isArray(catalog.models) ? catalog.models : [])
+    .filter((m) => m && validModel(m.slug))
+    .map((m) => ({ id: m.slug, label: typeof m.display_name === 'string' ? m.display_name : m.slug }));
+  return { models, current: tomlTopKey(config, 'model'), efforts };
+}
+
 /** 和 agent.rs 的 build_args 一致 */
-function buildArgs(kind, dir, resume) {
+function buildArgs(kind, dir, resume, opts = {}) {
   if (kind === CLAUDE) {
     const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
       '--permission-mode', 'acceptEdits', '--allowedTools', 'Read,Edit,MultiEdit,Write,Glob,Grep,TodoWrite,WebSearch,WebFetch'];
+    if (opts.model) args.push('--model', opts.model);
+    if (opts.effort) args.push('--effort', opts.effort);
     if (resume) args.push('--resume', resume);
     return args;
   }
-  const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', 'workspace-write', '-C', dir];
+  const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', 'workspace-write'];
+  if (opts.model) args.push('-m', opts.model);
+  // codex 没有 --effort；-c 的值按 TOML 解析，解析不了就当字符串，不加引号以免经过 cmd.exe 出错
+  if (opts.effort) args.push('-c', `model_reasoning_effort=${opts.effort}`);
+  args.push('-C', dir);
   if (resume) args.push('resume', resume);
   args.push('-');
   return args;
@@ -122,7 +185,9 @@ function createAgent({ dataDir, send }) {
   return {
     probe: () => [CLAUDE, CODEX].map((kind) => ({ kind, bin: resolveBin(kind) })),
 
-    run({ kind, articleId, markdown, guide, prompt, resume, files }) {
+    models: (kind) => modelsFor(kind),
+
+    run({ kind, articleId, markdown, guide, prompt, resume, files, model, effort }) {
       if (kind !== CLAUDE && kind !== CODEX) throw new Error(`不认识的 agent：${kind}`);
       if (!String(prompt || '').trim()) throw new Error('要说点什么它才知道改哪儿');
       const bin = resolveBin(kind);
@@ -146,7 +211,7 @@ function createAgent({ dataDir, send }) {
       // 提示词走 stdin，参数里没有用户输入，不存在注入。
       const viaShell = isWin && /\.cmd$/i.test(bin);
       const quote = (value) => (viaShell && /[\s&()^|<>]/.test(value) ? `"${value}"` : value);
-      const child = spawn(quote(bin), buildArgs(kind, dir, resume).map(quote), {
+      const child = spawn(quote(bin), buildArgs(kind, dir, resume, runOpts(kind, model, effort)).map(quote), {
         cwd: dir,
         env,
         windowsHide: true,
@@ -186,4 +251,4 @@ function createAgent({ dataDir, send }) {
   };
 }
 
-module.exports = { createAgent, buildArgs, safeId, safeExtraPath };
+module.exports = { createAgent, buildArgs, safeId, safeExtraPath, runOpts, modelsFor, tomlTopKey };

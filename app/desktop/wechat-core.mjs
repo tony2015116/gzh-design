@@ -1,7 +1,7 @@
 /**
  * 公众号草稿箱接口（ES 模块：Electron 主进程通过 wechat.cjs require 它，Tauri 版在页面里直接 import）。
  * 不依赖 Electron：fetch / FormData / Blob 由调用方传入，方便测试。
- * 官方文档：getStableAccessToken、media/uploadimg、material/add_material、draft/add。
+ * 官方文档：getStableAccessToken、media/uploadimg、material/add_material、draft/add、draft/batchget、draft/get。
  */
 
 const TOKEN_EXPIRED = new Set([40001, 40014, 42001]);
@@ -113,6 +113,19 @@ function createWechatClient({ fetch, FormData, Blob, apiBase = 'https://api.weix
     return form;
   }
 
+  /** 公众号返回的一篇图文，整理成页面用的样子；封面地址换成 https，否则页面里加载不出来 */
+  function toNewsItem(raw = {}) {
+    return {
+      title: String(raw.title ?? ''),
+      author: String(raw.author ?? ''),
+      digest: String(raw.digest ?? ''),
+      content: String(raw.content ?? ''),
+      thumbUrl: String(raw.thumb_url ?? '').replace(/^http:\/\//i, 'https://'),
+      /** 发表前是空的 */
+      url: String(raw.url ?? ''),
+    };
+  }
+
   return {
     getToken,
     /** 只换一次 token，用来检查 AppID、AppSecret 和 IP 白名单 */
@@ -152,6 +165,25 @@ function createWechatClient({ fetch, FormData, Blob, apiBase = 'https://api.weix
         if (error instanceof WechatError) return false;
         throw error;
       }
+    },
+    /** 草稿箱一页，最新的在前；不带正文（列表用不上，正文占响应的大头），看正文用 getDraft */
+    async listDrafts(credentials, offset = 0, count = 20) {
+      const body = await call(credentials, '/cgi-bin/draft/batchget', () => jsonInit({
+        offset: Math.max(0, Math.floor(offset)),
+        count: Math.min(20, Math.max(1, Math.floor(count))),
+        no_content: 1,
+      }));
+      const items = (body.item || []).map((item) => ({
+        mediaId: String(item.media_id || ''),
+        updateTime: Number(item.update_time || 0),
+        articles: ((item.content && item.content.news_item) || []).map(toNewsItem),
+      }));
+      return { total: Number(body.total_count ?? items.length), items };
+    },
+    /** 一篇草稿的全部图文，带正文 */
+    async getDraft(credentials, mediaId) {
+      const body = await call(credentials, '/cgi-bin/draft/get', () => jsonInit({ media_id: mediaId }));
+      return (body.news_item || []).map(toNewsItem);
     },
     /**
      * 有上次的草稿就覆盖它，免得草稿箱里一篇文章堆好几份；

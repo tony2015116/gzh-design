@@ -4,10 +4,12 @@ import type { ChangeEvent } from 'react';
 import {
   BookUser,
   ChevronDown,
-  Copy,
   FolderOpen,
   Globe,
   ImageDown,
+  ClipboardCopy,
+  Layers,
+  Share,
   Monitor,
   Pencil,
   Plus,
@@ -65,6 +67,7 @@ import type { Article, ArticleVersion } from '../features/library/libraryModel';
 import { PublishCheck } from '../features/publish/PublishCheck';
 import { blockingIssues, imageSources, runPublishChecks } from '../features/publish/publishChecks';
 import { WechatDraftModal } from '../features/publish/WechatDraftModal';
+import { DraftBoxModal } from '../features/publish/DraftBoxModal';
 import { FitToWidth } from '../features/preview/FitToWidth';
 import { AgentPanel } from '../features/agent/AgentPanel';
 import { getAgentBridge } from '../features/agent/agentBridge';
@@ -134,6 +137,7 @@ function TypesetterView() {
   const [urlImportTarget, setUrlImportTarget] = useState<{ folderId?: string } | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [showDraftPush, setShowDraftPush] = useState(false);
+  const [showDraftBox, setShowDraftBox] = useState(false);
   const [showAgent, setShowAgent] = useState(false);
   const [agentSkillRequest, setAgentSkillRequest] = useState<{ id: string; nonce: number } | null>(null);
   const [draftSaveState, setDraftSaveState] = useState<'saving' | 'saved' | 'error'>('saving');
@@ -605,6 +609,7 @@ function TypesetterView() {
   const buildCommands = (): Command[] => [
     { id: 'copy', group: '操作', label: '复制到公众号', hint: shortcutHint('copy'), keywords: 'fuzhi copy', run: () => void handleCopy() },
     { id: 'publish', group: '操作', label: '推送到公众号草稿箱', hint: shortcutHint('publish'), keywords: 'tuisong caogao publish draft', run: () => setShowDraftPush(true) },
+    { id: 'draft-box', group: '操作', label: '查看公众号草稿箱', keywords: 'caogaoxiang draft', run: () => setShowDraftBox(true) },
     { id: 'export', group: '操作', label: '导出图片（长图、切片、封面、小红书）', hint: shortcutHint('exportImage'), keywords: 'daochu export changtu', run: () => setShowImageExportPanel(true) },
     { id: 'ai-typeset', group: '操作', label: 'AI 一键排版', hint: shortcutHint('aiTypeset'), keywords: 'ai paiban', disabled: isTypesetting, run: () => void handleAITypeset() },
     { id: 'agent', group: 'AI 助手', label: showAgent ? '收起 Agent 面板' : '打开 Agent（Claude Code / Codex）', keywords: 'agent claude codex daili', run: toggleAgent },
@@ -698,30 +703,45 @@ function TypesetterView() {
               },
             ]}
           />
+          <HeaderMenu
+            label="导出"
+            icon={<Share className="mr-1.5 h-4 w-4" />}
+            ariaLabel="导出"
+            buttonClassName="wb-button"
+            menuClassName="w-60"
+            items={[
+              {
+                key: 'copy',
+                label: '复制正文',
+                shortcut: shortcutHint('copy'),
+                icon: <ClipboardCopy className="mr-2.5 h-4 w-4 text-slate-500" />,
+                onSelect: () => void handleCopy(),
+              },
+              {
+                key: 'export-image',
+                label: '导出长图',
+                shortcut: shortcutHint('exportImage'),
+                icon: <ImageDown className="mr-2.5 h-4 w-4 text-slate-500" />,
+                onSelect: () => setShowImageExportPanel(true),
+              },
+            ]}
+          />
           <div className="wb-split-button">
-            <button onClick={() => setShowDraftPush(true)} className="wb-button wb-primary-button" title="图片自动上传，直接推进公众号草稿箱（不会群发）">
+            <button onClick={() => setShowDraftPush(true)} className="wb-button wb-primary-button" title={`图片自动上传，直接推进公众号草稿箱，不会群发（${shortcutHint('publish')}）`}>
               <Send className="h-4 w-4" />
               推草稿
             </button>
             <HeaderMenu
               label=""
-              ariaLabel="更多发布方式"
+              ariaLabel="草稿箱"
               buttonClassName="wb-button wb-primary-button wb-split-toggle"
-              menuClassName="w-64"
+              menuClassName="w-48"
               items={[
                 {
-                  key: 'copy',
-                  label: '复制到公众号',
-                  hint: `复制富文本，去公众号编辑器粘贴（${shortcutHint('copy')}）`,
-                  icon: <Copy className="mr-2.5 h-4 w-4 text-emerald-600" />,
-                  onSelect: () => void handleCopy(),
-                },
-                {
-                  key: 'export-image',
-                  label: '导出图片',
-                  hint: '长图、分页切图、封面、小红书图文',
-                  icon: <ImageDown className="mr-2.5 h-4 w-4 text-pink-500" />,
-                  onSelect: () => setShowImageExportPanel(true),
+                  key: 'draft-box',
+                  label: '查看草稿箱',
+                  icon: <Layers className="mr-2.5 h-4 w-4 text-slate-500" />,
+                  onSelect: () => setShowDraftBox(true),
                 },
               ]}
             />
@@ -1066,6 +1086,23 @@ function TypesetterView() {
           onSaveMeta={(patch) => void library.updateMeta(patch).catch(() => undefined)}
           onClose={() => setShowDraftPush(false)}
           onPushed={() => writerProfile.learnFromEdits(latestMarkdown.current)}
+        />
+      )}
+      {showDraftBox && (
+        <DraftBoxModal
+          onClose={() => setShowDraftBox(false)}
+          onOpenSettings={() => { setShowDraftBox(false); setShowDraftPush(true); }}
+          onOverwrite={(mediaId, appId) => void libraryAction(async () => {
+            // 推送窗口默认覆盖「上次推送的那篇」：把它指向选中的草稿再打开
+            await library.updateMeta({ draftMediaId: mediaId, draftAppId: appId });
+            setShowDraftBox(false);
+            setShowDraftPush(true);
+          }, '打开推送窗口失败')}
+          onImport={(title, markdown) => void libraryAction(async () => {
+            showArticle(await library.create(markdown));
+            setShowDraftBox(false);
+            pushToast('success', '已导入为新文章', title);
+          }, '导入失败')}
         />
       )}
       {showHistory && (

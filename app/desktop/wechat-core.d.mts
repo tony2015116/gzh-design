@@ -27,6 +27,31 @@ export interface WechatClient {
   updateDraft(credentials: WechatCredentials, mediaId: string, article: WechatArticle): Promise<string>;
   draftExists(credentials: WechatCredentials, mediaId: string): Promise<boolean>;
   saveDraft(credentials: WechatCredentials, article: WechatArticle, mediaId?: string): Promise<{ mediaId: string; updated: boolean }>;
+  listDrafts(credentials: WechatCredentials, offset?: number, count?: number): Promise<DraftPage>;
+  getDraft(credentials: WechatCredentials, mediaId: string): Promise<DraftNewsItem[]>;
+}
+
+/** 草稿里的一篇图文 */
+export interface DraftNewsItem {
+  title: string;
+  author: string;
+  digest: string;
+  /** 列表里是空的，getDraft 才有 */
+  content: string;
+  thumbUrl: string;
+  /** 发表前是空的 */
+  url: string;
+}
+export interface DraftItem {
+  mediaId: string;
+  /** 最后修改时间，秒 */
+  updateTime: number;
+  articles: DraftNewsItem[];
+}
+export interface DraftPage {
+  /** 草稿箱里一共多少篇 */
+  total: number;
+  items: DraftItem[];
 }
 
 export function createWechatClient(options: {

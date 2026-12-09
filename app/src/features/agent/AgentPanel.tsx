@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 
-import { getAgentBridge, type AgentInfo, type AgentKind, type AgentRawEvent } from './agentBridge';
+import { getAgentBridge, type AgentInfo, type AgentKind, type AgentModelList, type AgentRawEvent } from './agentBridge';
 import { diagnose, interpret, type Beat, type Diagnosis, type ToolAct } from './agentEvents';
 import { buildExtras, buildGuide, skillPrompt, withContext, type AgentSkill, type SkillSource } from './agentGuide';
 import './agent-panel.css';
@@ -60,6 +60,75 @@ function loadSessions(): Sessions {
 function saveSessions(value: Sessions) {
   try { localStorage.setItem(SESSIONS_KEY, JSON.stringify(value)); } catch { /* 只在本次生效 */ }
 }
+/** 模型和思考程度按 CLI 分开记：opus 对 codex 没意义 */
+const modelKey = (kind: AgentKind) => `gzh_agent_model_${kind}`;
+const effortKey = (kind: AgentKind) => `gzh_agent_effort_${kind}`;
+function loadChoice(key: string): string {
+  try { return localStorage.getItem(key) ?? ''; } catch { return ''; }
+}
+function saveChoice(key: string, value: string) {
+  try { if (value) localStorage.setItem(key, value); else localStorage.removeItem(key); } catch { /* 只在本次生效 */ }
+}
+
+interface MenuChoice { id: string; label: string; note?: string }
+
+/** 输入框下面的小下拉（模型、思考程度），向上展开 */
+function ChoiceMenu({ title, chip, inherited, value, choices, disabled, onPick }: {
+  title: string;
+  chip: string;
+  /** 没选、跟着 CLI 配置走时，字灰一点 */
+  inherited: boolean;
+  value: string;
+  choices: MenuChoice[];
+  disabled?: boolean;
+  onPick: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => { if (!rootRef.current?.contains(event.target as Node)) setOpen(false); };
+    const esc = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  return (
+    <div className="ag-choice" ref={rootRef}>
+      <button
+        type="button"
+        className={`ag-choice-chip${inherited ? ' is-inherited' : ''}${open ? ' is-open' : ''}`}
+        onClick={() => setOpen((v) => !v)}
+        disabled={disabled}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={title}
+      >
+        <span>{chip}</span><ChevronDown size={11} />
+      </button>
+      {open && (
+        <div className="ag-choice-menu" role="menu" aria-label={title}>
+          {choices.map((choice) => (
+            <button
+              key={choice.id || 'default'}
+              type="button"
+              role="menuitemradio"
+              aria-checked={choice.id === value}
+              onClick={() => { onPick(choice.id); setOpen(false); }}
+            >
+              <span className="ag-choice-text">
+                <strong>{choice.label}</strong>
+                {choice.note && <em>{choice.note}</em>}
+              </span>
+              {choice.id === value && <Check size={13} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function loadProfileOn(): boolean {
   try { return localStorage.getItem(PROFILE_ON_KEY) !== '0'; } catch { return true; }
 }
@@ -130,6 +199,12 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
   const [runId, setRunId] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [profileOn, setProfileOn] = useState(loadProfileOn);
+  /** 每个 CLI 的模型菜单（打开面板 / 切换时读一次） */
+  const [modelLists, setModelLists] = useState<Partial<Record<AgentKind, AgentModelList>>>({});
+  const [choices, setChoices] = useState(() => ({
+    claude: { model: loadChoice(modelKey('claude')), effort: loadChoice(effortKey('claude')) },
+    codex: { model: loadChoice(modelKey('codex')), effort: loadChoice(effortKey('codex')) },
+  }));
   const [skillId, setSkillId] = useState<string | null>(skillRequest?.id ?? null);
   const [seenNonce, setSeenNonce] = useState(skillRequest?.nonce ?? 0);
   const [skillMenu, setSkillMenu] = useState(false);
@@ -158,6 +233,14 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
   const chosenSkill = skillId ? skills.find((skill) => skill.id === skillId) ?? null : null;
   const installed = (k: AgentKind) => Boolean(infos?.find((info) => info.kind === k)?.bin);
   const session = sessions[articleId]?.kind === kind ? sessions[articleId] : undefined;
+  const modelList = modelLists[kind];
+  // 记下的模型不在当前菜单里了（换了 provider）就当没选：传一个 CLI 不认的名字只会在发送时报错
+  const model = modelList && modelList.models.some((m) => m.id === choices[kind].model) ? choices[kind].model : '';
+  const effort = modelList && modelList.efforts.includes(choices[kind].effort) ? choices[kind].effort : '';
+  const pickChoice = (field: 'model' | 'effort', value: string) => {
+    setChoices((all) => ({ ...all, [kind]: { ...all[kind], [field]: value } }));
+    saveChoice(field === 'model' ? modelKey(kind) : effortKey(kind), value);
+  };
 
   const push = useCallback((beat: Beat & { fail?: Diagnosis }) => {
     setEntries((list) => [...list, { ...beat, id: seq.current++ }]);
@@ -187,6 +270,16 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
     void bridge.probe().then((result) => { if (alive && result.ok) applyProbe(result.data); });
     return () => { alive = false; };
   }, [bridge, applyProbe]);
+  // 切到哪个 CLI 就读它的模型菜单（codex 的列表在每台电脑上不一样，要读它自己的配置）
+  useEffect(() => {
+    if (!bridge || modelLists[kind]) return;
+    let alive = true;
+    void bridge.models(kind).then((result) => {
+      if (alive && result.ok) setModelLists((all) => ({ ...all, [kind]: result.data }));
+    });
+    return () => { alive = false; };
+  }, [bridge, kind, modelLists]);
+
   useEffect(() => { try { localStorage.setItem(KIND_KEY, kind); } catch { /* 忽略 */ } }, [kind]);
 
   // Skill 菜单：点外面收起
@@ -312,6 +405,8 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
       guide: buildGuide(extras),
       prompt: withContext(prompt, title),
       resume: session?.id,
+      model: model || undefined,
+      effort: effort || undefined,
       files: extras.files,
     });
     if (!result.ok) {
@@ -543,6 +638,34 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
             )}
           </div>
         </div>
+        {modelList && !currentMissing && (
+          <div className="ag-choices">
+            <ChoiceMenu
+              title="模型"
+              chip={model || modelList.current || '默认模型'}
+              inherited={!model}
+              value={model}
+              disabled={running}
+              choices={[
+                { id: '', label: '默认', note: modelList.current ? `跟着 ${kind} 自己的配置：${modelList.current}` : `跟着 ${kind} 自己的配置走` },
+                ...modelList.models.map((m) => ({ id: m.id, label: m.label, note: m.label !== m.id ? m.id : undefined })),
+              ]}
+              onPick={(id) => pickChoice('model', id)}
+            />
+            <ChoiceMenu
+              title="思考程度"
+              chip={effort || '思考'}
+              inherited={!effort}
+              value={effort}
+              disabled={running}
+              choices={[
+                { id: '', label: '默认', note: `跟着 ${kind} 自己的配置走` },
+                ...modelList.efforts.map((e) => ({ id: e, label: e })),
+              ]}
+              onPick={(id) => pickChoice('effort', id)}
+            />
+          </div>
+        )}
       </div>
     </aside>
   );

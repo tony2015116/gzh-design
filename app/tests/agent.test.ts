@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { diagnose, interpret } from '../src/features/agent/agentEvents';
 import { AGENT_GUIDE, withContext } from '../src/features/agent/agentGuide';
 import type { AgentKind } from '../src/features/agent/agentBridge';
@@ -153,4 +156,36 @@ test('Electron 版：附带文件只能落在 .claude/ 或文风，每轮重放�
     assert.equal(safeExtraPath(bad), null, bad);
   }
   assert.equal(typeof createAgent, 'function');
+});
+
+test('模型和思考程度：没选不带参数；选了按各自 CLI 的写法；进命令行的东西要干净', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { buildArgs, runOpts, modelsFor, tomlTopKey } = require('../desktop/agent.cjs') as {
+    buildArgs: (kind: string, dir: string, resume?: string, opts?: { model?: string; effort?: string }) => string[];
+    runOpts: (kind: string, model?: string, effort?: string) => { model?: string; effort?: string };
+    modelsFor: (kind: string, home?: string) => { models: Array<{ id: string; label: string }>; current: string | null; efforts: string[] };
+    tomlTopKey: (text: string, key: string) => string | null;
+  };
+  assert.ok(!buildArgs('codex', '/w', undefined, runOpts('codex', '', ' ')).includes('-m'));
+  const codex = buildArgs('codex', '/w', 't-1', runOpts('codex', ' gpt-6.2-sol ', 'xhigh'));
+  assert.equal(codex[codex.indexOf('-m') + 1], 'gpt-6.2-sol');
+  assert.ok(codex.includes('model_reasoning_effort=xhigh'));
+  assert.ok(codex.indexOf('-m') < codex.indexOf('resume'));
+  const claude = buildArgs('claude', '/w', undefined, runOpts('claude', 'opus', 'max'));
+  assert.equal(claude[claude.indexOf('--model') + 1], 'opus');
+  assert.equal(claude[claude.indexOf('--effort') + 1], 'max');
+  assert.throws(() => runOpts('codex', 'gpt & calc'), /模型名不合法/);
+  assert.throws(() => runOpts('codex', undefined, 'max'), /不支持/);
+
+  assert.equal(tomlTopKey('model_provider = "x"\nmodel = "deepseek-v4" # c\n[p]\nmodel = "no"', 'model'), 'deepseek-v4');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'models-'));
+  fs.mkdirSync(path.join(home, '.codex'));
+  fs.writeFileSync(path.join(home, '.codex', 'config.toml'), 'model = "gpt-6.2-sol"\n');
+  fs.writeFileSync(path.join(home, '.codex', 'models_cache.json'), JSON.stringify({ models: [{ slug: 'gpt-6.2-sol', display_name: 'GPT-6.2 Sol' }, { slug: 'bad name' }] }));
+  const list = modelsFor('codex', home);
+  assert.equal(list.current, 'gpt-6.2-sol');
+  assert.deepEqual(list.models, [{ id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' }]);
+  assert.deepEqual(list.efforts, ['low', 'medium', 'high', 'xhigh']);
+  assert.ok(modelsFor('claude', home).models.some((m) => m.id === 'opus'));
+  assert.deepEqual(modelsFor('codex', path.join(home, 'none')).models, [], '没有配置就只给「默认」');
 });
