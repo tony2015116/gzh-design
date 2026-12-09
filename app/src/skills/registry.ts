@@ -15,6 +15,8 @@ export interface SkillEntry {
   references: SkillReference[];
   importedAt?: string;
   fileName?: string;
+  /** 从 GitHub 导入的：Skill 文件夹的地址，可以重新拉取更新 */
+  origin?: string;
 }
 
 interface StoredSkill {
@@ -25,6 +27,7 @@ interface StoredSkill {
   importedAt: string;
   output?: SkillOutputMode;
   custom?: boolean;
+  origin?: string;
 }
 
 export const IMPORTED_SKILLS_KEY = 'luobo_imported_skills_v1';
@@ -53,7 +56,7 @@ function toEntry(stored: StoredSkill): SkillEntry | null {
     const skill = parseSkillMarkdown(stored.source);
     // 用户选过的类型优先；没选过就用文件里声明的，都没有按“生成内容”
     const output = stored.output || (skill.outputDeclared ? skill.output : 'panel');
-    return { id: stored.id, builtin: false, custom: Boolean(stored.custom), skill, output, references: stored.references || [], importedAt: stored.importedAt, fileName: stored.fileName };
+    return { id: stored.id, builtin: false, custom: Boolean(stored.custom), skill, output, references: stored.references || [], importedAt: stored.importedAt, fileName: stored.fileName, origin: stored.origin };
   } catch {
     return null;
   }
@@ -82,23 +85,33 @@ export async function importSkillFile(file: File): Promise<SkillEntry> {
     throw new Error('请选择 SKILL.md，或打包好的 .zip / .skill 文件。');
   }
 
+  return saveImportedSkill(source, references, file.name);
+}
+
+/**
+ * 存一个导入的 Skill（文件或 GitHub）。同名的覆盖，并保留作者选过的结果形式；
+ * 资料太多时只保留 SKILL.md 本身，提示词仍然可用。
+ */
+export function saveImportedSkill(source: string, references: SkillReference[], fileName: string, origin?: string): SkillEntry {
   const skill = parseSkillMarkdown(source);
   const size = source.length + references.reduce((sum, reference) => sum + reference.text.length, 0);
-  if (size > MAX_SKILL_CHARS) {
-    // 资料太多时只保留 SKILL.md 本身，提示词仍然可用
-    references = [];
-  }
-  const stored = readStored().filter((item) => {
-    try { return parseSkillMarkdown(item.source).name !== skill.name; } catch { return false; }
-  });
+  if (size > MAX_SKILL_CHARS) references = [];
+  const all = readStored();
+  const sameName = (item: StoredSkill) => {
+    try { return parseSkillMarkdown(item.source).name === skill.name; } catch { return false; }
+  };
+  const previous = all.find((item) => !item.custom && sameName(item));
+  const stored = all.filter((item) => !sameName(item));
   if (stored.length >= MAX_IMPORTED_SKILLS) throw new Error(`最多导入 ${MAX_IMPORTED_SKILLS} 个 Skill，请先删除一些。`);
 
   const next: StoredSkill = {
     id: `imported:${skill.name}`,
-    fileName: file.name,
+    fileName,
     source,
     references,
     importedAt: new Date().toISOString(),
+    ...(previous?.output ? { output: previous.output } : {}),
+    ...(origin ? { origin } : {}),
   };
   writeStored([...stored, next]);
   return toEntry(next)!;

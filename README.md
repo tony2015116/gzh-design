@@ -222,6 +222,8 @@ Mac 上把 `Ctrl` 换成 `⌘`。开着弹窗时这些快捷键不响应。
 - 同一篇文章接着说话会续上之前的对话；点面板上的 ↺ 开始新对话。
 - 输入框下面可以选**模型**和**思考程度**，按 Claude / Codex 分别记住。Claude 列出 Opus、Sonnet、Haiku、Fable；Codex 的模型列表读它自己的配置（`~/.codex/config.toml` 和模型缓存），用 cc-switch 之类切到别家模型也能选。选「默认」就跟着 CLI 自己的配置走。
 - 「AI 助手」里的 **Skill 和文风它都能用**：每轮都会把你的 Skill（放在工作目录的 `.claude/skills/`，Claude Code 会自己发现）和文风带过去。点输入框下面的「Skill」点名用哪个——改写类的直接改文章，生成类的结果写在面板里；「文风」开着时它按你的偏好写，你说「以后标题别用问句」这类长期偏好，它会记进文风。桌面版没配个人 API 时，在「AI 助手」菜单里点 Skill 也会直接交给 Agent 运行。
+- **MCP 服务器**：点输入框下面的「MCP」。你在 Claude / Codex 里配过的 MCP 服务器（`claude mcp add`、`~/.codex/config.toml`）会列出来，可以逐个关掉；也可以在这里「添加 MCP 服务器」，粘贴服务器说明里常见的 `{"mcpServers": {...}}` 配置，Claude 和 Codex 都能用（Codex 不支持 SSE 类型）。开着的服务器 Agent 每轮都能调用，调用过程会显示在面板里，连不上的服务器也会提示。本机命令类的服务器会在你电脑上运行，只添加信任的。
+- Agent 往文章里放的网络图片，写回编辑器前会自动转存到你的 PicGo 图床；转存失败时保留原地址并提示。
 - 采用 Agent 的改动后，发布（推草稿或复制）前你再改的地方，文风会像对待 AI 结果一样从中学习。
 - 它改的是这篇文章的副本（应用数据目录里 `agent/<文章 id>/article.md`），Claude 只能读写这个目录里的文件、不能运行命令；Codex 只能写这个目录。跑的过程中你自己又改了正文的话，不会被覆盖，面板会让你选要不要采用它的版本。
 - 没装的话，面板会给出安装命令：`npm install -g @anthropic-ai/claude-code` 或 `npm install -g @openai/codex`，装完在终端里登录一次（`claude` / `codex login`）。
@@ -255,7 +257,8 @@ Skill 就是一段写好的指令，告诉 AI 拿当前文章做什么。软件�
 「AI 助手 → Skill 中心 → 导入」支持：
 
 - 单个 `SKILL.md` 文件；
-- 打包好的 `.zip` 或 `.skill` 文件。软件会找到里面的 `SKILL.md`，同目录下的 `.md` / `.txt` 文件作为参考资料一起交给模型。
+- 打包好的 `.zip` 或 `.skill` 文件。软件会找到里面的 `SKILL.md`，同目录下的 `.md` / `.txt` 文件作为参考资料一起交给模型；
+- **从 GitHub 导入**：点「从 GitHub」，填 `owner/repo`，或者仓库、某个 Skill 文件夹、`SKILL.md` 的链接。仓库里有多个 Skill 时会全部列出来，勾选要的导入，同目录的参考资料一起带上。从 GitHub 导入的 Skill 可以点 ↻「从 GitHub 更新」拉取最新版，你选过的类型会保留。只支持公开仓库；GitHub 匿名访问每小时 60 次，一次导入用 1～3 次。
 
 导入的 Skill 用你的个人 API 处理当前文章。说明几点：
 
