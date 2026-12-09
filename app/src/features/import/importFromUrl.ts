@@ -158,6 +158,8 @@ export interface RehostOptions {
   upload: (blob: Blob) => Promise<string>;
   prepare?: (blob: Blob) => Promise<Blob>;
   onProgress?: (done: number, total: number) => void;
+  /** 只转存这些地址（默认正文里所有网络图片） */
+  only?: (src: string) => boolean;
 }
 
 export interface RehostResult {
@@ -169,7 +171,7 @@ export interface RehostResult {
 
 /** 正文里的网络图片逐张下载并传到图床，换成图床链接；失败的保留原地址 */
 export async function rehostImages(markdown: string, options: RehostOptions): Promise<RehostResult> {
-  const sources = [...new Set(findArticleImages(markdown).map((image) => image.src).filter((src) => /^https?:\/\//i.test(src)))];
+  const sources = [...new Set(findArticleImages(markdown).map((image) => image.src).filter((src) => /^https?:\/\//i.test(src) && (options.only?.(src) ?? true)))];
   const mapped = new Map<string, string>();
   let failed = 0;
   let firstError: string | undefined;
