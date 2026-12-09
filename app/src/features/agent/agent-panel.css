@@ -7,8 +7,8 @@
 .ag-title{display:flex;align-items:center;gap:6px;margin-right:auto;font-size:var(--fs-lg);font-weight:700}
 .ag-title svg{color:var(--accent)}
 .ag-seg{position:relative;display:flex;padding:2px;border-radius:var(--r-sm);background:var(--sunken);isolation:isolate}
-.ag-seg::before{content:"";position:absolute;z-index:-1;top:2px;bottom:2px;left:2px;width:calc((100% - 4px) / 2);border-radius:calc(var(--r-sm) - 2px);background:var(--surface-2);box-shadow:var(--shadow-1);transform:translateX(calc(var(--seg-i,0) * 100%));transition:transform var(--t-base) var(--spring)}
-.ag-seg button{position:relative;flex:1;min-width:54px;padding:3px 10px;border:0;background:transparent;color:var(--text-2);font-size:var(--fs-sm);font-weight:500;cursor:pointer}
+.ag-seg::before{content:"";position:absolute;z-index:-1;top:2px;bottom:2px;left:2px;width:calc((100% - 4px) / var(--seg-n,2));border-radius:calc(var(--r-sm) - 2px);background:var(--surface-2);box-shadow:var(--shadow-1);transform:translateX(calc(var(--seg-i,0) * 100%));transition:transform var(--t-base) var(--spring)}
+.ag-seg button{position:relative;flex:1;min-width:50px;padding:3px 8px;border:0;background:transparent;color:var(--text-2);font-size:var(--fs-sm);font-weight:500;cursor:pointer}
 .ag-seg button.is-on{color:var(--text-1);font-weight:600}
 .ag-seg button:disabled{cursor:default}
 .ag-off{position:absolute;top:3px;right:4px;width:5px;height:5px;border-radius:50%;background:var(--text-3)}
