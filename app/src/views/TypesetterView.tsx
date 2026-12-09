@@ -82,6 +82,7 @@ import { ProfileFeedback } from '../components/ui/ProfileFeedback';
 import { clearLearningBaseline, loadProfile, saveProfileContent, setLearningBaseline } from '../profile/writerProfile';
 import { SkillCenterModal } from '../components/ui/SkillCenterModal';
 import { SkillResultModal } from '../components/ui/SkillResultModal';
+import { importGithubSkills, updateGithubSkill } from '../skills/githubSkill';
 import { getSkillSource, importSkillFile, removeImportedSkill, saveSkillDraft, setImportedSkillOutput } from '../skills/registry';
 import { markdownFileName } from '../features/library/libraryModel';
 import { ImageExportPanel } from '../components/ui/ImageExportPanel';
@@ -1150,6 +1151,16 @@ function TypesetterView() {
             const entry = await importSkillFile(file);
             skillRunner.refresh();
             pushToast('success', `已导入「${entry.skill.displayName}」`, entry.output === 'rewrite' ? '运行后会先给你对比，确认才替换正文。' : '运行结果会在面板里展示。');
+          }}
+          onImportGithub={async (items) => {
+            const entries = await importGithubSkills(items);
+            skillRunner.refresh();
+            pushToast('success', `已从 GitHub 导入 ${entries.length} 个 Skill`, entries.map((entry) => `「${entry.skill.displayName}」`).join(''));
+            return entries.length;
+          }}
+          onUpdateGithub={async (entry) => {
+            await updateGithubSkill(entry);
+            skillRunner.refresh();
           }}
           onRemove={(entry) => {
             removeImportedSkill(entry.id);

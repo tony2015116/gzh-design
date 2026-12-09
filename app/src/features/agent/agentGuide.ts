@@ -118,6 +118,7 @@ export function buildGuide(extras: Pick<AgentExtras, 'skills' | 'profile'>): str
 - 保留作者的观点、事实和数据，不要编造来源、引语或数字。
 - 文章用的是「萝卜排版」的 Markdown 扩展语法（见文末）。改动时沿用文中已有的写法；没列出的写法渲染器不认识，不要用。
 - 图片地址（包括很长的 data: 地址）原样保留，不要改写或删掉。
+- 需要配图时可以用网络上的现成图片，但只用允许转载的（比如维基共享资源、Unsplash、Pexels 上标明可自由使用的），不要用新闻图片、他人公众号或其他版权不明的图。图片地址要能直接打开（以 .jpg / .png / .webp 等结尾的原图链接，不要用网页链接）。用了哪张，在回复里写明来源和授权，作者那边会把它转存到自己的图床。
 - 结束时用一两句话告诉作者你改了什么。
 ${skillsSection(extras.skills)}${profileSection(extras.profile)}
 ---

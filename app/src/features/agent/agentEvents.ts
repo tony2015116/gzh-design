@@ -5,7 +5,7 @@
  */
 import type { AgentKind, AgentRawEvent } from './agentBridge';
 
-export type ToolAct = 'read' | 'edit' | 'search' | 'web' | 'run' | 'other';
+export type ToolAct = 'read' | 'edit' | 'search' | 'web' | 'run' | 'mcp' | 'other';
 
 /** 时间线上的一条 */
 export interface Beat {
@@ -59,7 +59,19 @@ const CLAUDE_ACTS: Record<string, ToolAct> = {
   Bash: 'run',
 };
 
+/** 工具参数里挑一个最能说明在干什么的 */
+function gistOf(input: Record<string, unknown>): string {
+  const pick = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : '');
+  return pick('query') || pick('url') || pick('path') || pick('file_path') || pick('libraryName') || pick('q') || pick('prompt') || pick('description');
+}
+
 function describeTool(name: string, input: Record<string, unknown>): Beat {
+  // mcp__<服务器>__<工具>：显示成「服务器 · 工具」
+  const mcp = name.match(/^mcp__(.+?)__(.+)$/);
+  if (mcp) {
+    const gist = gistOf(input);
+    return { role: 'tool', act: 'mcp', verb: mcp[1], text: clip(gist ? `${mcp[2]} · ${gist}` : mcp[2]) };
+  }
   const pick = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : '');
   const act = CLAUDE_ACTS[name] ?? 'other';
   const file = pick('file_path') || pick('path');
@@ -77,8 +89,18 @@ function fromClaude(obj: Record<string, any>): Interpreted {
   }
   if (obj.type === 'system' && obj.subtype === 'init') {
     const model = typeof obj.model === 'string' ? obj.model : '';
+    // 连不上的 MCP 服务器提一句，不然作者只会觉得它「不用工具」
+    const failed = (Array.isArray(obj.mcp_servers) ? obj.mcp_servers : [])
+      .filter((server: Record<string, any>) => server && server.status && !['connected', 'pending', 'needs-auth'].includes(String(server.status)))
+      .map((server: Record<string, any>) => String(server.name));
+    const needsAuth = (Array.isArray(obj.mcp_servers) ? obj.mcp_servers : [])
+      .filter((server: Record<string, any>) => server?.status === 'needs-auth')
+      .map((server: Record<string, any>) => String(server.name));
+    const notes: Beat[] = [];
+    if (failed.length) notes.push({ role: 'note', text: `MCP 没连上：${failed.join('、')}（检查命令能不能在终端里跑通）` });
+    if (needsAuth.length) notes.push({ role: 'note', text: `MCP 要先登录：${needsAuth.join('、')}（在终端里运行 claude，输入 /mcp 登录）` });
     return {
-      beats: [{ role: 'note', text: model ? `开始工作 · ${model}` : '开始工作' }],
+      beats: [{ role: 'note', text: model ? `开始工作 · ${model}` : '开始工作' }, ...notes],
       sessionId: typeof obj.session_id === 'string' ? obj.session_id : undefined,
     };
   }
@@ -144,6 +166,13 @@ function fromCodexItems(obj: Record<string, any>): Interpreted {
         }
         case 'web_search':
           return { beats: [{ role: 'tool', act: 'web', verb: 'search', text: clip(String(item.query ?? '')) }] };
+        case 'mcp_tool_call': {
+          const args = item.arguments && typeof item.arguments === 'object' ? gistOf(item.arguments) : '';
+          const tool = String(item.tool ?? '');
+          const bad = item.status === 'failed' || Boolean(item.error);
+          const text = clip(args ? `${tool} · ${args}` : tool);
+          return { beats: [{ role: 'tool', act: 'mcp', verb: String(item.server ?? 'mcp'), text: bad ? `${text}（失败）` : text, bad }] };
+        }
         case 'error':
           return { beats: [], evidence: String(item.message ?? '出错了'), failed: true };
         default:
@@ -165,6 +194,12 @@ function fromCodex(obj: Record<string, any>): Interpreted {
     case 'exec_command_begin': {
       const cmd = Array.isArray(msg.command) ? msg.command.join(' ') : String(msg.command ?? '');
       return { beats: [{ role: 'tool', act: 'run', verb: 'shell', text: clip(unwrapShell(cmd)) }] };
+    }
+    case 'mcp_tool_call_begin': {
+      const call = (msg.invocation ?? {}) as Record<string, any>;
+      const args = call.arguments && typeof call.arguments === 'object' ? gistOf(call.arguments) : '';
+      const tool = String(call.tool ?? '');
+      return { beats: [{ role: 'tool', act: 'mcp', verb: String(call.server ?? 'mcp'), text: clip(args ? `${tool} · ${args}` : tool) }] };
     }
     case 'patch_apply_begin': {
       const files = Object.keys(msg.changes ?? {}).map(rel);

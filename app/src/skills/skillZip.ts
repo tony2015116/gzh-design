@@ -2,8 +2,8 @@
 // 用浏览器自带的 DecompressionStream 解压，不引入第三方库。只支持不加密的 stored / deflate 条目。
 import type { SkillReference } from './skillFormat';
 
-const TEXT_EXTENSIONS = /\.(md|markdown|txt)$/i;
-const MAX_ENTRY_BYTES = 512 * 1024;
+export const TEXT_EXTENSIONS = /\.(md|markdown|txt)$/i;
+export const MAX_ENTRY_BYTES = 512 * 1024;
 
 interface ZipEntry {
   name: string;

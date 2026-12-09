@@ -1,26 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import {
-  ArrowUp,
-  BookUser,
-  Bot,
-  ChevronDown,
-  Check,
-  Copy,
-  FileText,
-  Globe,
-  Pencil,
-  RefreshCw,
-  RotateCcw,
-  Search,
-  Square,
-  SquareTerminal,
-  Wand2,
-  Wrench,
-  X,
-} from 'lucide-react';
+import { ArrowUp, BookUser, Bot, Check, ChevronDown, Copy, FileText, Globe, Pencil, Plug, RefreshCw, RotateCcw, Search, Square, SquareTerminal, Wand2, Wrench, X } from 'lucide-react';
 
 import { getAgentBridge, type AgentInfo, type AgentKind, type AgentModelList, type AgentRawEvent } from './agentBridge';
 import { diagnose, interpret, type Beat, type Diagnosis, type ToolAct } from './agentEvents';
+import { newWebImages, rehostAgentImages } from './agentImages';
+import { McpMenu } from './McpMenu';
+import { buildMcpRequest, countActiveMcp, loadMcpOff, loadMcpServers, saveMcpOff, saveMcpServers, type StoredMcpServer } from './agentMcp';
 import { buildExtras, buildGuide, skillPrompt, withContext, type AgentSkill, type SkillSource } from './agentGuide';
 import './agent-panel.css';
 
@@ -165,6 +150,7 @@ const TOOL_ICONS: Record<ToolAct, typeof FileText> = {
   search: Search,
   web: Globe,
   run: SquareTerminal,
+  mcp: Plug,
   other: Wrench,
 };
 
@@ -198,6 +184,8 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
   const [draft, setDraft] = useState('');
   const [runId, setRunId] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  /** 正在把这一轮新加的网络图片转存到 PicGo */
+  const [rehosting, setRehosting] = useState<{ done: number; total: number } | null>(null);
   const [profileOn, setProfileOn] = useState(loadProfileOn);
   /** 每个 CLI 的模型菜单（打开面板 / 切换时读一次） */
   const [modelLists, setModelLists] = useState<Partial<Record<AgentKind, AgentModelList>>>({});
@@ -205,6 +193,9 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
     claude: { model: loadChoice(modelKey('claude')), effort: loadChoice(effortKey('claude')) },
     codex: { model: loadChoice(modelKey('codex')), effort: loadChoice(effortKey('codex')) },
   }));
+  /** 萝卜里加的 MCP 服务器，和每个 CLI 里被作者关掉的 */
+  const [mcpOwn, setMcpOwn] = useState<StoredMcpServer[]>(loadMcpServers);
+  const [mcpOff, setMcpOff] = useState(() => ({ claude: loadMcpOff('claude'), codex: loadMcpOff('codex') }));
   const [skillId, setSkillId] = useState<string | null>(skillRequest?.id ?? null);
   const [seenNonce, setSeenNonce] = useState(skillRequest?.nonce ?? 0);
   const [skillMenu, setSkillMenu] = useState(false);
@@ -229,7 +220,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const finishRef = useRef<(code: string) => void>(() => undefined);
 
-  const running = runId !== null;
+  const running = runId !== null || rehosting !== null;
   const chosenSkill = skillId ? skills.find((skill) => skill.id === skillId) ?? null : null;
   const installed = (k: AgentKind) => Boolean(infos?.find((info) => info.kind === k)?.bin);
   const session = sessions[articleId]?.kind === kind ? sessions[articleId] : undefined;
@@ -237,6 +228,9 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
   // 记下的模型不在当前菜单里了（换了 provider）就当没选：传一个 CLI 不认的名字只会在发送时报错
   const model = modelList && modelList.models.some((m) => m.id === choices[kind].model) ? choices[kind].model : '';
   const effort = modelList && modelList.efforts.includes(choices[kind].effort) ? choices[kind].effort : '';
+  const mcpRequest = buildMcpRequest(kind, mcpOwn, modelList?.mcp ?? [], mcpOff[kind]);
+  const changeMcpOwn = (list: StoredMcpServer[]) => { setMcpOwn(list); saveMcpServers(list); };
+  const changeMcpOff = (names: string[]) => { setMcpOff((all) => ({ ...all, [kind]: names })); saveMcpOff(kind, names); };
   const pickChoice = (field: 'model' | 'effort', value: string) => {
     setChoices((all) => ({ ...all, [kind]: { ...all[kind], [field]: value } }));
     saveChoice(field === 'model' ? modelKey(kind) : effortKey(kind), value);
@@ -361,12 +355,31 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
         }
       });
     }
-    void bridge.read(articleId).then((result) => {
+    void bridge.read(articleId).then(async (result) => {
       if (!result.ok) return;
-      const next = result.data;
+      let next = result.data;
       if (next === sentRef.current) {
         if (!stopped) push({ role: 'note', text: '正文没有改动' });
         return;
+      }
+      // 它新放进来的网络图片先转存到作者的 PicGo 图床，再写回（写回和撤销都只有一步）
+      const total = newWebImages(sentRef.current, next).length;
+      if (total) {
+        setRehosting({ done: 0, total });
+        const moved = await rehostAgentImages(sentRef.current, next, (done, all) => setRehosting({ done, total: all }));
+        setRehosting(null);
+        next = moved.markdown;
+        if (moved.uploaded) push({ role: 'note', text: `已把 ${moved.uploaded} 张网络图片转存到 PicGo 图床` });
+        if (moved.failed) {
+          push({
+            role: 'fail',
+            text: '',
+            fail: {
+              title: `${moved.failed} 张网络图片没转存到图床`,
+              hint: `保留了原地址，原图失效或被防盗链时文章里会看不到。看看 PicGo 是否打开、图床设置是否正确（设置 → 图床）。${moved.firstError ? `\n${moved.firstError}` : ''}`,
+            },
+          });
+        }
       }
       // 停下来的那一轮可能只改了一半，不自动替换
       if (!stopped && getMarkdown() === sentRef.current) {
@@ -408,6 +421,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
       model: model || undefined,
       effort: effort || undefined,
       files: extras.files,
+      mcp: mcpRequest,
     });
     if (!result.ok) {
       setRunId(null);
@@ -544,7 +558,8 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
         })}
 
         {live && <div className="ag-say is-live">{live}</div>}
-        {running && !live && <div className="ag-working"><span /><span /><span /></div>}
+        {rehosting && <div className="ag-note">正在把网络图片转存到 PicGo 图床… {rehosting.done}/{rehosting.total}</div>}
+        {running && !rehosting && !live && <div className="ag-working"><span /><span /><span /></div>}
 
         {pending !== null && (
           <div className="ag-pending">
@@ -630,6 +645,16 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
             >
               <BookUser size={11} />文风
             </button>
+            <McpMenu
+              kind={kind}
+              cli={modelList ? modelList.mcp ?? [] : undefined}
+              own={mcpOwn}
+              off={mcpOff[kind]}
+              active={countActiveMcp(mcpRequest)}
+              disabled={currentMissing || running}
+              onChangeOwn={changeMcpOwn}
+              onChangeOff={changeMcpOff}
+            />
             {session && <span className="ag-context" title="会接着这篇之前的对话">接着聊</span>}
             {running ? (
               <button type="button" className="ag-send is-stop" onClick={stop} disabled={runId === 'starting'} aria-label="停止"><Square size={11} fill="currentColor" /></button>
