@@ -103,7 +103,7 @@ test('Electron 版启动参数和 Tauri 版一致：不给 shell、只能写工�
   assert.equal(safeId('../../etc'), 'etc');
 });
 
-test('Skill 和写作档案放进工作目录：目录名合法且不重名，参考资料不越界，档案可关', async () => {
+test('Skill 和文风放进工作目录：目录名合法且不重名，参考资料不越界，档案可关', async () => {
   const { buildExtras, buildGuide, skillPrompt, skillDirName } = await import('../src/features/agent/agentGuide');
   const used = new Set<string>();
   assert.equal(skillDirName('Title Maker!', used), 'title-maker');
@@ -113,7 +113,7 @@ test('Skill 和写作档案放进工作目录：目录名合法且不重名，�
   const extras = buildExtras([
     { id: 'a', name: '标题生成', displayName: '标题生成器', description: '拟 5 个标题', body: '按下面规则拟标题', output: 'panel', references: [{ path: '../../secret.md', text: 'ref' }, { path: 'refs/style.md', text: 'style' }] },
     { id: 'b', name: 'polish', displayName: '润色', description: '改得更顺', body: '逐段润色', output: 'rewrite', references: [] },
-  ], '# 写作档案\n\n- 标题别用问句\n');
+  ], '# 文风\n\n- 标题别用问句\n');
 
   const paths = extras.files.map((file) => file.path);
   assert.deepEqual(paths, [
@@ -141,7 +141,7 @@ test('Skill 和写作档案放进工作目录：目录名合法且不重名，�
   assert.match(skillPrompt(extras.skills[1], '语气轻松点'), /直接改 article\.md[\s\S]*另外：语气轻松点$/);
 });
 
-test('Electron 版：附带文件只能落在 .claude/ 或写作档案，每轮重放、删掉的不留', () => {
+test('Electron 版：附带文件只能落在 .claude/ 或文风，每轮重放、删掉的不留', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { safeExtraPath, createAgent } = require('../desktop/agent.cjs') as {
     safeExtraPath: (rel: string) => string | null;

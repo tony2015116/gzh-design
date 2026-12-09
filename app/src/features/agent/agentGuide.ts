@@ -1,8 +1,8 @@
 /**
  * 每轮写进 agent 工作目录的东西：
- *   CLAUDE.md / AGENTS.md —— 它在改什么、要守哪些规矩、有哪些 Skill、写作档案怎么用；
+ *   CLAUDE.md / AGENTS.md —— 它在改什么、要守哪些规矩、有哪些 Skill、文风怎么用；
  *   .claude/skills/<名字>/ —— 作者在「AI 助手」里装的 Skill（Claude Code 会自己发现，Codex 照 AGENTS.md 去读）；
- *   writer-profile.md —— 作者的写作档案，agent 可以往里加偏好，跑完读回来存进档案。
+ *   writer-profile.md —— 作者的文风，agent 可以往里加偏好，跑完读回来存进档案。
  * 语法说明直接用仓库里 skills/luobo-gzh-design 的那份，和网站渲染器保持一致，不另抄一份。
  */
 import syntax from '../../../../skills/luobo-gzh-design/references/typesetting-syntax.md?raw';
@@ -59,7 +59,7 @@ export interface AgentExtras {
   profile: boolean;
 }
 
-/** 把作者的 Skill 和写作档案变成工作目录里的文件 */
+/** 把作者的 Skill 和文风变成工作目录里的文件 */
 export function buildExtras(sources: SkillSource[], profileContent: string | null): AgentExtras {
   const used = new Set<string>();
   const files: AgentFile[] = [];
@@ -99,7 +99,7 @@ ${lines.join('\n')}
 function profileSection(on: boolean): string {
   if (!on) return '';
   return `
-## 作者的写作档案
+## 作者的文风
 
 \`${PROFILE_FILE}\` 是作者长期的写作偏好。改写、续写、拟标题、出建议时都优先遵守；和事实、原意冲突时以事实为准，排版语法照常保留。
 

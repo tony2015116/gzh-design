@@ -82,9 +82,9 @@ interface Props {
   onClose: () => void;
   /** 「AI 助手」里的 Skill：每轮放进工作目录，也能在面板里点名用 */
   skills: SkillSource[];
-  /** 当前写作档案（Markdown） */
+  /** 当前文风（Markdown） */
   getProfile: () => string;
-  /** agent 往写作档案里加了偏好：存回档案 */
+  /** agent 往文风里加了偏好：存回档案 */
   onProfileChange: (content: string) => void;
   /** 从「AI 助手」菜单点了 Skill：打开面板并选中它（nonce 每次点都变） */
   skillRequest?: { id: string; nonce: number } | null;
@@ -138,7 +138,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
     setSeenNonce(skillRequest.nonce);
     setSkillId(skillRequest.id);
   }
-  /** 这一轮发出去时放进目录的写作档案，结束时比对有没有被改 */
+  /** 这一轮发出去时放进目录的文风，结束时比对有没有被改 */
   const sentProfileRef = useRef<string | null>(null);
   const [sessions, setSessions] = useState<Sessions>(loadSessions);
 
@@ -264,7 +264,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
       void bridge.read(articleId, 'writer-profile.md').then((result) => {
         if (result.ok && result.data.trim() && result.data !== sentProfile) {
           onProfileChange(result.data);
-          push({ role: 'note', text: '已把你说的偏好记进写作档案' });
+          push({ role: 'note', text: '已把你说的偏好记进「我的文风」' });
         }
       });
     }
@@ -419,7 +419,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
               <Bot size={26} className="ag-rest-icon" />
               <p className="ag-rest-title">让 {AGENT_NAMES[kind]} 改这篇</p>
               <p className="ag-rest-line">它会读当前正文，按你说的直接改好，结束后写回编辑器，可以撤销。只问问题时它只回答、不动文章。</p>
-              <p className="ag-rest-line">「AI 助手」里的 Skill 和写作档案它都能用：点下面的「Skill」点名用哪个；说「以后…」它会记进写作档案。</p>
+              <p className="ag-rest-line">「AI 助手」里的 Skill 和文风它都能用：点下面的「Skill」点名用哪个；说「以后…」它会记进文风。</p>
               <p className="ag-rest-line ag-quiet">运行的是你电脑上的 {kind === 'claude' ? 'claude' : 'codex'}，用你自己的账号；它只能改这篇文章的副本，碰不到别的文件。</p>
             </div>
           )
@@ -531,9 +531,9 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
                 setProfileOn(next);
                 try { localStorage.setItem(PROFILE_ON_KEY, next ? '1' : '0'); } catch { /* 只在本次生效 */ }
               }}
-              title={profileOn ? '按你的写作档案来写；你说「以后…」时它会记进档案。点一下关掉' : '这几轮不参考写作档案'}
+              title={profileOn ? '按你的文风来写；你说「以后…」时它会记进「我的文风」。点一下关掉' : '这几轮不参考文风'}
             >
-              <BookUser size={11} />写作档案
+              <BookUser size={11} />文风
             </button>
             {session && <span className="ag-context" title="会接着这篇之前的对话">接着聊</span>}
             {running ? (

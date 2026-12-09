@@ -387,7 +387,7 @@ function TypesetterView() {
     onMissingApiKey: () => setShowSettings(true),
     onRewriteResult: (result) => setPendingAiResult(result),
   });
-  // 「AI 助手」里的 Skill 和写作档案，Agent 每轮都带上
+  // 「AI 助手」里的 Skill 和文风，Agent 每轮都带上
   const agentSkills: SkillSource[] = skillRunner.skills.map((entry) => ({
     id: entry.id,
     name: entry.skill.name,
@@ -624,7 +624,7 @@ function TypesetterView() {
     { id: 'width', group: '外观', label: previewWidth === 375 ? '预览切到宽屏 677px' : '预览切到手机 375px', keywords: 'yulan kuandu preview', run: () => setPreviewWidth(previewWidth === 375 ? 677 : 375) },
     { id: 'skill-center', group: 'AI 助手', label: 'Skill 中心', keywords: 'skill', run: () => setShowSkillCenter('list') },
     { id: 'skill-new', group: 'AI 助手', label: '新建 Skill', keywords: 'skill xinjian', run: () => setShowSkillCenter('create') },
-    { id: 'profile', group: 'AI 助手', label: '我的写作档案', keywords: 'xiezuo dangan profile', run: () => { writerProfile.refresh(); setShowWriterProfile(true); } },
+    { id: 'profile', group: 'AI 助手', label: '我的文风', keywords: 'xiezuo dangan profile', run: () => { writerProfile.refresh(); setShowWriterProfile(true); } },
     ...skillRunner.skills.map((entry) => ({
       id: `skill-${entry.id}`, group: '运行 Skill', label: entry.skill.displayName, keywords: `skill ${entry.skill.description ?? ''}`,
       disabled: skillRunner.runningId !== null, run: () => runSkillEntry(entry),
@@ -685,7 +685,7 @@ function TypesetterView() {
               { key: 'sec-mine', section: '我的' },
               {
                 key: 'writer-profile',
-                label: writerProfile.learning ? '我的写作档案（学习中…）' : '我的写作档案',
+                label: writerProfile.learning ? '我的文风（学习中…）' : '我的文风',
                 icon: <BookUser className={`mr-2.5 h-4 w-4 text-emerald-600 ${writerProfile.learning ? 'animate-pulse' : ''}`} />,
                 onSelect: () => { writerProfile.refresh(); setShowWriterProfile(true); },
               },
@@ -993,7 +993,7 @@ function TypesetterView() {
           getMarkdown={() => latestMarkdown.current}
           onApply={(next) => {
             replaceMarkdownWithUndo(next, 'Agent 改写');
-            // 和采用 AI 结果一样：发布前作者再改的地方，会被写作档案学走
+            // 和采用 AI 结果一样：发布前作者再改的地方，会被文风学走
             setLearningBaseline(next, 'Agent 改写');
           }}
           onClose={() => setShowAgent(false)}

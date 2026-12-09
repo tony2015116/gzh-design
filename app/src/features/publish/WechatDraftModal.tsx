@@ -14,7 +14,7 @@ interface Props {
   getPreviewElement: () => HTMLElement | null;
   onSaveMeta: (patch: ArticleMeta & { title?: string }) => void;
   onClose: () => void;
-  /** 推送成功（发布的时刻：写作档案从作者对 AI 结果的修改里学习） */
+  /** 推送成功（发布的时刻：文风从作者对 AI 结果的修改里学习） */
   onPushed?: () => void;
 }
 

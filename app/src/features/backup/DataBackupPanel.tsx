@@ -57,7 +57,7 @@ export function DataBackupPanel() {
   return (
     <div className="mb-4 space-y-4 text-sm">
       <p className="leading-6 text-gray-500">
-        把文章（含历史版本）、风格方案、设置、写作档案和 Skill 导出成一个文件。可以用来备份、换电脑，或者以后升级到新版桌面端时把数据带过去。
+        把文章（含历史版本）、风格方案、设置、文风和 Skill 导出成一个文件。可以用来备份、换电脑，或者以后升级到新版桌面端时把数据带过去。
       </p>
 
       <section className="space-y-2.5 rounded-xl border border-gray-200 p-3.5">

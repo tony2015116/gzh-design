@@ -1,4 +1,4 @@
-// 写作档案：记录作者偏好的一份 Markdown，注入到所有 AI 功能的提示词里。
+// 文风：记录作者偏好的一份 Markdown，注入到所有 AI 功能的提示词里。
 // 学习规则见 learnerRules.ts。
 import { diffLines } from '../ai/aiOutputCheck';
 import { LEARNER_RULES } from './learnerRules';
@@ -7,7 +7,7 @@ export const PROFILE_KEY = 'luobo_writer_profile_v1';
 export const BASELINE_KEY = 'luobo_profile_baseline_v1';
 const HISTORY_LIMIT = 10;
 
-export const DEFAULT_PROFILE = `# 写作档案
+export const DEFAULT_PROFILE = `# 我的文风
 
 ## 关于我
 
@@ -81,7 +81,7 @@ export function profileRules(content: string): string[] {
 export function profilePromptSection(content: string = loadProfile().content): string {
   if (profileRules(content).length === 0) return '';
   return [
-    '===== 作者的写作档案（优先遵守）=====',
+    '===== 作者的文风（优先遵守）=====',
     '下面是这位作者长期的写作偏好。与默认做法冲突时以档案为准；但不编造事实、不丢内容、保留排版语法这些底线始终优先。',
     content.trim(),
   ].join('\n');
@@ -184,18 +184,18 @@ export function collectEditEvidence(aiVersion: string, finalVersion: string): Ed
 
 export function buildLearnSystemPrompt(): string {
   return [
-    '你在「公众号排版工作台」桌面版里维护作者的写作档案。没有文件系统，不能提问。',
+    '你在「公众号排版工作台」桌面版里维护作者的文风。没有文件系统，不能提问。',
     '输出要求：只输出一个 JSON 对象，不要任何其他文字，格式为',
     '{"changed": true 或 false, "learned": ["每条一句话，说明新增、修改或删除了哪条偏好"], "profile": "更新后的完整档案 Markdown"}',
     '没有值得记住的内容时输出 {"changed": false, "learned": [], "profile": ""}。',
     '',
-    '===== 写作档案的格式与学习规则 =====',
+    '===== 文风的格式与学习规则 =====',
     LEARNER_RULES,
   ].join('\n');
 }
 
 export function buildLearnUserContent(profile: string, evidence: { edits?: EditEvidence; statement?: string; context?: string }): string {
-  const parts = ['## 当前写作档案', profile.trim(), ''];
+  const parts = ['## 当前文风', profile.trim(), ''];
   if (evidence.statement) parts.push('## 作者明确说的要求', evidence.statement.trim(), '');
   if (evidence.context) parts.push('## 背景', evidence.context.trim(), '');
   if (evidence.edits) {

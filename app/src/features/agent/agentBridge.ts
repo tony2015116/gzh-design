@@ -22,7 +22,7 @@ export interface AgentRunRequest {
   prompt: string;
   /** 续接上一轮对话 */
   resume?: string;
-  /** 作者的 Skill（.claude/skills/…）和写作档案（writer-profile.md），每轮重放 */
+  /** 作者的 Skill（.claude/skills/…）和文风（writer-profile.md），每轮重放 */
   files?: AgentFile[];
 }
 
