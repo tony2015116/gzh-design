@@ -4,8 +4,7 @@
  */
 type Result<T> = { ok: true; data: T } | { ok: false; error: string; code?: number };
 
-/** gemini 实际跑的是 Antigravity CLI（agy）：谷歌已用它取代个人版 Gemini CLI */
-export type AgentKind = 'claude' | 'codex' | 'gemini';
+export type AgentKind = 'claude' | 'codex';
 
 export interface AgentInfo {
   kind: AgentKind;

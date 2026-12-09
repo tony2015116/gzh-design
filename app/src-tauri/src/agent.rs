@@ -9,14 +9,11 @@
 //!
 //! 权限也比 Mars 收得紧：这里的 agent 只需要改一个 Markdown 文件——
 //!   claude：acceptEdits，只放行读写文件和搜索类工具，不给 shell；
-//!   codex：workspace-write 沙箱，只能写工作目录；
-//!   gemini（agy）：accept-edits，只自动放行改文件，无界面下其他要审批的操作一律拒绝。
+//!   codex：workspace-write 沙箱，只能写工作目录。
 //!
-//! 三个 CLI 的结构化输出：
+//! 两个 CLI 的结构化输出：
 //!   claude -p --output-format stream-json --verbose --include-partial-messages（提示词走 stdin）
 //!   codex exec --json … -（提示词走 stdin）
-//!   agy -p <提示词> --output-format stream-json --mode accept-edits（Gemini：谷歌用 Antigravity CLI
-//!   取代了个人版 Gemini CLI；agy 是原生可执行文件，提示词直接作参数，不经 stdin）
 //! 事件格式完全不同，翻译成同一条时间线是页面的事（src/features/agent/agentEvents.ts）。
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
@@ -30,21 +27,11 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 const CLAUDE: &str = "claude";
 const CODEX: &str = "codex";
-/// 面板上叫 Gemini，实际跑的是 Antigravity CLI
-const GEMINI: &str = "gemini";
-const KINDS: [&str; 3] = [CLAUDE, CODEX, GEMINI];
 const ARTICLE_FILE: &str = "article.md";
 /// 作者的写作档案，agent 可以往里加偏好，跑完页面读回来
 const PROFILE_FILE: &str = "writer-profile.md";
 /// 作者的 Skill 放在这里：Claude Code 会自己发现 .claude/skills/<名字>/SKILL.md
 const SKILLS_DIR: &str = ".claude/skills";
-/// Antigravity CLI 从这里发现工作区里的 Skill
-const AGENTS_SKILLS_DIR: &str = ".agents/skills";
-
-/// 每种 agent 对应的可执行文件名
-fn bin_name(kind: &str) -> &str {
-    if kind == GEMINI { "agy" } else { kind }
-}
 
 /// 正在跑的进程，「停止」要找得到它们
 #[derive(Default)]
@@ -150,11 +137,7 @@ fn fallback_dirs(app: &AppHandle) -> Vec<PathBuf> {
 }
 
 fn resolve(app: &AppHandle, kind: &str) -> Option<PathBuf> {
-    let mut names = exe_names(bin_name(kind));
-    // agy 的提示词放在参数里，只认原生可执行文件：.cmd 会经由 cmd.exe，参数里的用户输入不安全
-    if kind == GEMINI {
-        names.retain(|n| !n.to_ascii_lowercase().ends_with(".cmd"));
-    }
+    let names = exe_names(kind);
     if let Some(path_env) = login_path() {
         if let Some(p) = find_in_dirs(std::env::split_paths(&path_env), &names) {
             return Some(p);
@@ -209,11 +192,10 @@ fn kill_tree(child: &mut Child) {
 
 /// 这些环境变量会让 CLI 不用自己登录的账号、改走别的 key / 网关；身份交给 CLI 自己的配置决定
 fn scrub_env(cmd: &mut Command, kind: &str) {
-    let keys: &[&str] = match kind {
-        CLAUDE => &["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS"],
-        CODEX => &["OPENAI_API_KEY", "OPENAI_BASE_URL"],
-        // agy 用的是交互登录缓存下来的谷歌账号，不读这些 key；不动它们
-        _ => &[],
+    let keys: &[&str] = if kind == CLAUDE {
+        &["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS"]
+    } else {
+        &["OPENAI_API_KEY", "OPENAI_BASE_URL"]
     };
     for key in keys {
         cmd.env_remove(key);
@@ -238,7 +220,7 @@ fn workspace(app: &AppHandle, article_id: &str) -> Result<PathBuf, String> {
     Ok(base.join("agent").join(id))
 }
 
-/// 页面送来的附带文件只能落在 .claude/、.agents/ 下或者就是写作档案；不许绝对路径、不许 ..
+/// 页面送来的附带文件只能落在 .claude/ 下或者就是写作档案；不许绝对路径、不许 ..
 fn safe_extra_path(rel: &str) -> Option<PathBuf> {
     use std::path::Component;
     let path = Path::new(rel);
@@ -247,7 +229,7 @@ fn safe_extra_path(rel: &str) -> Option<PathBuf> {
         return None;
     }
     let first = parts[0].as_os_str().to_str()?;
-    if first == ".claude" || first == ".agents" || (parts.len() == 1 && first == PROFILE_FILE) {
+    if first == ".claude" || (parts.len() == 1 && first == PROFILE_FILE) {
         Some(path.to_path_buf())
     } else {
         None
@@ -256,11 +238,9 @@ fn safe_extra_path(rel: &str) -> Option<PathBuf> {
 
 /// 每轮重新放一遍 Skill 和写作档案：作者删掉的 Skill、关掉的档案不能留在目录里
 fn sync_extras(dir: &Path, files: &[ExtraFile]) -> Result<(), String> {
-    for root in [SKILLS_DIR, AGENTS_SKILLS_DIR] {
-        let skills = dir.join(root);
-        if skills.exists() {
-            std::fs::remove_dir_all(&skills).map_err(|e| format!("清不掉旧的 Skill：{e}"))?;
-        }
+    let skills = dir.join(SKILLS_DIR);
+    if skills.exists() {
+        std::fs::remove_dir_all(&skills).map_err(|e| format!("清不掉旧的 Skill：{e}"))?;
     }
     let profile = dir.join(PROFILE_FILE);
     if profile.exists() {
@@ -279,25 +259,9 @@ fn sync_extras(dir: &Path, files: &[ExtraFile]) -> Result<(), String> {
 
 /* ---------------- 启动参数 ---------------- */
 
-/// 启动参数。claude / codex 的提示词走 stdin（见 feed_prompt），agy 的提示词就是 -p 的值
-fn build_args(kind: &str, dir: &str, resume: Option<&str>, prompt: &str) -> Vec<String> {
+/// 除提示词以外的全部参数（提示词走 stdin，见 feed_prompt）
+fn build_args(kind: &str, dir: &str, resume: Option<&str>) -> Vec<String> {
     let s = str::to_string;
-    if kind == GEMINI {
-        let mut args = vec![
-            s("-p"),
-            s(prompt),
-            s("--output-format"),
-            s("stream-json"),
-            // 只自动放行改文件；无界面时其他要审批的操作被软拒绝，不会卡住
-            s("--mode"),
-            s("accept-edits"),
-        ];
-        if let Some(id) = resume {
-            args.push(s("--conversation"));
-            args.push(s(id));
-        }
-        return args;
-    }
     if kind == CLAUDE {
         let mut args = vec![
             s("-p"),
@@ -360,7 +324,7 @@ pub struct AgentInfo {
 
 #[tauri::command(async)]
 pub fn agent_probe(app: AppHandle) -> Vec<AgentInfo> {
-    KINDS
+    [CLAUDE, CODEX]
         .iter()
         .map(|kind| AgentInfo {
             kind: kind.to_string(),
@@ -430,7 +394,7 @@ pub struct RunStarted {
 #[tauri::command(async)]
 pub fn agent_run(app: AppHandle, state: State<'_, AgentState>, request: RunRequest) -> Result<RunStarted, String> {
     let RunRequest { kind, article_id, markdown, guide, prompt, resume, files } = request;
-    if !KINDS.contains(&kind.as_str()) {
+    if kind != CLAUDE && kind != CODEX {
         return Err(format!("不认识的 agent：{kind}"));
     }
     if prompt.trim().is_empty() {
@@ -438,8 +402,7 @@ pub fn agent_run(app: AppHandle, state: State<'_, AgentState>, request: RunReque
     }
     let bin = resolve(&app, &kind).ok_or_else(|| {
         let probe = if cfg!(windows) { "where" } else { "which" };
-        let name = bin_name(&kind);
-        format!("没找到 {name}：PATH 和常见安装位置里都没有。装过的话，在终端里运行 `{probe} {name}` 看看。")
+        format!("没找到 {kind}：PATH 和常见安装位置里都没有。装过的话，在终端里运行 `{probe} {kind}` 看看。")
     })?;
 
     let dir = workspace(&app, &article_id)?;
@@ -452,10 +415,9 @@ pub fn agent_run(app: AppHandle, state: State<'_, AgentState>, request: RunReque
     let dir_text = dir.display().to_string();
 
     let mut cmd = Command::new(&bin);
-    let via_stdin = kind != GEMINI;
-    cmd.args(build_args(&kind, &dir_text, resume.as_deref(), &prompt))
+    cmd.args(build_args(&kind, &dir_text, resume.as_deref()))
         .current_dir(&dir)
-        .stdin(if via_stdin { Stdio::piped() } else { Stdio::null() })
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if let Some(path_env) = login_path() {
@@ -465,9 +427,7 @@ pub fn agent_run(app: AppHandle, state: State<'_, AgentState>, request: RunReque
     no_console(&mut cmd);
     own_process_group(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| format!("启动不了 {}：{e}", bin.display()))?;
-    if via_stdin {
-        feed_prompt(&mut child, prompt);
-    }
+    feed_prompt(&mut child, prompt);
 
     let run_id = format!("run-{}", RUN_SEQ.fetch_add(1, Ordering::Relaxed));
     let stdout = child.stdout.take().ok_or("拿不到 stdout")?;
@@ -527,7 +487,7 @@ mod tests {
 
     #[test]
     fn claude_流式输出带_verbose_且不给_shell() {
-        let args = build_args(CLAUDE, "/w", None, "p");
+        let args = build_args(CLAUDE, "/w", None);
         assert!(args.contains(&"--verbose".to_string()));
         assert!(args.contains(&"--include-partial-messages".to_string()));
         let mode = args.iter().position(|a| a == "--permission-mode").unwrap();
@@ -539,14 +499,14 @@ mod tests {
 
     #[test]
     fn 续接时才带_resume() {
-        let again = build_args(CLAUDE, "/w", Some("sess-1"), "p");
+        let again = build_args(CLAUDE, "/w", Some("sess-1"));
         let i = again.iter().position(|a| a == "--resume").unwrap();
         assert_eq!(again[i + 1], "sess-1");
     }
 
     #[test]
     fn codex_只能写工作目录_全局选项在_resume_前面_提示词走_stdin() {
-        let args = build_args(CODEX, "/w", Some("t-1"), "p");
+        let args = build_args(CODEX, "/w", Some("t-1"));
         let sandbox = args.iter().position(|a| a == "--sandbox").unwrap();
         assert_eq!(args[sandbox + 1], "workspace-write");
         let resume = args.iter().position(|a| a == "resume").unwrap();
@@ -556,24 +516,9 @@ mod tests {
     }
 
     #[test]
-    fn gemini_走_agy_只放行改文件_提示词作参数_续接用_conversation() {
-        assert_eq!(bin_name(GEMINI), "agy");
-        let args = build_args(GEMINI, "/w", None, "改一下\n开头");
-        assert_eq!(&args[..2], ["-p", "改一下\n开头"]);
-        let mode = args.iter().position(|a| a == "--mode").unwrap();
-        assert_eq!(args[mode + 1], "accept-edits");
-        assert!(!args.iter().any(|a| a.contains("dangerously")));
-        assert!(!args.contains(&"--conversation".to_string()));
-        let again = build_args(GEMINI, "/w", Some("c-1"), "p");
-        let i = again.iter().position(|a| a == "--conversation").unwrap();
-        assert_eq!(again[i + 1], "c-1");
-    }
-
-    #[test]
     fn 附带文件只能写在_claude_目录或写作档案() {
         assert!(safe_extra_path(".claude/skills/title/SKILL.md").is_some());
         assert!(safe_extra_path("writer-profile.md").is_some());
-        assert!(safe_extra_path(".agents/skills/title/SKILL.md").is_some());
         assert!(safe_extra_path("article.md").is_none());
         assert!(safe_extra_path("../x").is_none());
         assert!(safe_extra_path(".claude/../../x").is_none());
@@ -589,11 +534,8 @@ mod tests {
         let file = |p: &str, c: &str| ExtraFile { path: p.into(), content: c.into() };
         sync_extras(&dir, &[file(".claude/skills/a/SKILL.md", "a"), file("writer-profile.md", "p")]).unwrap();
         assert!(dir.join(".claude/skills/a/SKILL.md").exists());
-        sync_extras(&dir, &[file(".agents/skills/b/SKILL.md", "b")]).unwrap();
+        sync_extras(&dir, &[file(".claude/skills/b/SKILL.md", "b")]).unwrap();
         assert!(!dir.join(".claude/skills/a").exists());
-        assert!(dir.join(".agents/skills/b/SKILL.md").exists());
-        sync_extras(&dir, &[]).unwrap();
-        assert!(!dir.join(".agents/skills/b").exists());
         assert!(!dir.join("writer-profile.md").exists());
         assert!(sync_extras(&dir, &[file("../escape.md", "x")]).is_err());
         let _ = std::fs::remove_dir_all(&dir);

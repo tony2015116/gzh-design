@@ -216,14 +216,14 @@ Mac 上把 `Ctrl` 换成 `⌘`。开着弹窗时这些快捷键不响应。
 
 ### Agent（Claude Code / Codex，桌面版）
 
-点顶栏的「Agent」，右侧会打开一个对话面板，让你电脑上已经装好、已经登录的 [Claude Code](https://docs.claude.com/en/docs/claude-code)、[Codex](https://github.com/openai/codex) 或 Gemini 直接改当前这篇文章。Gemini 用的是谷歌的 [Antigravity CLI](https://antigravity.google/docs/cli/overview)（命令 `agy`）——谷歌已经用它取代了个人版 Gemini CLI。用的是你自己的账号，萝卜不接任何模型、不另收费。
+点顶栏的「Agent」，右侧会打开一个对话面板，让你电脑上已经装好、已经登录的 [Claude Code](https://docs.claude.com/en/docs/claude-code) 或 [Codex](https://github.com/openai/codex) 直接改当前这篇文章。用的是你自己的账号，萝卜不接任何模型、不另收费。
 
 - 说一句想怎么改（「把开头改得更抓人」「按萝卜语法补上小标题和重点」），它会读全文、动手改，结束后改动自动写回编辑器；不满意可以在「AI 助手」菜单里撤销。只问问题、要标题时它只回答、不动文章。
 - 同一篇文章接着说话会续上之前的对话；点面板上的 ↺ 开始新对话。
-- 「AI 助手」里的 **Skill 和写作档案它都能用**：每轮都会把你的 Skill（放在工作目录的 `.claude/skills/`，Gemini 放在 `.agents/skills/`，它们会自己发现）和写作档案带过去。点输入框下面的「Skill」点名用哪个——改写类的直接改文章，生成类的结果写在面板里；「写作档案」开着时它按你的偏好写，你说「以后标题别用问句」这类长期偏好，它会记进写作档案。桌面版没配个人 API 时，在「AI 助手」菜单里点 Skill 也会直接交给 Agent 运行。
+- 「AI 助手」里的 **Skill 和写作档案它都能用**：每轮都会把你的 Skill（放在工作目录的 `.claude/skills/`，Claude Code 会自己发现）和写作档案带过去。点输入框下面的「Skill」点名用哪个——改写类的直接改文章，生成类的结果写在面板里；「写作档案」开着时它按你的偏好写，你说「以后标题别用问句」这类长期偏好，它会记进写作档案。桌面版没配个人 API 时，在「AI 助手」菜单里点 Skill 也会直接交给 Agent 运行。
 - 采用 Agent 的改动后，发布（推草稿或复制）前你再改的地方，写作档案会像对待 AI 结果一样从中学习。
-- 它改的是这篇文章的副本（应用数据目录里 `agent/<文章 id>/article.md`），Claude 只能读写这个目录里的文件、不能运行命令；Codex 只能写这个目录；Gemini 只自动放行改文件，其他需要确认的操作一律拒绝。跑的过程中你自己又改了正文的话，不会被覆盖，面板会让你选要不要采用它的版本。
-- 没装的话，面板会给出安装方式：`npm install -g @anthropic-ai/claude-code`、`npm install -g @openai/codex`，Gemini 按 [Antigravity CLI 官方说明](https://antigravity.google/docs/cli/overview) 安装。装完在终端里登录一次（`claude` / `codex login` / `agy`）。
+- 它改的是这篇文章的副本（应用数据目录里 `agent/<文章 id>/article.md`），Claude 只能读写这个目录里的文件、不能运行命令；Codex 只能写这个目录。跑的过程中你自己又改了正文的话，不会被覆盖，面板会让你选要不要采用它的版本。
+- 没装的话，面板会给出安装命令：`npm install -g @anthropic-ai/claude-code` 或 `npm install -g @openai/codex`，装完在终端里登录一次（`claude` / `codex login`）。
 
 参考了 [Mars 编辑器](https://github.com/whyubel1eve/Mars-Editor-APP)（MIT）的 Agent 面板。
 

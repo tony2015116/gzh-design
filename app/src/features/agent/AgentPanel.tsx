@@ -20,8 +20,8 @@ import {
 } from 'lucide-react';
 
 import { getAgentBridge, type AgentInfo, type AgentKind, type AgentRawEvent } from './agentBridge';
-import { AGENT_NAMES, diagnose, interpret, loginCommand, type Beat, type Diagnosis, type ToolAct } from './agentEvents';
-import { buildExtras, buildGuide, skillPrompt, skillsRootFor, withContext, type AgentSkill, type SkillSource } from './agentGuide';
+import { diagnose, interpret, type Beat, type Diagnosis, type ToolAct } from './agentEvents';
+import { buildExtras, buildGuide, skillPrompt, withContext, type AgentSkill, type SkillSource } from './agentGuide';
 import './agent-panel.css';
 
 /**
@@ -39,15 +39,10 @@ const KIND_KEY = 'gzh_agent_kind';
 const SESSIONS_KEY = 'gzh_agent_sessions';
 const PROFILE_ON_KEY = 'gzh_agent_profile_on';
 
-const KINDS: AgentKind[] = ['claude', 'codex', 'gemini'];
-const SHORT_NAMES: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
-/** 可执行文件名（Gemini 实际跑的是 Antigravity CLI） */
-const BIN_NAMES: Record<AgentKind, string> = { claude: 'claude', codex: 'codex', gemini: 'agy' };
-/** 安装方式：能给命令的给命令；Antigravity CLI 按系统不同，给官方安装页 */
-const INSTALL: Record<AgentKind, { command?: string; link?: string }> = {
-  claude: { command: 'npm install -g @anthropic-ai/claude-code' },
-  codex: { command: 'npm install -g @openai/codex' },
-  gemini: { link: 'https://antigravity.google/docs/cli/overview' },
+const AGENT_NAMES: Record<AgentKind, string> = { claude: 'Claude Code', codex: 'Codex' };
+const INSTALL: Record<AgentKind, string> = {
+  claude: 'npm install -g @anthropic-ai/claude-code',
+  codex: 'npm install -g @openai/codex',
 };
 
 const SEED_PROMPTS = [
@@ -69,10 +64,7 @@ function loadProfileOn(): boolean {
   try { return localStorage.getItem(PROFILE_ON_KEY) !== '0'; } catch { return true; }
 }
 function loadKind(): AgentKind {
-  try {
-    const saved = localStorage.getItem(KIND_KEY);
-    return KINDS.includes(saved as AgentKind) ? (saved as AgentKind) : 'claude';
-  } catch { return 'claude'; }
+  try { return localStorage.getItem(KIND_KEY) === 'codex' ? 'codex' : 'claude'; } catch { return 'claude'; }
 }
 
 interface Entry extends Beat {
@@ -173,9 +165,12 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
 
   const applyProbe = useCallback((list: AgentInfo[]) => {
     setInfos(list);
-    // 选中的没装、别的装了：自动换到第一个装了的
+    // 默认选中的没装、另一个装了：自动换过去
     const has = (k: AgentKind) => Boolean(list.find((info) => info.kind === k)?.bin);
-    setKind((current) => (has(current) ? current : KINDS.find(has) ?? current));
+    setKind((current) => {
+      const other: AgentKind = current === 'claude' ? 'codex' : 'claude';
+      return !has(current) && has(other) ? other : current;
+    });
   }, []);
 
   const probe = async () => {
@@ -208,16 +203,11 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [entries, live, pending]);
 
-  /** 这一轮它有没有说过话（Gemini 的 result 里还会带一份完整回复，说过了就不重复） */
-  const saidRef = useRef(false);
   const sealLive = useCallback((text?: string) => {
     const final = (text ?? liveRef.current).trim();
     liveRef.current = '';
     setLive('');
-    if (final) {
-      saidRef.current = true;
-      push({ role: 'agent', text: final });
-    }
+    if (final) push({ role: 'agent', text: final });
   }, [push]);
 
   const handle = useCallback((event: AgentRawEvent) => {
@@ -231,11 +221,6 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
       setLive(result.live);
     }
     if (result.seal !== undefined) sealLive(result.seal);
-    if (result.flush && liveRef.current) sealLive();
-    if (result.fallback) {
-      if (liveRef.current) sealLive();
-      if (!saidRef.current) sealLive(result.fallback);
-    }
     if (result.beats.length) {
       if (liveRef.current) sealLive();
       result.beats.forEach(push);
@@ -305,7 +290,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
     const said = (text ?? draft).trim();
     if (!bridge || (!said && !chosenSkill) || running || !installed(kind)) return;
     const profile = profileOn ? getProfile() : null;
-    const extras = buildExtras(skills, profile, skillsRootFor(kind));
+    const extras = buildExtras(skills, profile);
     const skill: AgentSkill | undefined = chosenSkill ? extras.skills.find((item) => item.id === chosenSkill.id) : undefined;
     const prompt = skill ? skillPrompt(skill, said) : said;
     setDraft('');
@@ -313,7 +298,6 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
     setPending(null);
     push({ role: 'you', text: skill ? `用「${skill.displayName}」${said ? `：${said}` : ''}` : said });
     sentProfileRef.current = profile;
-    saidRef.current = false;
     evidenceRef.current = [];
     failedRef.current = false;
     earlyRef.current = [];
@@ -372,8 +356,8 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
     <div className="ag-head">
       <span className="ag-title"><Bot size={15} />Agent</span>
       {bridge && (
-        <div className="ag-seg" role="radiogroup" aria-label="选择 agent" style={{ ['--seg-i' as string]: KINDS.indexOf(kind), ['--seg-n' as string]: KINDS.length }}>
-          {KINDS.map((k) => (
+        <div className="ag-seg" role="radiogroup" aria-label="选择 agent" style={{ ['--seg-i' as string]: kind === 'claude' ? 0 : 1 }}>
+          {(['claude', 'codex'] as AgentKind[]).map((k) => (
             <button
               key={k}
               type="button"
@@ -384,7 +368,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
               title={infos && !installed(k) ? `${AGENT_NAMES[k]} 没装` : AGENT_NAMES[k]}
               onClick={() => setKind(k)}
             >
-              {SHORT_NAMES[k]}
+              {k === 'claude' ? 'Claude' : 'Codex'}
               {infos && !installed(k) && <span className="ag-off" aria-hidden="true" />}
             </button>
           ))}
@@ -422,12 +406,10 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
           currentMissing ? (
             <div className="ag-rest">
               <Bot size={26} className="ag-rest-icon" />
-              <p className="ag-rest-title">{nothingInstalled ? '还没装 Claude Code、Codex 或 Gemini' : `没找到 ${AGENT_NAMES[kind]}`}</p>
-              <p className="ag-rest-line">Agent 用的是你电脑上的命令行工具和你自己的账号，萝卜不另收费。
-                {INSTALL[kind].command ? '在终端里装好、登录一次：' : '按官方说明装好 Antigravity CLI（谷歌用它取代了 Gemini CLI）：'}
-              </p>
-              <CopyCommand command={INSTALL[kind].command ?? INSTALL[kind].link ?? ''} />
-              <p className="ag-rest-line">装完在终端里运行一次 <code>{loginCommand(kind)}</code> 登录，再点：</p>
+              <p className="ag-rest-title">{nothingInstalled ? '还没装 Claude Code 或 Codex' : `没找到 ${AGENT_NAMES[kind]}`}</p>
+              <p className="ag-rest-line">Agent 用的是你电脑上的命令行工具和你自己的账号，萝卜不另收费。在终端里装好、登录一次：</p>
+              <CopyCommand command={INSTALL[kind]} />
+              <p className="ag-rest-line">装完运行一次 <code>{kind === 'claude' ? 'claude' : 'codex login'}</code> 登录，再点：</p>
               <button type="button" className="ag-btn" onClick={() => void probe()} disabled={probing}>
                 <RefreshCw size={13} className={probing ? 'ag-spin' : ''} />重新检测
               </button>
@@ -438,7 +420,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
               <p className="ag-rest-title">让 {AGENT_NAMES[kind]} 改这篇</p>
               <p className="ag-rest-line">它会读当前正文，按你说的直接改好，结束后写回编辑器，可以撤销。只问问题时它只回答、不动文章。</p>
               <p className="ag-rest-line">「AI 助手」里的 Skill 和写作档案它都能用：点下面的「Skill」点名用哪个；说「以后…」它会记进写作档案。</p>
-              <p className="ag-rest-line ag-quiet">运行的是你电脑上的 {BIN_NAMES[kind]}，用你自己的账号；它只能改这篇文章的副本，碰不到别的文件。</p>
+              <p className="ag-rest-line ag-quiet">运行的是你电脑上的 {kind === 'claude' ? 'claude' : 'codex'}，用你自己的账号；它只能改这篇文章的副本，碰不到别的文件。</p>
             </div>
           )
         )}

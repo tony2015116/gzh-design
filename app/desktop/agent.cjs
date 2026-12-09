@@ -12,14 +12,9 @@ const readline = require('node:readline');
 
 const CLAUDE = 'claude';
 const CODEX = 'codex';
-/** 面板上叫 Gemini，实际跑的是 Antigravity CLI（agy） */
-const GEMINI = 'gemini';
-const KINDS = [CLAUDE, CODEX, GEMINI];
-const binName = (kind) => (kind === GEMINI ? 'agy' : kind);
 const ARTICLE_FILE = 'article.md';
 const PROFILE_FILE = 'writer-profile.md';
 const SKILLS_DIR = path.join('.claude', 'skills');
-const AGENTS_SKILLS_DIR = path.join('.agents', 'skills');
 const isWin = process.platform === 'win32';
 
 /** macOS / Linux 从图形界面启动拿不到 shell 里的 PATH，借登录 shell 问一下 */
@@ -58,9 +53,7 @@ function fallbackDirs() {
 }
 
 function resolveBin(kind) {
-  const name = binName(kind);
-  // agy 的提示词放在参数里，只认原生可执行文件：.cmd 会经由 cmd.exe，参数里的用户输入不安全
-  const names = isWin ? (kind === GEMINI ? [`${name}.exe`] : [`${name}.exe`, `${name}.cmd`, name]) : [name];
+  const names = isWin ? [`${kind}.exe`, `${kind}.cmd`, kind] : [kind];
   const dirs = [...loginPath().split(path.delimiter).filter(Boolean), ...fallbackDirs()];
   for (const dir of dirs) {
     for (const name of names) {
@@ -72,12 +65,7 @@ function resolveBin(kind) {
 }
 
 /** 和 agent.rs 的 build_args 一致 */
-function buildArgs(kind, dir, resume, prompt) {
-  if (kind === GEMINI) {
-    const args = ['-p', String(prompt ?? ''), '--output-format', 'stream-json', '--mode', 'accept-edits'];
-    if (resume) args.push('--conversation', resume);
-    return args;
-  }
+function buildArgs(kind, dir, resume) {
   if (kind === CLAUDE) {
     const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
       '--permission-mode', 'acceptEdits', '--allowedTools', 'Read,Edit,MultiEdit,Write,Glob,Grep,TodoWrite,WebSearch,WebFetch'];
@@ -98,14 +86,13 @@ function safeExtraPath(rel) {
   if (!text || path.isAbsolute(text) || /^[a-zA-Z]:/.test(text)) return null;
   const parts = text.split(/[\\/]+/).filter(Boolean);
   if (!parts.length || parts.some((part) => part === '.' || part === '..')) return null;
-  if (parts[0] === '.claude' || parts[0] === '.agents' || (parts.length === 1 && parts[0] === PROFILE_FILE)) return path.join(...parts);
+  if (parts[0] === '.claude' || (parts.length === 1 && parts[0] === PROFILE_FILE)) return path.join(...parts);
   return null;
 }
 
 /** 每轮重放 Skill 和写作档案，作者删掉的不留在目录里 */
 function syncExtras(dir, files) {
   fs.rmSync(path.join(dir, SKILLS_DIR), { recursive: true, force: true });
-  fs.rmSync(path.join(dir, AGENTS_SKILLS_DIR), { recursive: true, force: true });
   fs.rmSync(path.join(dir, PROFILE_FILE), { force: true });
   for (const file of Array.isArray(files) ? files : []) {
     const rel = safeExtraPath(file && file.path);
@@ -133,13 +120,13 @@ function createAgent({ dataDir, send }) {
   };
 
   return {
-    probe: () => KINDS.map((kind) => ({ kind, bin: resolveBin(kind) })),
+    probe: () => [CLAUDE, CODEX].map((kind) => ({ kind, bin: resolveBin(kind) })),
 
     run({ kind, articleId, markdown, guide, prompt, resume, files }) {
-      if (!KINDS.includes(kind)) throw new Error(`不认识的 agent：${kind}`);
+      if (kind !== CLAUDE && kind !== CODEX) throw new Error(`不认识的 agent：${kind}`);
       if (!String(prompt || '').trim()) throw new Error('要说点什么它才知道改哪儿');
       const bin = resolveBin(kind);
-      if (!bin) throw new Error(`没找到 ${binName(kind)}：PATH 和常见安装位置里都没有。装过的话，在终端里运行 \`${isWin ? 'where' : 'which'} ${binName(kind)}\` 看看。`);
+      if (!bin) throw new Error(`没找到 ${kind}：PATH 和常见安装位置里都没有。装过的话，在终端里运行 \`${isWin ? 'where' : 'which'} ${kind}\` 看看。`);
 
       const dir = workspace(articleId);
       fs.mkdirSync(dir, { recursive: true });
@@ -148,36 +135,31 @@ function createAgent({ dataDir, send }) {
       syncExtras(dir, files);
 
       const env = { ...process.env, PATH: loginPath() };
-      // agy 用交互登录缓存的谷歌账号，不读这些 key，不动它们
       const strip = kind === CLAUDE
         ? ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS']
-        : kind === CODEX ? ['OPENAI_API_KEY', 'OPENAI_BASE_URL'] : [];
+        : ['OPENAI_API_KEY', 'OPENAI_BASE_URL'];
       for (const key of strip) delete env[key];
       // Electron 自己的变量会让 node 写的 CLI 以 Electron 模式启动
       delete env.ELECTRON_RUN_AS_NODE;
 
       // .cmd 批处理只能经由 cmd.exe 启动，这时参数原样拼进命令行，带空格的路径要自己加引号。
-      // claude / codex 的提示词走 stdin，参数里没有用户输入；agy 只认 .exe（见 resolveBin），从不经过 shell。
-      const viaStdin = kind !== GEMINI;
+      // 提示词走 stdin，参数里没有用户输入，不存在注入。
       const viaShell = isWin && /\.cmd$/i.test(bin);
-      if (viaShell && !viaStdin) throw new Error('agy 必须是可执行文件，不能经由 .cmd 启动');
       const quote = (value) => (viaShell && /[\s&()^|<>]/.test(value) ? `"${value}"` : value);
-      const child = spawn(quote(bin), buildArgs(kind, dir, resume, prompt).map(quote), {
+      const child = spawn(quote(bin), buildArgs(kind, dir, resume).map(quote), {
         cwd: dir,
         env,
         windowsHide: true,
         detached: !isWin,
         shell: viaShell,
-        stdio: [viaStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+        stdio: ['pipe', 'pipe', 'pipe'],
       });
       const runId = `run-${seq++}`;
       running.set(runId, child);
       const emit = (stream, line) => send({ runId, kind, stream, line });
 
-      if (viaStdin) {
-        child.stdin.on('error', () => undefined);
-        child.stdin.end(String(prompt));
-      }
+      child.stdin.on('error', () => undefined);
+      child.stdin.end(String(prompt));
       readline.createInterface({ input: child.stderr }).on('line', (line) => { if (line.trim()) emit('stderr', line); });
       readline.createInterface({ input: child.stdout }).on('line', (line) => { if (line.trim()) emit('stdout', line); });
       child.on('error', (error) => emit('stderr', `启动不了 ${bin}：${error.message}`));
