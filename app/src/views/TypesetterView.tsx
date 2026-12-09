@@ -16,7 +16,6 @@ import {
   Smartphone,
   Sparkles,
   Bot,
-  Undo2,
 } from 'lucide-react';
 
 import { getAITypesetMarkdown } from '../ai/formatter';
@@ -56,7 +55,7 @@ import { waitForPreviewSettled } from '../components/preview/previewSync';
 import { buildWechatCopyRoot, copyWechatArticle } from '../core/wechatExport';
 import { CheatsheetModal } from '../components/ui/CheatsheetModal';
 import { HeaderMenu } from '../components/ui/HeaderMenu';
-import { useElementWidth, useSplitPane } from '../features/layout/splitPane';
+import { previewMinWidth, useElementWidth, useSplitPane } from '../features/layout/splitPane';
 import { PhoneFrame } from '../features/preview/PhoneFrame';
 import { useArticleLibrary } from '../features/library/useArticleLibrary';
 import { LibrarySidebar } from '../features/library/LibrarySidebar';
@@ -139,7 +138,7 @@ function TypesetterView() {
   const [agentSkillRequest, setAgentSkillRequest] = useState<{ id: string; nonce: number } | null>(null);
   const [draftSaveState, setDraftSaveState] = useState<'saving' | 'saved' | 'error'>('saving');
   const [previewWidth, setPreviewWidth] = useState<375 | 677>(375);
-  const splitPane = useSplitPane();
+  const splitPane = useSplitPane(previewMinWidth(previewWidth));
   const styleBar = useElementWidth<HTMLDivElement>();
   const [linkFootnotes, setLinkFootnotesState] = useState(() => {
     try { return localStorage.getItem(LINK_FOOTNOTES_KEY) !== 'off'; } catch { return true; }
@@ -355,10 +354,10 @@ function TypesetterView() {
   const restoreVersion = (version: ArticleVersion) => {
     replaceMarkdownWithUndo(version.markdown, '恢复历史版本');
     setShowHistory(false);
-    pushToast('success', '已恢复到这个版本', '恢复前的内容也存成了一个版本；AI 助手菜单里可以撤销。');
+    pushToast('success', '已恢复到这个版本', '恢复前的内容也存成了一个版本；按 Ctrl+K 搜「撤销」可以恢复。');
   };
 
-  /** 整篇替换正文前先留一份快照，之后可以从「AI 助手」菜单撤销 */
+  /** 整篇替换正文前先留一份快照，之后可以在命令面板（Ctrl+K）里撤销 */
   const replaceMarkdownWithUndo = (nextMarkdown: string, label: string) => {
     if (nextMarkdown === markdown) return;
     const snapshot = { label, markdown, savedAt: Date.now() };
@@ -427,7 +426,7 @@ function TypesetterView() {
     const current = latestMarkdown.current.trim();
     const next = position === 'start' ? `${text.trim()}\n\n${current}` : `${current}\n\n${text.trim()}`;
     replaceMarkdownWithUndo(next, '插入 Skill 内容');
-    pushToast('success', position === 'start' ? '已插到正文开头' : '已插到正文末尾', '如需恢复，可在「AI 助手」菜单中撤销。');
+    pushToast('success', position === 'start' ? '已插到正文开头' : '已插到正文末尾', '如需恢复，按 Ctrl+K 搜「撤销」可以恢复。');
   };
 
   const handleUndoReplace = () => {
@@ -579,7 +578,7 @@ function TypesetterView() {
     // 记下 AI 给出的版本；发布前作者若再改动，就从这些改动里学习偏好
     setLearningBaseline(pendingAiResult.analysis.cleaned, label);
     setPendingAiResult(null);
-    pushToast('success', `${label}结果已采用`, '如需恢复原文，可在「AI 助手」菜单中撤销。');
+    pushToast('success', `${label}结果已采用`, '如需恢复原文，按 Ctrl+K 搜「撤销」可以恢复。');
   };
 
 
@@ -697,12 +696,6 @@ function TypesetterView() {
                 icon: <Puzzle className="mr-2.5 h-4 w-4 text-slate-500" />,
                 onSelect: () => setShowSkillCenter('list'),
               },
-              ...(undoSnapshot ? [{
-                key: 'undo-replace',
-                label: `撤销：${undoSnapshot.label}`,
-                icon: <Undo2 className="mr-2.5 h-4 w-4 text-slate-500" />,
-                onSelect: handleUndoReplace,
-              }] : []),
             ]}
           />
           <div className="wb-split-button">

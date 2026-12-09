@@ -278,7 +278,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
       // 停下来的那一轮可能只改了一半，不自动替换
       if (!stopped && getMarkdown() === sentRef.current) {
         onApply(next);
-        push({ role: 'note', text: '已把改动写回编辑器（「AI 助手」菜单里可以撤销）' });
+        push({ role: 'note', text: '已把改动写回编辑器（Ctrl+K 搜「撤销」可以恢复）' });
       } else {
         setPending(next);
       }
