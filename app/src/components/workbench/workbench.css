@@ -211,3 +211,11 @@
 .wb-sidebar-toggle{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:8px;color:var(--wb-muted);transition:background-color .15s,color .15s}
 .wb-sidebar-toggle:hover{background:var(--wb-hover);color:var(--wb-ink)}
 .wb-sidebar-toggle[aria-pressed=true]{color:var(--wb-green)}
+
+/* 栏窄的时候（开了图库 / Agent、或者分割线拖到一边）工具条按钮只留图标，再窄就藏起字数，免得文字叠在一起；按钮都有 title 提示 */
+.wb-pane-bar{container-type:inline-size}
+@container (max-width:600px){
+  .wb-pane-bar .wb-bar-group>.wb-bar-button,
+  .workbench-shell .wb-pane-bar .article-images-trigger{gap:0;padding:0 7px;font-size:0}
+}
+@container (max-width:400px){.wb-check-stats{display:none}}

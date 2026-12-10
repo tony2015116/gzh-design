@@ -70,7 +70,7 @@ function TileMenu({ item, groups, onClose, onNotice }: { item: GalleryItem; grou
 }
 
 /**
- * 图库面板：浮在编辑区右侧，不挡住正文输入。
+ * 图库面板：和 Agent 一样固定在窗口最右侧（窗口窄时浮在右边）。
  * 点一张图插到光标处，也可以直接拖进正文；把图片文件拖进面板就传到 PicGo 图床并收进图库。
  */
 export function GalleryPanel({ onInsert, onClose }: { onInsert: (markdown: string) => void; onClose: () => void }) {
@@ -88,11 +88,6 @@ export function GalleryPanel({ onInsert, onClose }: { onInsert: (markdown: strin
   const importRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => subscribeGallery(() => setItems(loadGallery())), []);
-  useEffect(() => {
-    const esc = (event: KeyboardEvent) => { if (event.key === 'Escape' && !menuId) onClose(); };
-    document.addEventListener('keydown', esc);
-    return () => document.removeEventListener('keydown', esc);
-  }, [menuId, onClose]);
 
   const groups = useMemo(() => groupsOf(items), [items]);
   const shown = useMemo(() => filterItems(items, { query, kind, group }), [items, query, kind, group]);

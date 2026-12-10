@@ -39,7 +39,7 @@ export function ArticleImages({markdown,onReplace}:{markdown:string;onReplace:(e
   finally{setUploading(null);}
  };
  return <>
-  <button className="article-images-trigger" onClick={()=>{setOpen(true);setError('');setNotice('');}}><Image size={15}/>文章图片</button>
+  <button className="article-images-trigger" title="文章图片：检查正文里的图片、换链接、收藏到图库" onClick={()=>{setOpen(true);setError('');setNotice('');}}><Image size={15}/>文章图片</button>
   {open&&<Modal title="文章图片" onClose={()=>{setOpen(false);setSelection(null);}}><div className="article-images-panel">
    <p className="article-images-intro">共 {images.length} 处 Markdown 图片。失效链接需要原图或新的可访问地址。</p>
    {embeddedCount>0&&<div className="article-images-embedded"><span>{embeddedCount} 张图片嵌在正文里（Base64），公众号不一定能显示。打开 PicGo 后一键传到图床，换成链接。</span><button type="button" disabled={uploading!==null} onClick={()=>void uploadAll()}><CloudUpload size={14}/>{uploading??'全部上传到 PicGo 图床'}</button></div>}
