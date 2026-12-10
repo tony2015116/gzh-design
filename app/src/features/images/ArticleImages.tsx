@@ -1,5 +1,6 @@
 import {useMemo,useState} from 'react';
-import {CloudUpload,Image,Link,RefreshCw} from 'lucide-react';
+import {CloudUpload,Image,Images,Link,RefreshCw} from 'lucide-react';
+import {addItems,changeGallery,kindOf,loadGallery} from '../gallery/galleryStore';
 import {uploadImageBlob} from '../../services/imageUpload';
 import {isEmbeddedImage,uploadEmbeddedImages} from './uploadEmbedded';
 import {Modal} from '../../components/ui/WorkspaceModal';
@@ -7,10 +8,17 @@ import {findArticleImages,replaceArticleImage,type ArticleImage} from './imageRe
 import {safeImageUrl} from '../../core/safeHtml';
 import './article-images.css';
 
+/** 正文里的网络图片可以收进图库（地址原样保存，不再上传） */
+function saveToGallery(image:ArticleImage):string{
+ if(loadGallery().some(item=>item.url===image.src))return '已经在图库里了';
+ try{changeGallery(items=>addItems(items,[{url:image.src,name:image.alt||'图片',kind:kindOf(image.src)}]).items);return '已收进图库';}
+ catch(e){return e instanceof Error?e.message:'没收进图库';}
+}
 function ImageItem({image,onEdit}:{image:ArticleImage;onEdit:()=>void}){
- const [status,setStatus]=useState<'loading'|'loaded'|'failed'>('loading'),[retry,setRetry]=useState(0);
+ const [status,setStatus]=useState<'loading'|'loaded'|'failed'>('loading'),[retry,setRetry]=useState(0),[saved,setSaved]=useState('');
+ const web=/^https?:\/\//i.test(image.src);
  const src=safeImageUrl(image.src),local=(()=>{try{const url=new URL(src,location.href);return url.hostname==='localhost'||url.hostname==='127.0.0.1'||url.protocol==='blob:'||url.protocol==='data:';}catch{return true;}})();
- return <article className="article-image-item"><div className="article-image-thumb">{src?<img key={retry} src={src} alt={image.alt||'正文图片'} onLoad={()=>setStatus('loaded')} onError={()=>setStatus('failed')}/>:<Image size={23}/>}</div><div className="article-image-info"><strong>{image.alt||'未命名图片'}</strong><span className={'article-image-state '+(!src||status==='failed'?'is-failed':'')}>{!src?'地址不可用':status==='loaded'?'加载正常':status==='failed'?'加载失败':'正在检测…'}</span><p title={image.src}>{image.src.length>160?image.src.slice(0,160)+'…':image.src}</p>{local&&<small>本机或内嵌地址，跨平台使用前请上传到公网服务器。</small>}<div className="article-image-actions"><button onClick={onEdit}><Link size={13}/>更换链接</button><button onClick={()=>{setStatus('loading');setRetry(x=>x+1);}} aria-label="重新检测图片"><RefreshCw size={13}/></button></div></div></article>;
+ return <article className="article-image-item"><div className="article-image-thumb">{src?<img key={retry} src={src} alt={image.alt||'正文图片'} onLoad={()=>setStatus('loaded')} onError={()=>setStatus('failed')}/>:<Image size={23}/>}</div><div className="article-image-info"><strong>{image.alt||'未命名图片'}</strong><span className={'article-image-state '+(!src||status==='failed'?'is-failed':'')}>{!src?'地址不可用':status==='loaded'?'加载正常':status==='failed'?'加载失败':'正在检测…'}</span><p title={image.src}>{image.src.length>160?image.src.slice(0,160)+'…':image.src}</p>{local&&<small>本机或内嵌地址，跨平台使用前请上传到公网服务器。</small>}<div className="article-image-actions"><button onClick={onEdit}><Link size={13}/>更换链接</button>{web&&<button onClick={()=>setSaved(saveToGallery(image))} disabled={saved!==''}><Images size={13}/>{saved||'收藏到图库'}</button>}<button onClick={()=>{setStatus('loading');setRetry(x=>x+1);}} aria-label="重新检测图片"><RefreshCw size={13}/></button></div></div></article>;
 }
 export function ArticleImages({markdown,onReplace}:{markdown:string;onReplace:(expected:string,next:string)=>void}){
  const [open,setOpen]=useState(false),[selection,setSelection]=useState<{image:ArticleImage;source:string}|null>(null),[url,setUrl]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[uploading,setUploading]=useState<string|null>(null);

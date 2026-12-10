@@ -80,6 +80,8 @@ function encode(img: HTMLImageElement, width: number, height: number, type: stri
 
 /** 返回可以直接放进正文或交给图床的图片 */
 export async function prepareImage(file: Blob): Promise<Blob> {
+  // 动图一旦经过 canvas 就只剩第一帧，原样交给图床
+  if (file.type === 'image/gif') return file;
   const img = await decode(file);
   const facts = { width: img.naturalWidth, height: img.naturalHeight, bytes: file.size, mime: file.type };
   if (canUseOriginal(facts)) return file;

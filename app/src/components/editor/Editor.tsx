@@ -31,6 +31,7 @@ import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/sea
 import { tags } from '@lezer/highlight';
 import { insertImages, pickImageFiles, type EditorAdapter } from '../../features/images/insertImages';
 import type { SyncEditor } from '../../features/layout/scrollSync';
+import { GALLERY_DRAG_TYPE } from '../../features/gallery/dragType';
 
 export interface EditorHandle extends SyncEditor {
   getValue(): string;
@@ -42,6 +43,8 @@ export interface EditorHandle extends SyncEditor {
   scrollToTop(): void;
   /** 工具栏上的格式操作 */
   format(action: FormatAction): void;
+  /** 在光标处插入一段（单独成段，比如图库里的图片） */
+  insertBlock(text: string): void;
 }
 
 interface EditorProps {
@@ -251,7 +254,9 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ va
               return true;
             },
             dragover(event) {
-              if (!Array.from(event.dataTransfer?.types ?? []).includes('Files')) return false;
+              const types = Array.from(event.dataTransfer?.types ?? []);
+              if (types.includes(GALLERY_DRAG_TYPE)) { event.preventDefault(); return true; }
+              if (!types.includes('Files')) return false;
               event.preventDefault();
               setDragging(true);
               return true;
@@ -259,6 +264,15 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ va
             dragleave() { setDragging(false); return false; },
             drop(event, view) {
               setDragging(false);
+              const block = event.dataTransfer?.getData(GALLERY_DRAG_TYPE);
+              if (block) {
+                event.preventDefault();
+                const at = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.selection.main.head;
+                view.dispatch({ selection: { anchor: at } });
+                view.dispatch(insertBlock(view.state, block));
+                view.focus();
+                return true;
+              }
               const files = pickImageFiles(event.dataTransfer?.files);
               if (!files.length) return false;
               event.preventDefault();
@@ -340,6 +354,12 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ va
     },
     scrollToTop() { viewRef.current?.scrollDOM.scrollTo({ top: 0 }); },
     format(action: FormatAction) { if (viewRef.current) applyFormat(viewRef.current, action); },
+    insertBlock(text: string) {
+      const view = viewRef.current;
+      if (!view) return;
+      view.dispatch(insertBlock(view.state, text));
+      view.focus();
+    },
   }), []);
 
   return <div ref={host} className="h-full w-full" data-editor data-dragging={dragging ? '' : undefined} data-gutter={showLineNumbers ? undefined : 'off'} />;
