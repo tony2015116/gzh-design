@@ -135,7 +135,6 @@ function createAgentBridge(): AgentBridge {
   return {
     probe: () => settle(() => invoke<AgentInfo[]>('agent_probe')),
     models: (kind) => settle(() => invoke<AgentModelList>('agent_models', { kind })),
-    mcpRemove: (kind, name) => settle(() => invoke<void>('agent_mcp_remove', { kind, name })),
     run: (request) => settle(() => invoke<{ runId: string; dir: string }>('agent_run', { request })),
     read: (articleId, file) => settle(() => invoke<string>('agent_read', { articleId, file: file ?? null })),
     stop: (runId) => settle(() => invoke<void>('agent_stop', { runId })),

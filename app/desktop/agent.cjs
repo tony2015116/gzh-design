@@ -15,8 +15,26 @@ const CODEX = 'codex';
 const ARTICLE_FILE = 'article.md';
 const PROFILE_FILE = 'writer-profile.md';
 const SKILLS_DIR = path.join('.claude', 'skills');
-/** 萝卜里添加的 MCP 服务器，给 claude --mcp-config 用 */
-const MCP_FILE = '.luobo-mcp.json';
+/** 以前的版本给 claude 写的 MCP 配置（可能带密钥），现在每轮清掉 */
+const OLD_MCP_FILE = '.luobo-mcp.json';
+
+/*
+ * 萝卜里的 Agent 只改正文，不加载 MCP 服务器（和 agent.rs 一致）：
+ * claude 用 --strict-mcp-config 且不给 --mcp-config；codex 把它配置里的服务器逐个 enabled=false。
+ */
+const validMcpName = (name) => /^[A-Za-z0-9_-]{1,64}$/.test(name);
+
+/** ~/.codex/config.toml 里的 [mcp_servers.<名字>]（不含子表） */
+function codexMcpNames(config) {
+  const names = [];
+  for (const line of String(config || '').split(/\r?\n/)) {
+    const match = line.trim().match(/^\[mcp_servers\.([^\]]+)\]/);
+    if (!match) continue;
+    const name = match[1].replace(/^["']|["']$/g, '');
+    if (validMcpName(name) && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
 const isWin = process.platform === 'win32';
 
 /** macOS / Linux 从图形界面启动拿不到 shell 里的 PATH，借登录 shell 问一下 */
@@ -109,7 +127,6 @@ function modelsFor(kind, home = os.homedir()) {
       models: CLAUDE_MODELS.map(([id, label]) => ({ id, label })),
       current: settings && typeof settings.model === 'string' ? settings.model : null,
       efforts,
-      mcp: mcpFor(kind, home),
     };
   }
   const dir = path.join(home, '.codex');
@@ -121,143 +138,15 @@ function modelsFor(kind, home = os.homedir()) {
   const models = (catalog && Array.isArray(catalog.models) ? catalog.models : [])
     .filter((m) => m && validModel(m.slug))
     .map((m) => ({ id: m.slug, label: typeof m.display_name === 'string' ? m.display_name : m.slug }));
-  return { models, current: tomlTopKey(config, 'model'), efforts, mcp: mcpFor(kind, home) };
-}
-
-/* ---------------- MCP（和 agent.rs 一致） ---------------- */
-
-const validMcpName = (name) => typeof name === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(name);
-const validKey = (key) => /^[A-Za-z0-9_-]{1,80}$/.test(key);
-const strMap = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, String(v)])) : {});
-
-/** 校验页面送来的 MCP 设置；不合法直接报错 */
-function checkMcp(raw) {
-  const mcp = raw && typeof raw === 'object' ? raw : {};
-  const servers = (Array.isArray(mcp.servers) ? mcp.servers : []).map((item) => ({
-    name: item && item.name,
-    type: item && typeof item.type === 'string' ? item.type : undefined,
-    command: item && typeof item.command === 'string' ? item.command : undefined,
-    args: Array.isArray(item && item.args) ? item.args.map(String) : [],
-    env: strMap(item && item.env),
-    url: item && typeof item.url === 'string' ? item.url : undefined,
-    headers: strMap(item && item.headers),
-  }));
-  const allow = Array.isArray(mcp.allow) ? mcp.allow : [];
-  const block = Array.isArray(mcp.block) ? mcp.block : [];
-  for (const s of servers) {
-    if (!validMcpName(s.name)) throw new Error(`MCP 服务器名只能用字母、数字、_ 和 -：${s.name}`);
-    const local = s.command !== undefined && s.command.trim() && s.url === undefined;
-    const remote = s.command === undefined && s.url !== undefined && /^https?:\/\//.test(s.url);
-    if (!local && !remote) throw new Error(`MCP 服务器 ${s.name} 要么写 command（本机启动），要么写 http(s) 的 url`);
-    if (![...Object.keys(s.env), ...Object.keys(s.headers)].every(validKey)) throw new Error(`MCP 服务器 ${s.name} 的环境变量名或请求头名不合法`);
-    const strings = [s.command, s.url, ...s.args, ...Object.values(s.env), ...Object.values(s.headers)].filter((v) => v !== undefined);
-    if (strings.some((v) => /[\u0000-\u001f\u007f]/.test(v))) throw new Error(`MCP 服务器 ${s.name} 的配置里有换行或控制字符`);
-  }
-  const bad = [...allow, ...block].find((name) => !validMcpName(name));
-  if (bad !== undefined) throw new Error(`MCP 服务器名不合法：${bad}`);
-  return { servers, allow, block };
-}
-
-const mcpKind = (s) => (s.type === 'sse' ? 'sse' : s.url !== undefined ? 'http' : 'stdio');
-
-function claudeMcpJson(servers) {
-  const all = {};
-  for (const s of servers) {
-    all[s.name] = s.url !== undefined
-      ? { type: mcpKind(s), url: s.url, ...(Object.keys(s.headers).length ? { headers: s.headers } : {}) }
-      : { type: 'stdio', command: s.command, args: s.args, ...(Object.keys(s.env).length ? { env: s.env } : {}) };
-  }
-  return JSON.stringify({ mcpServers: all });
-}
-
-/** codex -c 的值用 TOML 单引号字面量：不用转义，也没有双引号（Windows 上经过 cmd.exe 最怕双引号） */
-function tomlLit(value, server) {
-  if (/['"]/.test(value)) throw new Error(`MCP 服务器 ${server} 的配置里有引号，codex 用不了（claude 可以）`);
-  return `'${value}'`;
-}
-const tomlTable = (map, server) => `{${Object.entries(map).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${tomlLit(v, server)}`).join(',')}}`;
-
-function codexMcpOverrides(mcp) {
-  const out = [];
-  for (const s of mcp.servers) {
-    const key = `mcp_servers.${s.name}`;
-    if (mcpKind(s) === 'sse') continue; // codex 只认 streamable http
-    if (s.url !== undefined) {
-      out.push(`${key}.url=${tomlLit(s.url, s.name)}`);
-      if (Object.keys(s.headers).length) out.push(`${key}.http_headers=${tomlTable(s.headers, s.name)}`);
-    } else {
-      out.push(`${key}.command=${tomlLit(s.command, s.name)}`);
-      if (s.args.length) out.push(`${key}.args=[${s.args.map((a) => tomlLit(a, s.name)).join(',')}]`);
-      if (Object.keys(s.env).length) out.push(`${key}.env=${tomlTable(s.env, s.name)}`);
-    }
-    out.push(`${key}.enabled=true`);
-  }
-  for (const name of mcp.block) out.push(`mcp_servers.${name}.enabled=false`);
-  return out;
-}
-
-const shortCommand = (command) => path.basename(String(command || ''));
-const shortUrl = (url) => String(url || '').replace(/^[a-z]+:\/\//i, '').split(/[/?#]/)[0];
-
-/** CLI 自己配好的 MCP 服务器：claude 读 ~/.claude.json 顶层 mcpServers，codex 读 config.toml 的 [mcp_servers.x] */
-function codexMcpList(config) {
-  const list = [];
-  let current = null;
-  for (const raw of String(config || '').split(/\r?\n/)) {
-    const line = raw.trim();
-    if (line.startsWith('[')) {
-      current = null;
-      const match = line.match(/^\[mcp_servers\.([^\]]+)\]/);
-      if (!match) continue;
-      const name = match[1].replace(/^["']|["']$/g, '');
-      if (!validMcpName(name)) continue;
-      current = list.find((item) => item.name === name) || null;
-      if (!current) { current = { name, detail: '', disabled: false }; list.push(current); }
-      continue;
-    }
-    const at = line.indexOf('=');
-    if (!current || at < 0) continue;
-    const key = line.slice(0, at).trim();
-    const value = line.slice(at + 1).trim();
-    const text = value.replace(/^["']/, '').split(/["']/)[0];
-    if (key === 'command') current.detail = shortCommand(text);
-    else if (key === 'url') current.detail = shortUrl(text);
-    else if (key === 'enabled') current.disabled = value.startsWith('false');
-  }
-  return list;
-}
-
-function mcpFor(kind, home = os.homedir()) {
-  if (kind === CLAUDE) {
-    const json = readJson(path.join(home, '.claude.json'));
-    const servers = json && json.mcpServers && typeof json.mcpServers === 'object' ? json.mcpServers : {};
-    return Object.keys(servers).filter(validMcpName).sort().map((name) => {
-      const item = servers[name] || {};
-      return { name, detail: typeof item.url === 'string' ? shortUrl(item.url) : typeof item.command === 'string' ? shortCommand(item.command) : '', disabled: false };
-    });
-  }
-  let config = '';
-  try { config = fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8'); } catch { /* 没配置 */ }
-  return codexMcpList(config);
-}
-
-/** 删 CLI 自己配置里的 MCP 服务器：用 CLI 自带的 `mcp remove`（和 agent.rs 一致） */
-function mcpRemoveArgs(kind, name) {
-  if (!validMcpName(name)) throw new Error(`MCP 服务器名不合法：${name}`);
-  if (kind === CLAUDE) return ['mcp', 'remove', name, '-s', 'user'];
-  if (kind === CODEX) return ['mcp', 'remove', name];
-  throw new Error(`不认识的 agent：${kind}`);
+  return { models, current: tomlTopKey(config, 'model'), efforts };
 }
 
 /** 和 agent.rs 的 build_args 一致 */
 function buildArgs(kind, dir, resume, opts = {}) {
-  const mcp = opts.mcp || { servers: [], allow: [], block: [] };
   if (kind === CLAUDE) {
-    const tools = ['Read,Edit,MultiEdit,Write,Glob,Grep,TodoWrite,WebSearch,WebFetch', ...[...mcp.servers.map((s) => s.name), ...mcp.allow].map((name) => `mcp__${name}`)].join(',');
     const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-      '--permission-mode', 'acceptEdits', '--allowedTools', tools];
-    if (mcp.block.length) args.push('--disallowedTools', mcp.block.map((name) => `mcp__${name}`).join(','));
-    if (mcp.servers.length) args.push('--mcp-config', path.join(dir, MCP_FILE));
+      '--permission-mode', 'acceptEdits', '--allowedTools', 'Read,Edit,MultiEdit,Write,Glob,Grep,TodoWrite,WebSearch,WebFetch',
+      '--strict-mcp-config'];
     if (opts.model) args.push('--model', opts.model);
     if (opts.effort) args.push('--effort', opts.effort);
     if (resume) args.push('--resume', resume);
@@ -267,7 +156,7 @@ function buildArgs(kind, dir, resume, opts = {}) {
   if (opts.model) args.push('-m', opts.model);
   // codex 没有 --effort；-c 的值按 TOML 解析，解析不了就当字符串，不加引号以免经过 cmd.exe 出错
   if (opts.effort) args.push('-c', `model_reasoning_effort=${opts.effort}`);
-  for (const item of codexMcpOverrides(mcp)) args.push('-c', item);
+  for (const name of opts.codexMcpOff || []) args.push('-c', `mcp_servers.${name}.enabled=false`);
   args.push('-C', dir);
   if (resume) args.push('resume', resume);
   args.push('-');
@@ -320,18 +209,7 @@ function createAgent({ dataDir, send }) {
 
     models: (kind) => modelsFor(kind),
 
-    mcpRemove(kind, name) {
-      const args = mcpRemoveArgs(kind, name);
-      const bin = resolveBin(kind);
-      if (!bin) throw new Error(`没找到 ${kind}`);
-      const viaShell = isWin && /\.cmd$/i.test(bin);
-      const quote = (value) => (viaShell && /[\s&()^|<>]/.test(value) ? `"${value}"` : value);
-      const out = spawnSync(quote(bin), args, { cwd: os.homedir(), env: { ...process.env, PATH: loginPath() }, encoding: 'utf8', windowsHide: true, shell: viaShell, timeout: 30000 });
-      if (out.error) throw new Error(`启动不了 ${bin}：${out.error.message}`);
-      if (out.status !== 0) throw new Error([out.stderr, out.stdout].map((t) => String(t || '').trim()).filter(Boolean).join('\n') || `${kind} mcp remove 没成功`);
-    },
-
-    run({ kind, articleId, markdown, guide, prompt, resume, files, model, effort, mcp }) {
+    run({ kind, articleId, markdown, guide, prompt, resume, files, model, effort }) {
       if (kind !== CLAUDE && kind !== CODEX) throw new Error(`不认识的 agent：${kind}`);
       if (!String(prompt || '').trim()) throw new Error('要说点什么它才知道改哪儿');
       const bin = resolveBin(kind);
@@ -342,11 +220,13 @@ function createAgent({ dataDir, send }) {
       fs.writeFileSync(path.join(dir, ARTICLE_FILE), String(markdown ?? ''), 'utf8');
       for (const name of ['CLAUDE.md', 'AGENTS.md']) fs.writeFileSync(path.join(dir, name), String(guide ?? ''), 'utf8');
       syncExtras(dir, files);
-      const opts = { ...runOpts(kind, model, effort), mcp: checkMcp(mcp) };
-      const args = buildArgs(kind, dir, resume, opts);
-      // claude 的 MCP 配置每轮重写；没有另加的服务器就删掉
-      if (opts.mcp.servers.length) fs.writeFileSync(path.join(dir, MCP_FILE), claudeMcpJson(opts.mcp.servers), 'utf8');
-      else fs.rmSync(path.join(dir, MCP_FILE), { force: true });
+      fs.rmSync(path.join(dir, OLD_MCP_FILE), { force: true });
+      const opts = runOpts(kind, model, effort);
+      if (kind === CODEX) {
+        let config = '';
+        try { config = fs.readFileSync(path.join(os.homedir(), '.codex', 'config.toml'), 'utf8'); } catch { /* 没配置 */ }
+        opts.codexMcpOff = codexMcpNames(config);
+      }
 
       const env = { ...process.env, PATH: loginPath() };
       const strip = kind === CLAUDE
@@ -360,7 +240,7 @@ function createAgent({ dataDir, send }) {
       // 提示词走 stdin，参数里没有用户输入，不存在注入。
       const viaShell = isWin && /\.cmd$/i.test(bin);
       const quote = (value) => (viaShell && /[\s&()^|<>]/.test(value) ? `"${value}"` : value);
-      const child = spawn(quote(bin), args.map(quote), {
+      const child = spawn(quote(bin), buildArgs(kind, dir, resume, opts).map(quote), {
         cwd: dir,
         env,
         windowsHide: true,
@@ -400,4 +280,4 @@ function createAgent({ dataDir, send }) {
   };
 }
 
-module.exports = { createAgent, buildArgs, safeId, safeExtraPath, runOpts, modelsFor, tomlTopKey, checkMcp, claudeMcpJson, codexMcpList, mcpFor, mcpRemoveArgs };
+module.exports = { createAgent, buildArgs, safeId, safeExtraPath, runOpts, modelsFor, tomlTopKey, codexMcpNames };

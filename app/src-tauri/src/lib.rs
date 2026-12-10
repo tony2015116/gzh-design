@@ -211,7 +211,6 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             agent::agent_probe,
             agent::agent_models,
-            agent::agent_mcp_remove,
             agent::agent_run,
             agent::agent_read,
             agent::agent_stop,

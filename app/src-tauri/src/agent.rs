@@ -11,15 +11,11 @@
 //!   claude：acceptEdits，只放行读写文件和搜索类工具，不给 shell；
 //!   codex：workspace-write 沙箱，只能写工作目录。
 //!
-//! MCP：CLI 自己配好的 MCP 服务器照常加载，作者可以在面板里逐个关掉；萝卜里另加的服务器
-//!   claude 写进工作目录的 .luobo-mcp.json 用 --mcp-config 加载，开着的服务器用 mcp__<名字> 放行；
-//!   codex 用 -c mcp_servers.<名字>.… 传进去，关掉的用 enabled=false。
-//!
 //! 两个 CLI 的结构化输出：
 //!   claude -p --output-format stream-json --verbose --include-partial-messages（提示词走 stdin）
 //!   codex exec --json … -（提示词走 stdin）
 //! 事件格式完全不同，翻译成同一条时间线是页面的事（src/features/agent/agentEvents.ts）。
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -36,8 +32,8 @@ const ARTICLE_FILE: &str = "article.md";
 const PROFILE_FILE: &str = "writer-profile.md";
 /// 作者的 Skill 放在这里：Claude Code 会自己发现 .claude/skills/<名字>/SKILL.md
 const SKILLS_DIR: &str = ".claude/skills";
-/// 萝卜里添加的 MCP 服务器，给 claude --mcp-config 用
-const MCP_FILE: &str = ".luobo-mcp.json";
+/// 以前的版本给 claude 写的 MCP 配置（可能带密钥），现在每轮清掉
+const OLD_MCP_FILE: &str = ".luobo-mcp.json";
 
 /// 正在跑的进程，「停止」要找得到它们
 #[derive(Default)]
@@ -263,16 +259,28 @@ fn sync_extras(dir: &Path, files: &[ExtraFile]) -> Result<(), String> {
     Ok(())
 }
 
-/// claude 的 MCP 配置文件每轮重写；没有另加的服务器就删掉
-fn sync_mcp(dir: &Path, mcp: &McpRequest) -> Result<(), String> {
-    let file = dir.join(MCP_FILE);
-    if mcp.servers.is_empty() {
-        if file.exists() {
-            std::fs::remove_file(&file).map_err(|e| format!("清不掉旧的 MCP 配置：{e}"))?;
+/* ---------------- 不用 MCP ---------------- */
+//
+// 萝卜里的 Agent 只改正文，不加载 MCP 服务器（又慢、又可能带着写入工具和密钥）。
+// claude 用 --strict-mcp-config 且不给 --mcp-config，就一个都不加载；
+// codex 没有总开关，把它配置里的服务器逐个 enabled=false。终端里的 CLI 不受影响。
+
+/// 服务器名会拼进配置键，只认字母数字 _ -
+fn valid_mcp_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 64 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// ~/.codex/config.toml 里的 [mcp_servers.<名字>]（不含 [mcp_servers.x.env] 这类子表）
+fn codex_mcp_names(config: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for line in config.lines() {
+        let Some(inner) = line.trim().strip_prefix("[mcp_servers.").and_then(|r| r.split(']').next()) else { continue };
+        let name = inner.trim_matches(|c| c == '"' || c == '\'');
+        if valid_mcp_name(name) && !names.iter().any(|n| n == name) {
+            names.push(name.to_string());
         }
-        return Ok(());
     }
-    std::fs::write(&file, claude_mcp_json(&mcp.servers)).map_err(|e| format!("写不了 MCP 配置：{e}"))
+    names
 }
 
 /* ---------------- 模型和思考程度 ---------------- */
@@ -289,263 +297,16 @@ fn valid_model(model: &str) -> bool {
         && model.chars().all(|c| c.is_ascii_alphanumeric() || "._-:/@".contains(c))
 }
 
-/* ---------------- MCP ---------------- */
-
-/// 萝卜里添加的一个 MCP 服务器（标准 mcpServers 写法里的一项）
-#[derive(Deserialize, Default, Clone, Debug)]
-#[serde(rename_all = "camelCase")]
-pub struct McpServer {
-    name: String,
-    /// stdio / http / sse；不写就按有没有 url 判断
-    #[serde(default, rename = "type")]
-    transport: Option<String>,
-    #[serde(default)]
-    command: Option<String>,
-    #[serde(default)]
-    args: Vec<String>,
-    #[serde(default)]
-    env: BTreeMap<String, String>,
-    #[serde(default)]
-    url: Option<String>,
-    #[serde(default)]
-    headers: BTreeMap<String, String>,
-}
-
-/// 这一轮的 MCP：另加的服务器 + CLI 自己配的里面哪些开着、哪些关掉
-#[derive(Deserialize, Default, Clone, Debug)]
-#[serde(rename_all = "camelCase")]
-pub struct McpRequest {
-    #[serde(default)]
-    servers: Vec<McpServer>,
-    /// CLI 自己配的、开着的（claude 要放行它的工具）
-    #[serde(default)]
-    allow: Vec<String>,
-    /// CLI 自己配的、作者关掉的
-    #[serde(default)]
-    block: Vec<String>,
-}
-
-/// 服务器名会拼进工具名（mcp__<名字>__…）和配置键，只许字母数字 _ -
-fn valid_mcp_name(name: &str) -> bool {
-    !name.is_empty() && name.len() <= 40 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-}
-
-/// 环境变量名、HTTP 头名
-fn valid_key(key: &str) -> bool {
-    !key.is_empty() && key.len() <= 80 && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-}
-
-impl McpServer {
-    fn is_http(&self) -> bool {
-        self.url.is_some()
-    }
-    fn kind(&self) -> &str {
-        match self.transport.as_deref() {
-            Some("sse") => "sse",
-            _ if self.is_http() => "http",
-            _ => "stdio",
-        }
-    }
-    fn strings(&self) -> impl Iterator<Item = &String> {
-        self.command.iter().chain(self.args.iter()).chain(self.env.values()).chain(self.url.iter()).chain(self.headers.values())
-    }
-    fn check(&self) -> Result<(), String> {
-        let name = &self.name;
-        if !valid_mcp_name(name) {
-            return Err(format!("MCP 服务器名只能用字母、数字、_ 和 -：{name}"));
-        }
-        match (&self.command, &self.url) {
-            (Some(c), None) if !c.trim().is_empty() => {}
-            (None, Some(u)) if u.starts_with("http://") || u.starts_with("https://") => {}
-            _ => return Err(format!("MCP 服务器 {name} 要么写 command（本机启动），要么写 http(s) 的 url")),
-        }
-        if !self.env.keys().chain(self.headers.keys()).all(|k| valid_key(k)) {
-            return Err(format!("MCP 服务器 {name} 的环境变量名或请求头名不合法"));
-        }
-        if self.strings().any(|v| v.chars().any(char::is_control)) {
-            return Err(format!("MCP 服务器 {name} 的配置里有换行或控制字符"));
-        }
-        Ok(())
-    }
-}
-
-impl McpRequest {
-    fn checked(self) -> Result<Self, String> {
-        for server in &self.servers {
-            server.check()?;
-        }
-        if let Some(bad) = self.allow.iter().chain(self.block.iter()).find(|n| !valid_mcp_name(n)) {
-            return Err(format!("MCP 服务器名不合法：{bad}"));
-        }
-        Ok(self)
-    }
-}
-
-/// claude --mcp-config 认的 JSON
-fn claude_mcp_json(servers: &[McpServer]) -> String {
-    let mut all = serde_json::Map::new();
-    for s in servers {
-        let mut one = serde_json::Map::new();
-        one.insert("type".into(), s.kind().into());
-        if let Some(url) = &s.url {
-            one.insert("url".into(), url.clone().into());
-            if !s.headers.is_empty() {
-                one.insert("headers".into(), serde_json::to_value(&s.headers).unwrap_or_default());
-            }
-        } else {
-            one.insert("command".into(), s.command.clone().unwrap_or_default().into());
-            one.insert("args".into(), serde_json::to_value(&s.args).unwrap_or_default());
-            if !s.env.is_empty() {
-                one.insert("env".into(), serde_json::to_value(&s.env).unwrap_or_default());
-            }
-        }
-        all.insert(s.name.clone(), one.into());
-    }
-    serde_json::json!({ "mcpServers": all }).to_string()
-}
-
-/// codex -c 的值按 TOML 解析。用单引号的字面量字符串：里面不用转义，
-/// 也不含双引号——Windows 上 .cmd 经过 cmd.exe 时双引号最容易出错
-fn toml_lit(value: &str, server: &str) -> Result<String, String> {
-    if value.contains('\'') || value.contains('"') {
-        return Err(format!("MCP 服务器 {server} 的配置里有引号，codex 用不了（claude 可以）"));
-    }
-    Ok(format!("'{value}'"))
-}
-
-fn toml_table(map: &BTreeMap<String, String>, server: &str) -> Result<String, String> {
-    let items = map.iter().map(|(k, v)| Ok(format!("{k}={}", toml_lit(v, server)?))).collect::<Result<Vec<_>, String>>()?;
-    Ok(format!("{{{}}}", items.join(",")))
-}
-
-/// codex 的 -c 覆盖项（每项前面要再加一个 -c）
-fn codex_mcp_overrides(mcp: &McpRequest) -> Result<Vec<String>, String> {
-    let mut out = Vec::new();
-    for s in &mcp.servers {
-        let key = format!("mcp_servers.{}", s.name);
-        if s.kind() == "sse" {
-            // codex 只认 streamable http，sse 的服务器跳过，交给 claude
-            continue;
-        }
-        if let Some(url) = &s.url {
-            out.push(format!("{key}.url={}", toml_lit(url, &s.name)?));
-            if !s.headers.is_empty() {
-                out.push(format!("{key}.http_headers={}", toml_table(&s.headers, &s.name)?));
-            }
-        } else {
-            out.push(format!("{key}.command={}", toml_lit(s.command.as_deref().unwrap_or_default(), &s.name)?));
-            if !s.args.is_empty() {
-                let args = s.args.iter().map(|a| toml_lit(a, &s.name)).collect::<Result<Vec<_>, String>>()?;
-                out.push(format!("{key}.args=[{}]", args.join(",")));
-            }
-            if !s.env.is_empty() {
-                out.push(format!("{key}.env={}", toml_table(&s.env, &s.name)?));
-            }
-        }
-        out.push(format!("{key}.enabled=true"));
-    }
-    for name in &mcp.block {
-        out.push(format!("mcp_servers.{name}.enabled=false"));
-    }
-    Ok(out)
-}
-
-/// CLI 自己配好的一个 MCP 服务器（面板里列出来让作者开关）
-#[derive(Serialize, Debug)]
-pub struct McpInfo {
-    name: String,
-    /// 命令名或网址，帮作者认出是哪个（不含参数，参数里常有密钥）
-    detail: String,
-    /// 在 CLI 的配置里本来就停用了
-    disabled: bool,
-}
-
-fn short_command(command: &str) -> String {
-    Path::new(command).file_name().and_then(|n| n.to_str()).unwrap_or(command).to_string()
-}
-
-/// 只留网址的协议和主机
-fn short_url(url: &str) -> String {
-    let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
-    rest.split(['/', '?', '#']).next().unwrap_or(rest).to_string()
-}
-
-/// ~/.claude.json 顶层的 mcpServers（用户级）
-fn claude_mcp_list(home: &Path) -> Vec<McpInfo> {
-    let Some(json) = std::fs::read_to_string(home.join(".claude.json")).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) else {
-        return Vec::new();
-    };
-    let Some(servers) = json.get("mcpServers").and_then(|v| v.as_object()) else { return Vec::new() };
-    servers
-        .iter()
-        .filter(|(name, _)| valid_mcp_name(name))
-        .map(|(name, v)| {
-            let detail = v
-                .get("url")
-                .and_then(|u| u.as_str())
-                .map(short_url)
-                .or_else(|| v.get("command").and_then(|c| c.as_str()).map(short_command))
-                .unwrap_or_default();
-            McpInfo { name: name.clone(), detail, disabled: false }
-        })
-        .collect()
-}
-
-/// ~/.codex/config.toml 里的 [mcp_servers.<名字>]；不用 TOML 解析器，只认表头和表里的 command / url / enabled
-fn codex_mcp_list(config: &str) -> Vec<McpInfo> {
-    let mut list: Vec<McpInfo> = Vec::new();
-    let mut current: Option<usize> = None;
-    for raw in config.lines() {
-        let line = raw.trim();
-        if line.starts_with('[') {
-            current = None;
-            let Some(inner) = line.strip_prefix("[mcp_servers.").and_then(|r| r.split(']').next()) else { continue };
-            let name = inner.trim_matches(|c| c == '"' || c == '\'');
-            // [mcp_servers.x.env] 这种子表不是新服务器
-            if valid_mcp_name(name) {
-                current = list.iter().position(|i| i.name == name).or_else(|| {
-                    list.push(McpInfo { name: name.to_string(), detail: String::new(), disabled: false });
-                    Some(list.len() - 1)
-                });
-            }
-            continue;
-        }
-        let (Some(i), Some((k, v))) = (current, line.split_once('=')) else { continue };
-        let v = v.trim();
-        let text = || v.trim_start_matches(['"', '\'']).split(['"', '\'']).next().unwrap_or("").to_string();
-        match k.trim() {
-            "command" => list[i].detail = short_command(&text()),
-            "url" => list[i].detail = short_url(&text()),
-            "enabled" => list[i].disabled = v.starts_with("false"),
-            _ => {}
-        }
-    }
-    list
-}
-
-fn mcp_for(kind: &str, home: Option<PathBuf>) -> Vec<McpInfo> {
-    let Some(home) = home else { return Vec::new() };
-    if kind == CLAUDE {
-        claude_mcp_list(&home)
-    } else {
-        codex_mcp_list(&std::fs::read_to_string(home.join(".codex/config.toml")).unwrap_or_default())
-    }
-}
-
 /// 这一轮选的模型和思考程度；空的表示「跟着 CLI 自己的配置走」，不替它做主
 #[derive(Default)]
 pub struct RunOpts {
     pub model: Option<String>,
     pub effort: Option<String>,
-    pub mcp: McpRequest,
+    /// codex 自己配置里的 MCP 服务器：在萝卜里一律停用
+    pub codex_mcp_off: Vec<String>,
 }
 
 impl RunOpts {
-    fn with_mcp(mut self, mcp: McpRequest) -> Result<Self, String> {
-        self.mcp = mcp.checked()?;
-        Ok(self)
-    }
-
     fn checked(kind: &str, model: Option<String>, effort: Option<String>) -> Result<Self, String> {
         let pick = |v: Option<String>| v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         let model = pick(model);
@@ -560,7 +321,7 @@ impl RunOpts {
                 return Err(format!("{kind} 不支持这个思考程度：{e}"));
             }
         }
-        Ok(Self { model, effort, mcp: McpRequest::default() })
+        Ok(Self { model, effort, codex_mcp_off: Vec::new() })
     }
 }
 
@@ -576,8 +337,6 @@ pub struct ModelList {
     /// CLI 自己配置里写的模型，「默认」那一项用它说明到底是哪个
     current: Option<String>,
     efforts: Vec<String>,
-    /// CLI 自己配好的 MCP 服务器
-    mcp: Vec<McpInfo>,
 }
 
 /// claude 的模型用别名，别名跨版本稳定，不用读磁盘
@@ -624,7 +383,6 @@ fn codex_catalog(path: &Path) -> Vec<ModelChoice> {
 }
 
 fn models_for(kind: &str, home: Option<PathBuf>) -> ModelList {
-    let mcp = mcp_for(kind, home.clone());
     let efforts = efforts(kind).iter().map(|e| e.to_string()).collect();
     if kind == CLAUDE {
         return ModelList {
@@ -634,12 +392,11 @@ fn models_for(kind: &str, home: Option<PathBuf>) -> ModelList {
                 .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
                 .and_then(|v| v.get("model")?.as_str().map(str::to_string)),
             efforts,
-            mcp,
         };
     }
     // codex 的模型列表每台电脑不一样（cc-switch 之类会把它指到 DeepSeek 等别家），照 codex 自己读的文件来
     let Some(dir) = home.map(|h| h.join(".codex")) else {
-        return ModelList { efforts, mcp, ..Default::default() };
+        return ModelList { efforts, ..Default::default() };
     };
     let config = std::fs::read_to_string(dir.join("config.toml")).unwrap_or_default();
     let catalog = toml_top_key(&config, "model_catalog_json")
@@ -649,7 +406,7 @@ fn models_for(kind: &str, home: Option<PathBuf>) -> ModelList {
         })
         .filter(|p| p.exists())
         .unwrap_or_else(|| dir.join("models_cache.json"));
-    ModelList { models: codex_catalog(&catalog), current: toml_top_key(&config, "model"), efforts, mcp }
+    ModelList { models: codex_catalog(&catalog), current: toml_top_key(&config, "model"), efforts }
 }
 
 /// 模型菜单里放什么
@@ -658,53 +415,12 @@ pub fn agent_models(app: AppHandle, kind: String) -> ModelList {
     models_for(&kind, app.path().home_dir().ok())
 }
 
-/// 删 CLI 自己配置里的 MCP 服务器：用 CLI 自带的 `mcp remove`，不自己改它的配置文件
-fn mcp_remove_args(kind: &str, name: &str) -> Result<Vec<String>, String> {
-    if !valid_mcp_name(name) {
-        return Err(format!("MCP 服务器名不合法：{name}"));
-    }
-    Ok(if kind == CLAUDE {
-        // 面板里列的是 ~/.claude.json 顶层的用户级服务器
-        vec!["mcp".into(), "remove".into(), name.into(), "-s".into(), "user".into()]
-    } else if kind == CODEX {
-        vec!["mcp".into(), "remove".into(), name.into()]
-    } else {
-        return Err(format!("不认识的 agent：{kind}"));
-    })
-}
-
-#[tauri::command(async)]
-pub fn agent_mcp_remove(app: AppHandle, kind: String, name: String) -> Result<(), String> {
-    let args = mcp_remove_args(&kind, &name)?;
-    let bin = resolve(&app, &kind).ok_or_else(|| format!("没找到 {kind}"))?;
-    let mut cmd = Command::new(&bin);
-    cmd.args(&args).stdin(Stdio::null());
-    if let Ok(home) = app.path().home_dir() {
-        cmd.current_dir(home);
-    }
-    if let Some(path_env) = login_path() {
-        cmd.env("PATH", path_env);
-    }
-    no_console(&mut cmd);
-    let out = cmd.output().map_err(|e| format!("启动不了 {}：{e}", bin.display()))?;
-    if out.status.success() {
-        return Ok(());
-    }
-    let said = [out.stderr, out.stdout].iter().map(|b| String::from_utf8_lossy(b).trim().to_string()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n");
-    Err(if said.is_empty() { format!("{kind} mcp remove 没成功") } else { said })
-}
-
 /* ---------------- 启动参数 ---------------- */
 
 /// 除提示词以外的全部参数（提示词走 stdin，见 feed_prompt）
-fn build_args(kind: &str, dir: &str, resume: Option<&str>, opts: &RunOpts) -> Result<Vec<String>, String> {
+fn build_args(kind: &str, dir: &str, resume: Option<&str>, opts: &RunOpts) -> Vec<String> {
     let s = str::to_string;
     if kind == CLAUDE {
-        // 开着的 MCP 服务器整个放行（mcp__<名字> 表示这个服务器的全部工具），关掉的直接禁用
-        let mut tools = s("Read,Edit,MultiEdit,Write,Glob,Grep,TodoWrite,WebSearch,WebFetch");
-        for name in opts.mcp.servers.iter().map(|m| &m.name).chain(opts.mcp.allow.iter()) {
-            tools.push_str(&format!(",mcp__{name}"));
-        }
         let mut args = vec![
             s("-p"),
             s("--output-format"),
@@ -717,16 +433,10 @@ fn build_args(kind: &str, dir: &str, resume: Option<&str>, opts: &RunOpts) -> Re
             s("--permission-mode"),
             s("acceptEdits"),
             s("--allowedTools"),
-            tools,
+            s("Read,Edit,MultiEdit,Write,Glob,Grep,TodoWrite,WebSearch,WebFetch"),
+            // 不加载任何 MCP 服务器（用户级、项目级都不要）
+            s("--strict-mcp-config"),
         ];
-        if !opts.mcp.block.is_empty() {
-            args.push(s("--disallowedTools"));
-            args.push(opts.mcp.block.iter().map(|n| format!("mcp__{n}")).collect::<Vec<_>>().join(","));
-        }
-        if !opts.mcp.servers.is_empty() {
-            args.push(s("--mcp-config"));
-            args.push(Path::new(dir).join(MCP_FILE).display().to_string());
-        }
         if let Some(m) = &opts.model {
             args.push(s("--model"));
             args.push(m.clone());
@@ -739,7 +449,7 @@ fn build_args(kind: &str, dir: &str, resume: Option<&str>, opts: &RunOpts) -> Re
             args.push(s("--resume"));
             args.push(s(id));
         }
-        Ok(args)
+        args
     } else {
         // codex 的全局选项必须写在 resume 子命令前面
         let mut args = vec![
@@ -760,9 +470,9 @@ fn build_args(kind: &str, dir: &str, resume: Option<&str>, opts: &RunOpts) -> Re
             args.push(s("-c"));
             args.push(format!("model_reasoning_effort={e}"));
         }
-        for item in codex_mcp_overrides(&opts.mcp)? {
+        for name in &opts.codex_mcp_off {
             args.push(s("-c"));
-            args.push(item);
+            args.push(format!("mcp_servers.{name}.enabled=false"));
         }
         args.push(s("-C"));
         args.push(s(dir));
@@ -772,7 +482,7 @@ fn build_args(kind: &str, dir: &str, resume: Option<&str>, opts: &RunOpts) -> Re
         }
         // `-` 表示从 stdin 读提示词
         args.push(s("-"));
-        Ok(args)
+        args
     }
 }
 
@@ -860,9 +570,6 @@ pub struct RunRequest {
     /// 作者的 Skill（.claude/skills/…）和写作档案（writer-profile.md）
     #[serde(default)]
     files: Vec<ExtraFile>,
-    /// MCP 服务器（萝卜里加的 + CLI 自己配的开关）
-    #[serde(default)]
-    mcp: McpRequest,
 }
 
 #[derive(Serialize)]
@@ -874,7 +581,7 @@ pub struct RunStarted {
 
 #[tauri::command(async)]
 pub fn agent_run(app: AppHandle, state: State<'_, AgentState>, request: RunRequest) -> Result<RunStarted, String> {
-    let RunRequest { kind, article_id, markdown, guide, prompt, resume, model, effort, files, mcp } = request;
+    let RunRequest { kind, article_id, markdown, guide, prompt, resume, model, effort, files } = request;
     if kind != CLAUDE && kind != CODEX {
         return Err(format!("不认识的 agent：{kind}"));
     }
@@ -893,12 +600,17 @@ pub fn agent_run(app: AppHandle, state: State<'_, AgentState>, request: RunReque
         std::fs::write(dir.join(name), &guide).map_err(|e| format!("写不了 {name}：{e}"))?;
     }
     sync_extras(&dir, &files)?;
+    let _ = std::fs::remove_file(dir.join(OLD_MCP_FILE));
     let dir_text = dir.display().to_string();
-    let opts = RunOpts::checked(&kind, model, effort)?.with_mcp(mcp)?;
-    sync_mcp(&dir, &opts.mcp)?;
 
     let mut cmd = Command::new(&bin);
-    cmd.args(build_args(&kind, &dir_text, resume.as_deref(), &opts)?)
+    let mut opts = RunOpts::checked(&kind, model, effort)?;
+    if kind == CODEX {
+        if let Ok(home) = app.path().home_dir() {
+            opts.codex_mcp_off = codex_mcp_names(&std::fs::read_to_string(home.join(".codex/config.toml")).unwrap_or_default());
+        }
+    }
+    cmd.args(build_args(&kind, &dir_text, resume.as_deref(), &opts))
         .current_dir(&dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -970,7 +682,7 @@ mod tests {
 
     #[test]
     fn claude_流式输出带_verbose_且不给_shell() {
-        let args = build_args(CLAUDE, "/w", None, &RunOpts::default()).unwrap();
+        let args = build_args(CLAUDE, "/w", None, &RunOpts::default());
         assert!(args.contains(&"--verbose".to_string()));
         assert!(args.contains(&"--include-partial-messages".to_string()));
         let mode = args.iter().position(|a| a == "--permission-mode").unwrap();
@@ -982,14 +694,14 @@ mod tests {
 
     #[test]
     fn 续接时才带_resume() {
-        let again = build_args(CLAUDE, "/w", Some("sess-1"), &RunOpts::default()).unwrap();
+        let again = build_args(CLAUDE, "/w", Some("sess-1"), &RunOpts::default());
         let i = again.iter().position(|a| a == "--resume").unwrap();
         assert_eq!(again[i + 1], "sess-1");
     }
 
     #[test]
     fn codex_只能写工作目录_全局选项在_resume_前面_提示词走_stdin() {
-        let args = build_args(CODEX, "/w", Some("t-1"), &RunOpts::default()).unwrap();
+        let args = build_args(CODEX, "/w", Some("t-1"), &RunOpts::default());
         let sandbox = args.iter().position(|a| a == "--sandbox").unwrap();
         assert_eq!(args[sandbox + 1], "workspace-write");
         let resume = args.iter().position(|a| a == "resume").unwrap();
@@ -1000,19 +712,19 @@ mod tests {
 
     #[test]
     fn 选了模型和思考程度才带参数_没选不替_cli_做主() {
-        let bare = build_args(CODEX, "/w", None, &RunOpts::default()).unwrap();
+        let bare = build_args(CODEX, "/w", None, &RunOpts::default());
         assert!(!bare.contains(&"-m".to_string()));
         assert!(!bare.iter().any(|a| a.starts_with("model_reasoning_effort")));
 
         let opts = RunOpts::checked(CODEX, Some(" gpt-6.2-sol ".into()), Some("high".into())).unwrap();
-        let codex = build_args(CODEX, "/w", Some("t-1"), &opts).unwrap();
+        let codex = build_args(CODEX, "/w", Some("t-1"), &opts);
         let m = codex.iter().position(|a| a == "-m").unwrap();
         assert_eq!(codex[m + 1], "gpt-6.2-sol");
         assert!(codex.contains(&"model_reasoning_effort=high".to_string()));
         assert!(m < codex.iter().position(|a| a == "resume").unwrap(), "全局选项在 resume 前面");
 
         let opts = RunOpts::checked(CLAUDE, Some("opus".into()), Some("max".into())).unwrap();
-        let claude = build_args(CLAUDE, "/w", None, &opts).unwrap();
+        let claude = build_args(CLAUDE, "/w", None, &opts);
         assert_eq!(claude[claude.iter().position(|a| a == "--model").unwrap() + 1], "opus");
         assert_eq!(claude[claude.iter().position(|a| a == "--effort").unwrap() + 1], "max");
 
@@ -1023,6 +735,23 @@ mod tests {
         assert!(RunOpts::checked(CODEX, Some("gpt & calc".into()), None).is_err());
         assert!(RunOpts::checked(CODEX, Some("a\"b".into()), None).is_err());
         assert!(RunOpts::checked(CODEX, None, Some("max".into())).is_err(), "codex 没有 max");
+    }
+
+    #[test]
+    fn 萝卜里不加载_mcp() {
+        let claude = build_args(CLAUDE, "/w", None, &RunOpts::default());
+        assert!(claude.contains(&"--strict-mcp-config".to_string()));
+        assert!(!claude.contains(&"--mcp-config".to_string()), "只给 strict 不给配置 = 一个都不加载");
+
+        let config = "model = \"x\"\n[mcp_servers.context7]\ncommand = \"npx\"\n[mcp_servers.context7.env]\nK = \"v\"\n[mcp_servers.\"figma\"]\nurl = \"https://x\"\n[mcp_servers.\"bad name\"]\n[other]\n";
+        let names = codex_mcp_names(config);
+        assert_eq!(names, ["context7", "figma"]);
+        let opts = RunOpts { codex_mcp_off: names, ..Default::default() };
+        let codex = build_args(CODEX, "/w", Some("t-1"), &opts);
+        let sets: Vec<&String> = codex.windows(2).filter(|w| w[0] == "-c").map(|w| &w[1]).collect();
+        assert!(sets.contains(&&"mcp_servers.context7.enabled=false".to_string()));
+        assert!(sets.contains(&&"mcp_servers.figma.enabled=false".to_string()));
+        assert!(codex.iter().position(|a| a == "mcp_servers.figma.enabled=false").unwrap() < codex.iter().position(|a| a == "resume").unwrap());
     }
 
     #[test]
@@ -1049,96 +778,6 @@ mod tests {
         let claude = models_for(CLAUDE, Some(home.clone()));
         assert!(claude.models.iter().any(|m| m.id == "opus"));
         assert!(claude.efforts.contains(&"max".to_string()));
-        let _ = std::fs::remove_dir_all(&home);
-    }
-
-    fn mcp(json: &str) -> McpRequest {
-        serde_json::from_str::<McpRequest>(json).unwrap()
-    }
-
-    #[test]
-    fn claude_的_mcp_放行开着的_禁掉关掉的_另加的写进配置文件() {
-        let req = mcp(r#"{"servers":[{"name":"fetch","command":"uvx","args":["mcp-server-fetch"]},{"name":"docs","url":"https://x.dev/mcp","headers":{"Authorization":"Bearer k"}}],"allow":["github"],"block":["slack"]}"#);
-        let opts = RunOpts::default().with_mcp(req).unwrap();
-        let args = build_args(CLAUDE, "/w", None, &opts).unwrap();
-        let tools = &args[args.iter().position(|a| a == "--allowedTools").unwrap() + 1];
-        assert!(tools.ends_with(",mcp__fetch,mcp__docs,mcp__github"), "{tools}");
-        assert_eq!(args[args.iter().position(|a| a == "--disallowedTools").unwrap() + 1], "mcp__slack");
-        let config = &args[args.iter().position(|a| a == "--mcp-config").unwrap() + 1];
-        assert!(config.ends_with(MCP_FILE));
-
-        let json: serde_json::Value = serde_json::from_str(&claude_mcp_json(&opts.mcp.servers)).unwrap();
-        assert_eq!(json["mcpServers"]["fetch"]["type"], "stdio");
-        assert_eq!(json["mcpServers"]["fetch"]["args"][0], "mcp-server-fetch");
-        assert_eq!(json["mcpServers"]["docs"]["type"], "http");
-        assert_eq!(json["mcpServers"]["docs"]["headers"]["Authorization"], "Bearer k");
-
-        // 没有 MCP 时参数和以前一样
-        let bare = build_args(CLAUDE, "/w", None, &RunOpts::default()).unwrap();
-        assert!(!bare.contains(&"--mcp-config".to_string()) && !bare.contains(&"--disallowedTools".to_string()));
-    }
-
-    #[test]
-    fn codex_的_mcp_用_c_传_值用单引号字面量() {
-        let req = mcp(r#"{"servers":[{"name":"fetch","command":"uvx","args":["mcp-server-fetch","--x y"],"env":{"TOKEN":"a b"}},{"name":"docs","url":"https://x.dev/mcp","headers":{"X-Key":"k"}},{"name":"old","type":"sse","url":"https://x.dev/sse"}],"block":["slack"]}"#);
-        let opts = RunOpts::default().with_mcp(req).unwrap();
-        let args = build_args(CODEX, "/w", Some("t-1"), &opts).unwrap();
-        let sets: Vec<&String> = args.windows(2).filter(|w| w[0] == "-c").map(|w| &w[1]).collect();
-        for want in [
-            "mcp_servers.fetch.command='uvx'",
-            "mcp_servers.fetch.args=['mcp-server-fetch','--x y']",
-            "mcp_servers.fetch.env={TOKEN='a b'}",
-            "mcp_servers.docs.url='https://x.dev/mcp'",
-            "mcp_servers.docs.http_headers={X-Key='k'}",
-            "mcp_servers.slack.enabled=false",
-        ] {
-            assert!(sets.iter().any(|s| *s == want), "缺 {want}：{sets:?}");
-        }
-        assert!(!sets.iter().any(|s| s.contains("mcp_servers.old")), "codex 不认 sse，跳过");
-        assert!(args.iter().position(|a| a == "mcp_servers.fetch.command='uvx'").unwrap() < args.iter().position(|a| a == "resume").unwrap());
-
-        let quoted = RunOpts::default().with_mcp(mcp(r#"{"servers":[{"name":"q","command":"a'b"}]}"#)).unwrap();
-        assert!(build_args(CODEX, "/w", None, &quoted).is_err(), "codex 带引号的报错");
-        assert!(build_args(CLAUDE, "/w", None, &quoted).is_ok(), "claude 走 JSON 文件，引号没关系");
-    }
-
-    #[test]
-    fn 删除_mcp_用_cli_自带的命令_名字要干净() {
-        assert_eq!(mcp_remove_args(CLAUDE, "github").unwrap(), ["mcp", "remove", "github", "-s", "user"]);
-        assert_eq!(mcp_remove_args(CODEX, "context7").unwrap(), ["mcp", "remove", "context7"]);
-        assert!(mcp_remove_args(CLAUDE, "a b").is_err());
-        assert!(mcp_remove_args(CLAUDE, "x;rm -rf").is_err());
-        assert!(mcp_remove_args("gemini", "x").is_err());
-    }
-
-    #[test]
-    fn mcp_配置不合法就拒绝() {
-        let bad = |json: &str| RunOpts::default().with_mcp(mcp(json)).is_err();
-        assert!(bad(r#"{"servers":[{"name":"a b","command":"x"}]}"#), "名字带空格");
-        assert!(bad(r#"{"servers":[{"name":"a","command":"x","url":"https://y"}]}"#), "两个都写");
-        assert!(bad(r#"{"servers":[{"name":"a"}]}"#), "两个都没写");
-        assert!(bad(r#"{"servers":[{"name":"a","url":"file:///etc"}]}"#), "不是 http");
-        assert!(bad(r#"{"servers":[{"name":"a","command":"x","args":["a\nb"]}]}"#), "换行");
-        assert!(bad(r#"{"servers":[{"name":"a","command":"x","env":{"A B":"1"}}]}"#), "环境变量名");
-        assert!(bad(r#"{"allow":["mcp__x;rm"]}"#));
-        assert!(!bad(r#"{"servers":[{"name":"ok-1","command":"npx","args":["-y","@scope/pkg"]}]}"#));
-    }
-
-    #[test]
-    fn 读_cli_自己配的_mcp_服务器() {
-        let toml = "model = \"x\"\n[mcp_servers.context7]\ncommand = \"/usr/bin/npx\"\nargs = [\"-y\"]\n[mcp_servers.context7.env]\nKEY = \"secret\"\n[mcp_servers.\"figma\"]\nurl = \"https://mcp.figma.com/mcp?t=1\"\nenabled = false\n[other]\ncommand = \"no\"\n";
-        let list = codex_mcp_list(toml);
-        assert_eq!(list.len(), 2, "{list:?}");
-        assert_eq!((list[0].name.as_str(), list[0].detail.as_str(), list[0].disabled), ("context7", "npx", false));
-        assert_eq!((list[1].name.as_str(), list[1].detail.as_str(), list[1].disabled), ("figma", "mcp.figma.com", true));
-
-        let home = std::env::temp_dir().join(format!("luobo-mcp-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(&home).unwrap();
-        std::fs::write(home.join(".claude.json"), r#"{"mcpServers":{"github":{"type":"http","url":"https://api.githubcopilot.com/mcp/"},"fs":{"command":"npx","args":["secret"]},"bad name":{}}}"#).unwrap();
-        let claude = mcp_for(CLAUDE, Some(home.clone()));
-        let names: Vec<_> = claude.iter().map(|m| (m.name.as_str(), m.detail.as_str())).collect();
-        assert_eq!(names, [("fs", "npx"), ("github", "api.githubcopilot.com")]);
         let _ = std::fs::remove_dir_all(&home);
     }
 

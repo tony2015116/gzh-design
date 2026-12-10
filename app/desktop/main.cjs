@@ -144,7 +144,6 @@ function registerAgentHandlers() {
   });
   handle('agent:probe', () => agent.probe());
   handle('agent:models', (kind) => agent.models(kind));
-  handle('agent:mcp-remove', (kind, name) => agent.mcpRemove(kind, name));
   handle('agent:run', (request) => agent.run(request ?? {}));
   handle('agent:read', (articleId, file) => agent.read(articleId, file));
   handle('agent:stop', (runId) => agent.stop(runId));
