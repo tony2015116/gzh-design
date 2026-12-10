@@ -61,6 +61,9 @@ export function PicgoSettings({ value, onChange }: { value: PicgoConfig; onChang
       <Field label="指定图床配置名（可选）" hint="PicGo 3 里保存了多套配置时，填配置名称来指定用哪一套；留空用 PicGo 当前默认图床。">
         <input className={inputClass} value={value.configName} onChange={(event) => onChange({ ...value, configName: event.target.value })} />
       </Field>
+      <Field label="图库用的图床配置名（可选）" hint="想把「图库」里的常用图片和动图和文章配图分开放，就在 PicGo 里同一个图床下再新建一套配置（比如换个仓库或存储路径），把配置名填在这里；留空就和文章配图放在一起。">
+        <input className={inputClass} value={value.galleryConfigName ?? ''} onChange={(event) => onChange({ ...value, galleryConfigName: event.target.value })} placeholder="比如 gzh-gallery" />
+      </Field>
       <CheckButton run={() => checkPicgoConfig(value)} />
     </div>
   );

@@ -101,3 +101,26 @@ test('传到图库：动图不压缩、其他图片先处理；失败的单独�
   assert.deepEqual(result.failed, [{ name: '坏.png', reason: 'PicGo 没开' }]);
   assert.equal(loadGallery().length, 2, '写进了本机存储');
 });
+
+test('图库可以用单独的 PicGo 配置：填了就带上那套配置名，没填和文章配图一样', async () => {
+  const { galleryPicgoConfig, uploadGalleryBlob, uploadImageBlob } = await import('../src/services/imageUpload');
+  const base = { url: 'http://127.0.0.1:36677/upload', secret: 's', configName: 'gzh-imagine-hosting', galleryConfigName: '' };
+  assert.equal(galleryPicgoConfig(base).configName, 'gzh-imagine-hosting');
+  assert.equal(galleryPicgoConfig({ ...base, galleryConfigName: ' gzh-gallery ' }).configName, 'gzh-gallery');
+  assert.equal(galleryPicgoConfig({ ...base, galleryConfigName: 'gzh-gallery' }).secret, 's', '地址、密钥不变');
+  // 旧版本存的设置没有这个字段
+  assert.equal(galleryPicgoConfig({ url: base.url, secret: '', configName: '' } as typeof base).configName, '');
+
+  const seen: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => { seen.push(String(url)); return Response.json({ success: true, result: ['https://img/x.png'] }); }) as typeof fetch;
+  try {
+    store.set('picgo_upload_config', JSON.stringify({ ...base, galleryConfigName: 'gzh-gallery' }));
+    await uploadGalleryBlob(new Blob(['x'], { type: 'image/png' }));
+    await uploadImageBlob(new Blob(['x'], { type: 'image/png' }));
+    assert.equal(new URL(seen[0]).searchParams.get('configName'), 'gzh-gallery', '图库走自己的配置');
+    assert.equal(new URL(seen[1]).searchParams.get('configName'), 'gzh-imagine-hosting', '文章配图不受影响');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

@@ -1,8 +1,8 @@
 /**
- * 把图片文件传到 PicGo 图床，记进图库。
+ * 把图片文件传到 PicGo 图床（设置里填了「图库用的图床配置名」就传到那套），记进图库。
  * 动图原样上传（重新编码会变成静态图）；其他图片和粘贴到正文时一样，超了预算才压缩。
  */
-import { uploadImageBlob } from '../../services/imageUpload';
+import { uploadGalleryBlob } from '../../services/imageUpload';
 import { prepareImage } from '../../services/imagePrepare';
 import { addItems, changeGallery, kindOf, nameFromFile, type GalleryItem, type NewGalleryItem } from './galleryStore';
 
@@ -29,7 +29,7 @@ export async function uploadToGallery(
   onProgress?: (done: number, total: number) => void,
   deps: { upload?: (blob: Blob) => Promise<string>; prepare?: (blob: Blob) => Promise<Blob> } = {},
 ): Promise<GalleryUploadResult> {
-  const upload = deps.upload ?? uploadImageBlob;
+  const upload = deps.upload ?? uploadGalleryBlob;
   const prepare = deps.prepare ?? prepareImage;
   const fresh: NewGalleryItem[] = [];
   const failed: GalleryUploadResult['failed'] = [];

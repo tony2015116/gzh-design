@@ -7,6 +7,7 @@ import {
   nameFromUrl, parseGalleryImport, removeItem, subscribeGallery, updateItem, type GalleryItem, type GalleryKind,
 } from './galleryStore';
 import { uploadToGallery } from './galleryUpload';
+import { loadPicgoConfig } from '../../services/imageUpload';
 import './gallery.css';
 
 type Notice = { tone: 'ok' | 'error'; text: string } | null;
@@ -92,6 +93,10 @@ export function GalleryPanel({ onInsert, onClose }: { onInsert: (markdown: strin
   const groups = useMemo(() => groupsOf(items), [items]);
   const shown = useMemo(() => filterItems(items, { query, kind, group }), [items, query, kind, group]);
   const gifCount = useMemo(() => items.filter((item) => item.kind === 'gif').length, [items]);
+
+  // 图库单独的图床配置（设置 → PicGo 图床）；没设就和文章配图一起
+  const hostName = (loadPicgoConfig().galleryConfigName ?? '').trim();
+  const hostLabel = hostName ? `PicGo 图床（配置：${hostName}）` : 'PicGo 图床';
 
   const upload = async (files: File[]) => {
     if (!files.length || progress) return;
@@ -210,7 +215,7 @@ export function GalleryPanel({ onInsert, onClose }: { onInsert: (markdown: strin
         </div>
       </div>
 
-      {progress && <div className="gallery-progress"><Loader2 size={13} className="animate-spin" />正在传到 PicGo 图床… {progress.done}/{progress.total}</div>}
+      {progress && <div className="gallery-progress"><Loader2 size={13} className="animate-spin" />正在传到 {hostLabel}… {progress.done}/{progress.total}</div>}
       {notice && <p className={`gallery-notice is-${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</p>}
 
       <div className="gallery-body">
@@ -218,7 +223,7 @@ export function GalleryPanel({ onInsert, onClose }: { onInsert: (markdown: strin
           <div className="gallery-empty">
             <ImagePlus size={28} />
             <p>把常用的图片、动图拖到这里</p>
-            <small>会传到你的 PicGo 图床，之后点一下就能插进正文。也可以点上面的 <Link2 size={11} /> 收藏现成的图片地址。</small>
+            <small>会传到你的 {hostLabel}，之后点一下就能插进正文。也可以点上面的 <Link2 size={11} /> 收藏现成的图片地址。</small>
           </div>
         ) : !shown.length ? (
           <div className="gallery-empty"><p>没有符合条件的图片</p></div>

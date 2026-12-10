@@ -15,9 +15,17 @@ export interface PicgoConfig {
   secret: string;
   /** 指定 PicGo 里保存的图床配置名；留空用 PicGo 当前默认图床 */
   configName: string;
+  /** 图库（常用图片和动图）单独用的配置名；留空和文章配图用同一套 */
+  galleryConfigName: string;
 }
 
-export const DEFAULT_PICGO_CONFIG: PicgoConfig = { url: 'http://127.0.0.1:36677/upload', secret: '', configName: '' };
+export const DEFAULT_PICGO_CONFIG: PicgoConfig = { url: 'http://127.0.0.1:36677/upload', secret: '', configName: '', galleryConfigName: '' };
+
+/** 图库上传用的配置：填了图库配置名就换成它，其余（地址、密钥）不变 */
+export function galleryPicgoConfig(config: PicgoConfig): PicgoConfig {
+  const gallery = (config.galleryConfigName ?? '').trim();
+  return gallery ? { ...config, configName: gallery } : config;
+}
 
 function loadJson<T>(key: string, fallback: T): T {
   try {
@@ -92,4 +100,9 @@ function defaultImageName(blob: Blob): string {
 /** 统一上传入口：交给 PicGo，返回公开链接；失败时抛出可以照着做的中文说明 */
 export async function uploadImageBlob(blob: Blob): Promise<string> {
   return uploadImageToPicgo(blob, loadPicgoConfig());
+}
+
+/** 图库里的图：传到图库单独的图床配置（没设就和文章配图一样） */
+export async function uploadGalleryBlob(blob: Blob): Promise<string> {
+  return uploadImageToPicgo(blob, galleryPicgoConfig(loadPicgoConfig()));
 }
