@@ -5,6 +5,7 @@ import {
   BookUser,
   ChevronDown,
   FolderOpen,
+  Images,
   Globe,
   ImageDown,
   ClipboardCopy,
@@ -30,6 +31,7 @@ import { DENSITY_KEY, LINE_NUMBERS_KEY, SIDEBAR_KEY, usePersistedChoice } from '
 import { DEFAULT_DENSITY, DENSITIES, DENSITY_IDS, applyDensity } from '../core/density';
 import { useToasts } from './workbench/useToasts';
 import { ArticleImages } from '../features/images/ArticleImages';
+import { GalleryPanel } from '../features/gallery/GalleryPanel';
 import { ImportArticleModal, type PendingArticleImport } from '../components/ui/ImportArticleModal';
 import { ImportUrlDialog } from '../features/import/ImportUrlDialog';
 import { SniffSchemeDialog } from '../features/import/SniffSchemeDialog';
@@ -139,6 +141,7 @@ function TypesetterView() {
   const [showHistory, setShowHistory] = useState(false);
   const [showDraftPush, setShowDraftPush] = useState(false);
   const [showDraftBox, setShowDraftBox] = useState(false);
+  const [showGallery, setShowGallery] = useState(false);
   const [showAgent, setShowAgent] = useState(false);
   const [agentSkillRequest, setAgentSkillRequest] = useState<{ id: string; nonce: number } | null>(null);
   const [draftSaveState, setDraftSaveState] = useState<'saving' | 'saved' | 'error'>('saving');
@@ -241,8 +244,9 @@ function TypesetterView() {
     if (next.linkFootnotes !== linkFootnotes) setLinkFootnotes(next.linkFootnotes);
   };
   const openStudio = (section?: StudioSectionId) => {
-    // 「自己调」和 Agent 面板占同一个位置
+    // 「自己调」和 Agent、图库占同一个位置
     setShowAgent(false);
+    setShowGallery(false);
     if (!studio) {
       setStudio({ origin: studioValue, startId: editingScheme?.id ?? activeStyleScheme?.id, sidebarWasOpen: sidebarOpen });
       // 三栏（编辑、预览、自己调）已经很挤，先收起文章栏，关掉自己调时再放回来
@@ -254,6 +258,11 @@ function TypesetterView() {
     if (studio?.sidebarWasOpen) setSidebarOpenState(true);
     setStudio(null);
     setStudioPick(null);
+  };
+  /** 图库和 Agent 一样固定在最右侧；和「自己调」占同一个位置 */
+  const toggleGallery = () => {
+    if (!showGallery && studio) closeStudio();
+    setShowGallery(!showGallery);
   };
   const toggleAgent = () => {
     if (!showAgent && studio) closeStudio();
@@ -611,6 +620,7 @@ function TypesetterView() {
     { id: 'copy', group: '操作', label: '复制到公众号', hint: shortcutHint('copy'), keywords: 'fuzhi copy', run: () => void handleCopy() },
     { id: 'publish', group: '操作', label: '推送到公众号草稿箱', hint: shortcutHint('publish'), keywords: 'tuisong caogao publish draft', run: () => setShowDraftPush(true) },
     { id: 'draft-box', group: '操作', label: '查看公众号草稿箱', keywords: 'caogaoxiang draft', run: () => setShowDraftBox(true) },
+    { id: 'gallery', group: '操作', label: showGallery ? '收起图库' : '打开图库（常用图片、动图）', keywords: 'tuku tupian dongtu gif gallery', run: toggleGallery },
     { id: 'export', group: '操作', label: '导出图片（长图、切片、封面、小红书）', hint: shortcutHint('exportImage'), keywords: 'daochu export changtu', run: () => setShowImageExportPanel(true) },
     { id: 'ai-typeset', group: '操作', label: 'AI 一键排版', hint: shortcutHint('aiTypeset'), keywords: 'ai paiban', disabled: isTypesetting, run: () => void handleAITypeset() },
     { id: 'agent', group: 'AI 助手', label: showAgent ? '收起 Agent 面板' : '打开 Agent（Claude Code / Codex）', keywords: 'agent claude codex daili', run: toggleAgent },
@@ -800,6 +810,9 @@ function TypesetterView() {
               </button>
               <button className="wb-bar-button" onClick={() => setShowUrlImport(true)} title="从网页链接导入文章（公众号文章、博客等）">
                 <Globe className="h-3.5 w-3.5" />链接
+              </button>
+              <button className="wb-bar-button" onClick={toggleGallery} aria-pressed={showGallery} title="图库：常用的图片和动图，点一下插进正文">
+                <Images className="h-3.5 w-3.5" />图库
               </button>
               <ArticleImages markdown={markdown} onReplace={(expected,next)=>{
                 if(latestMarkdown.current!==expected)throw Error('正文已变化，请重新选择图片');
@@ -1006,6 +1019,7 @@ function TypesetterView() {
           onClose={closeStudio}
         />
       )}
+      {showGallery && <GalleryPanel onInsert={(block) => editorRef.current?.insertBlock(block)} onClose={() => setShowGallery(false)} />}
       {showAgent && library.current && (
         <AgentPanel
           key={library.current.id}
