@@ -220,110 +220,15 @@ test('agent 新加的网络图片才转存：原有的、公众号图床上的�
   assert.match(failed.markdown, /wikimedia/, '失败的保留原地址');
 });
 
-test('MCP：粘贴的配置认几种常见写法，不合法的说清楚哪儿不对', async () => {
-  const { parseMcpConfig, mergeMcpServers, describeMcpServer } = await import('../src/features/agent/agentMcp');
-  const claudeStyle = parseMcpConfig(`{
-    "mcpServers": {
-      "fetch": { "command": "uvx", "args": ["mcp-server-fetch"] },
-      "context7": { "type": "http", "url": "https://mcp.context7.com/mcp", "headers": { "CONTEXT7_API_KEY": "k" } },
-    }
-  }`);
-  assert.deepEqual(claudeStyle, [
-    { name: 'fetch', type: 'stdio', command: 'uvx', args: ['mcp-server-fetch'] },
-    { name: 'context7', type: 'http', url: 'https://mcp.context7.com/mcp', headers: { CONTEXT7_API_KEY: 'k' } },
-  ], '多余的逗号也能认');
-  assert.equal(parseMcpConfig('{"servers":{"gh":{"type":"sse","url":"https://x.dev/sse"}}}')[0].type, 'sse', 'VS Code 写法');
-  assert.equal(parseMcpConfig('{"notion":{"command":"npx","args":["-y","@notionhq/notion-mcp-server"],"env":{"NOTION_TOKEN":"t"}}}')[0].env?.NOTION_TOKEN, 't');
-  assert.equal(parseMcpConfig('{"command":"npx","args":["-y","pkg"]}', 'solo')[0].name, 'solo', '只粘一项时用填的名字');
-  assert.throws(() => parseMcpConfig('{"command":"npx"}'), /起个名字|填一个名字/);
-  assert.throws(() => parseMcpConfig('不是 json'), /不是有效的 JSON/);
-  assert.throws(() => parseMcpConfig('{"mcpServers":{"a b":{"command":"x"}}}'), /服务器名「a b」不合法/);
-  assert.throws(() => parseMcpConfig('{"mcpServers":{"a":{"command":"x","url":"https://y"}}}'), /二选一/);
-  assert.throws(() => parseMcpConfig('{"mcpServers":{"a":{"url":"ftp://y"}}}'), /http/);
-  assert.throws(() => parseMcpConfig('{"mcpServers":{"a":{"args":["x"]}}}'), /command/);
-  assert.throws(() => parseMcpConfig('{"mcpServers":{"a":{"command":"x","args":"-y pkg"}}}'), /数组/);
-
-  const list = mergeMcpServers([{ name: 'fetch', type: 'stdio', command: 'old', enabled: false }], claudeStyle);
-  assert.deepEqual(list.map((s) => [s.name, s.command ?? s.url, s.enabled]), [['fetch', 'uvx', false], ['context7', 'https://mcp.context7.com/mcp', true]], '同名替换但保留开关，新的默认开');
-  assert.equal(describeMcpServer(claudeStyle[0]), 'uvx mcp-server-fetch');
-  assert.equal(describeMcpServer(claudeStyle[1]), 'mcp.context7.com', '不显示密钥');
-});
-
-test('MCP：每轮交给 CLI 的设置——萝卜里加的开着才带，CLI 自己的可以关，同名用萝卜里的', async () => {
-  const { buildMcpRequest, countActiveMcp } = await import('../src/features/agent/agentMcp');
-  const own = [
-    { name: 'fetch', type: 'stdio' as const, command: 'uvx', enabled: true },
-    { name: 'off', type: 'stdio' as const, command: 'x', enabled: false },
-    { name: 'legacy', type: 'sse' as const, url: 'https://x.dev/sse', enabled: true },
-    { name: 'github', type: 'http' as const, url: 'https://mine.dev', enabled: true },
-  ];
-  const cli = [
-    { name: 'github', detail: 'api.githubcopilot.com', disabled: false },
-    { name: 'linear', detail: 'mcp.linear.app', disabled: false },
-    { name: 'slack', detail: 'npx', disabled: false },
-    { name: 'dead', detail: 'npx', disabled: true },
-  ];
-  const claude = buildMcpRequest('claude', own, cli, ['slack']);
-  assert.deepEqual(claude.servers.map((s) => s.name), ['fetch', 'legacy', 'github']);
-  assert.ok(!('enabled' in claude.servers[0]), '开关不传给桌面端');
-  assert.deepEqual(claude.allow, ['linear']);
-  assert.deepEqual(claude.block, ['slack']);
-  assert.equal(countActiveMcp(claude), 4);
-  const codex = buildMcpRequest('codex', own, cli, []);
-  assert.deepEqual(codex.servers.map((s) => s.name), ['fetch', 'github'], 'codex 不认 SSE');
-  assert.deepEqual(codex.allow, ['linear', 'slack']);
-});
-
-test('MCP：时间线上显示成「服务器 · 工具」，连不上的服务器提一句', () => {
-  const call = line('claude', { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'mcp__context7__get-library-docs', input: { libraryName: 'react' } }] } });
-  assert.deepEqual(call.beats[0], { role: 'tool', act: 'mcp', verb: 'context7', text: 'get-library-docs · react' });
-  const init = line('claude', { type: 'system', subtype: 'init', model: 'opus', session_id: 's', mcp_servers: [{ name: 'fetch', status: 'connected' }, { name: 'broken', status: 'failed' }, { name: 'notion', status: 'needs-auth' }] });
-  assert.match(init.beats.map((b) => b.text).join('\n'), /MCP 没连上：broken[\s\S]*MCP 要先登录：notion/);
-  assert.ok(!init.beats.some((b) => b.text?.includes('fetch')));
-  const codex = line('codex', { type: 'item.completed', item: { type: 'mcp_tool_call', server: 'fetch', tool: 'fetch', arguments: { url: 'https://example.com' }, status: 'completed' } });
-  assert.deepEqual(codex.beats[0], { role: 'tool', act: 'mcp', verb: 'fetch', text: 'fetch · https://example.com', bad: false });
-  const old = line('codex', { id: '1', msg: { type: 'mcp_tool_call_begin', invocation: { server: 'fetch', tool: 'fetch', arguments: { url: 'https://a.b' } } } });
-  assert.equal(old.beats[0].verb, 'fetch');
-});
-
-test('MCP：Electron 和 Tauri 的参数一致，读得到 CLI 自己配的服务器', () => {
+test('萝卜里不加载 MCP：claude 用 --strict-mcp-config，codex 把配置里的服务器逐个停用', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const agent = require('../desktop/agent.cjs');
-  const mcp = agent.checkMcp({
-    servers: [{ name: 'fetch', command: 'uvx', args: ['mcp-server-fetch'], env: { TOKEN: 'a b' } }, { name: 'docs', url: 'https://x.dev/mcp', headers: { 'X-Key': 'k' } }],
-    allow: ['github'],
-    block: ['slack'],
-  });
-  const claude: string[] = agent.buildArgs('claude', '/w', null, { mcp });
-  assert.equal(claude[claude.indexOf('--allowedTools') + 1].split(',').slice(-3).join(','), 'mcp__fetch,mcp__docs,mcp__github');
-  assert.equal(claude[claude.indexOf('--disallowedTools') + 1], 'mcp__slack');
-  assert.equal(claude[claude.indexOf('--mcp-config') + 1], path.join('/w', '.luobo-mcp.json'));
-  const codex: string[] = agent.buildArgs('codex', '/w', 't-1', { mcp });
-  const sets = codex.filter((_, i) => codex[i - 1] === '-c');
-  assert.ok(sets.includes("mcp_servers.fetch.env={TOKEN='a b'}"));
-  assert.ok(sets.includes("mcp_servers.docs.http_headers={X-Key='k'}"));
-  assert.ok(sets.includes('mcp_servers.slack.enabled=false'));
-  assert.ok(codex.indexOf("mcp_servers.fetch.command='uvx'") < codex.indexOf('resume'));
-  assert.throws(() => agent.buildArgs('codex', '/w', null, { mcp: agent.checkMcp({ servers: [{ name: 'q', command: "a'b" }] }) }), /引号/);
-  assert.throws(() => agent.checkMcp({ servers: [{ name: 'a', command: 'x', args: ['a\nb'] }] }), /换行/);
-  assert.throws(() => agent.checkMcp({ allow: ['x;rm'] }), /不合法/);
-  assert.deepEqual(JSON.parse(agent.claudeMcpJson(mcp.servers)).mcpServers.docs, { type: 'http', url: 'https://x.dev/mcp', headers: { 'X-Key': 'k' } });
-
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'luobo-mcp-'));
-  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ mcpServers: { github: { type: 'http', url: 'https://api.githubcopilot.com/mcp/' }, fs: { command: '/usr/bin/npx', args: ['secret'] } } }));
-  fs.mkdirSync(path.join(home, '.codex'));
-  fs.writeFileSync(path.join(home, '.codex', 'config.toml'), 'model = "x"\n[mcp_servers.context7]\ncommand = "npx"\n[mcp_servers.context7.env]\nK = "v"\n[mcp_servers."figma"]\nurl = "https://mcp.figma.com/mcp"\nenabled = false\n');
-  assert.deepEqual(agent.mcpFor('claude', home), [{ name: 'fs', detail: 'npx', disabled: false }, { name: 'github', detail: 'api.githubcopilot.com', disabled: false }]);
-  assert.deepEqual(agent.mcpFor('codex', home), [{ name: 'context7', detail: 'npx', disabled: false }, { name: 'figma', detail: 'mcp.figma.com', disabled: true }]);
-  assert.deepEqual(agent.modelsFor('codex', home).mcp.map((m: { name: string }) => m.name), ['context7', 'figma']);
-  fs.rmSync(home, { recursive: true, force: true });
-});
-
-test('MCP：删除 CLI 自己配置里的服务器，用 CLI 自带的 mcp remove，名字要干净', () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { mcpRemoveArgs } = require('../desktop/agent.cjs');
-  assert.deepEqual(mcpRemoveArgs('claude', 'github'), ['mcp', 'remove', 'github', '-s', 'user']);
-  assert.deepEqual(mcpRemoveArgs('codex', 'context7'), ['mcp', 'remove', 'context7']);
-  assert.throws(() => mcpRemoveArgs('claude', 'x;rm -rf'), /不合法/);
-  assert.throws(() => mcpRemoveArgs('gemini', 'x'), /不认识/);
+  const claude: string[] = agent.buildArgs('claude', '/w', null, {});
+  assert.ok(claude.includes('--strict-mcp-config'));
+  assert.ok(!claude.includes('--mcp-config'));
+  const names = agent.codexMcpNames('model = "x"\n[mcp_servers.context7]\ncommand = "npx"\n[mcp_servers.context7.env]\nK = "v"\n[mcp_servers."figma"]\n[mcp_servers."bad name"]\n[other]\n');
+  assert.deepEqual(names, ['context7', 'figma']);
+  const codex: string[] = agent.buildArgs('codex', '/w', 't-1', { codexMcpOff: names });
+  assert.ok(codex.indexOf('mcp_servers.figma.enabled=false') > 0 && codex.indexOf('mcp_servers.figma.enabled=false') < codex.indexOf('resume'));
+  assert.ok(codex.includes('mcp_servers.context7.enabled=false'));
 });
