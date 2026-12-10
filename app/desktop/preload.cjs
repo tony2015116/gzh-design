@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('gzhDesktop', {
   agent: {
     probe: () => invoke('agent:probe'),
     models: (kind) => invoke('agent:models', kind),
+    mcpRemove: (kind, name) => invoke('agent:mcp-remove', kind, name),
     run: (request) => invoke('agent:run', request),
     read: (articleId, file) => invoke('agent:read', articleId, file),
     stop: (runId) => invoke('agent:stop', runId),

@@ -231,6 +231,19 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
   const mcpRequest = buildMcpRequest(kind, mcpOwn, modelList?.mcp ?? [], mcpOff[kind]);
   const changeMcpOwn = (list: StoredMcpServer[]) => { setMcpOwn(list); saveMcpServers(list); };
   const changeMcpOff = (names: string[]) => { setMcpOff((all) => ({ ...all, [kind]: names })); saveMcpOff(kind, names); };
+  /** 从 CLI 自己的配置里删掉，然后重读列表 */
+  const removeCliMcp = bridge?.mcpRemove ? async (name: string) => {
+    const target = kind;
+    const result = await bridge.mcpRemove!(target, name);
+    if (!result.ok) throw new Error(result.error);
+    setMcpOff((all) => {
+      const names = all[target].filter((item) => item !== name);
+      saveMcpOff(target, names);
+      return { ...all, [target]: names };
+    });
+    const fresh = await bridge.models(target);
+    if (fresh.ok) setModelLists((all) => ({ ...all, [target]: fresh.data }));
+  } : undefined;
   const pickChoice = (field: 'model' | 'effort', value: string) => {
     setChoices((all) => ({ ...all, [kind]: { ...all[kind], [field]: value } }));
     saveChoice(field === 'model' ? modelKey(kind) : effortKey(kind), value);
@@ -654,6 +667,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
               disabled={currentMissing || running}
               onChangeOwn={changeMcpOwn}
               onChangeOff={changeMcpOff}
+              onRemoveCli={removeCliMcp}
             />
             {session && <span className="ag-context" title="会接着这篇之前的对话">接着聊</span>}
             {running ? (

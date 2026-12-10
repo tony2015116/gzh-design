@@ -318,3 +318,12 @@ test('MCP：Electron 和 Tauri 的参数一致，读得到 CLI 自己配的服�
   assert.deepEqual(agent.modelsFor('codex', home).mcp.map((m: { name: string }) => m.name), ['context7', 'figma']);
   fs.rmSync(home, { recursive: true, force: true });
 });
+
+test('MCP：删除 CLI 自己配置里的服务器，用 CLI 自带的 mcp remove，名字要干净', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { mcpRemoveArgs } = require('../desktop/agent.cjs');
+  assert.deepEqual(mcpRemoveArgs('claude', 'github'), ['mcp', 'remove', 'github', '-s', 'user']);
+  assert.deepEqual(mcpRemoveArgs('codex', 'context7'), ['mcp', 'remove', 'context7']);
+  assert.throws(() => mcpRemoveArgs('claude', 'x;rm -rf'), /不合法/);
+  assert.throws(() => mcpRemoveArgs('gemini', 'x'), /不认识/);
+});

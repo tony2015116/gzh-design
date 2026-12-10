@@ -92,6 +92,8 @@ export interface AgentModelList {
 export interface AgentBridge {
   probe(): Promise<Result<AgentInfo[]>>;
   models(kind: AgentKind): Promise<Result<AgentModelList>>;
+  /** 从 CLI 自己的配置里删一个 MCP 服务器（旧版桌面端没有） */
+  mcpRemove?(kind: AgentKind, name: string): Promise<Result<void>>;
   run(request: AgentRunRequest): Promise<Result<{ runId: string; dir: string }>>;
   read(articleId: string, file?: AgentReadable): Promise<Result<string>>;
   stop(runId: string): Promise<Result<void>>;

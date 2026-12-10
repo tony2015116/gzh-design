@@ -241,6 +241,14 @@ function mcpFor(kind, home = os.homedir()) {
   return codexMcpList(config);
 }
 
+/** 删 CLI 自己配置里的 MCP 服务器：用 CLI 自带的 `mcp remove`（和 agent.rs 一致） */
+function mcpRemoveArgs(kind, name) {
+  if (!validMcpName(name)) throw new Error(`MCP 服务器名不合法：${name}`);
+  if (kind === CLAUDE) return ['mcp', 'remove', name, '-s', 'user'];
+  if (kind === CODEX) return ['mcp', 'remove', name];
+  throw new Error(`不认识的 agent：${kind}`);
+}
+
 /** 和 agent.rs 的 build_args 一致 */
 function buildArgs(kind, dir, resume, opts = {}) {
   const mcp = opts.mcp || { servers: [], allow: [], block: [] };
@@ -312,6 +320,17 @@ function createAgent({ dataDir, send }) {
 
     models: (kind) => modelsFor(kind),
 
+    mcpRemove(kind, name) {
+      const args = mcpRemoveArgs(kind, name);
+      const bin = resolveBin(kind);
+      if (!bin) throw new Error(`没找到 ${kind}`);
+      const viaShell = isWin && /\.cmd$/i.test(bin);
+      const quote = (value) => (viaShell && /[\s&()^|<>]/.test(value) ? `"${value}"` : value);
+      const out = spawnSync(quote(bin), args, { cwd: os.homedir(), env: { ...process.env, PATH: loginPath() }, encoding: 'utf8', windowsHide: true, shell: viaShell, timeout: 30000 });
+      if (out.error) throw new Error(`启动不了 ${bin}：${out.error.message}`);
+      if (out.status !== 0) throw new Error([out.stderr, out.stdout].map((t) => String(t || '').trim()).filter(Boolean).join('\n') || `${kind} mcp remove 没成功`);
+    },
+
     run({ kind, articleId, markdown, guide, prompt, resume, files, model, effort, mcp }) {
       if (kind !== CLAUDE && kind !== CODEX) throw new Error(`不认识的 agent：${kind}`);
       if (!String(prompt || '').trim()) throw new Error('要说点什么它才知道改哪儿');
@@ -381,4 +400,4 @@ function createAgent({ dataDir, send }) {
   };
 }
 
-module.exports = { createAgent, buildArgs, safeId, safeExtraPath, runOpts, modelsFor, tomlTopKey, checkMcp, claudeMcpJson, codexMcpList, mcpFor };
+module.exports = { createAgent, buildArgs, safeId, safeExtraPath, runOpts, modelsFor, tomlTopKey, checkMcp, claudeMcpJson, codexMcpList, mcpFor, mcpRemoveArgs };
