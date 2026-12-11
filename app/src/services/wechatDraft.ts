@@ -2,7 +2,7 @@ import { buildWechatCopyRoot } from '../core/wechatExport';
 import { isLocalImage, readLocalImage } from '../features/images/localImages';
 import { MAX_CONTENT_BYTES, describeContentSize, prepareDraftContent } from './draftContent';
 
-/** Electron preload 暴露的接口（网页版里不存在） */
+/** 桌面版暴露的接口（网页版里不存在） */
 type Result<T> = { ok: true; data: T } | { ok: false; error: string; code?: number };
 export interface WechatCredentialsInfo {
   configured: boolean;
@@ -51,7 +51,7 @@ export interface DesktopWebBridge {
 
 declare global {
   interface Window {
-    gzhDesktop?: { wechat?: WechatBridge; web?: DesktopWebBridge; agent?: import('../features/agent/agentBridge').AgentBridge; images?: import('../features/images/localImages').LocalImagesBridge };
+    gzhDesktop?: { wechat?: WechatBridge; web?: DesktopWebBridge; agent?: import('../features/agent/agentBridge').AgentBridge; images?: import('../features/images/localImages').LocalImagesBridge; workspace?: import('../features/workspace/workspaceModel').WorkspaceBridge };
   }
 }
 

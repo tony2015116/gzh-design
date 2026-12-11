@@ -1,8 +1,8 @@
 /**
  * 把生成的文件交给用户保存：备份、Markdown、图片、方案、Skill……
  *
- * - 网页版和 Electron 版：用 <a download>（Electron 会弹出「另存为」）。
- * - Tauri 版：WebView2 里的 <a download> 行为不统一，改由 Rust 弹出「另存为」并写文件；
+ * - 网页版：用 <a download>。
+ * - 桌面版：WebView2 里的 <a download> 行为不统一，改由 Rust 弹出「另存为」并写文件；
  *   文件内容以原始字节传过去，不经过 JSON，几十 MB 的备份也不卡。
  */
 import { dataUrlToBlob } from '../features/images/uploadEmbedded';

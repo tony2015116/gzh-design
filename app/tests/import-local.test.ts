@@ -1,12 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const domino = require('@mixmark-io/domino');
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { createImageStore, checkName } = require('../desktop/images-store.cjs');
 import { composeArticle, extractWechatArticle, imageFileName, mapImageDests, remoteImagesIn, storeImages, wechatPublishedTime } from '../src/features/import/importFromUrl';
 import { isLocalImage, localImageName, localImagesIn, resolveLocalImages } from '../src/features/images/localImages';
 import { uploadLocalImages } from '../src/features/images/uploadEmbedded';
@@ -167,33 +162,4 @@ test('backups carry the images/ files that articles use, and restore them', () =
   assert.deepEqual(plan.images, { 'a.png': 'AQID' });
   assert.equal(plan.summary.images, 1);
   assert.equal(parseBackup(JSON.stringify(buildBackup({ articles: [], versions: [], storage: {} }, { includeSecrets: false }))).images, undefined);
-});
-
-/* ---------------- 桌面端的 images/ 文件夹（Electron 版） ---------------- */
-
-test('the image store writes, de-duplicates, reads and lists inside one folder', () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'luobo-images-'));
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const store = createImageStore({ fs: require('node:fs'), path: require('node:path'), dataDir });
-    assert.deepEqual(store.info(), { dir: join(dataDir, 'images'), custom: false });
-    assert.deepEqual(store.list(), []);
-    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
-    assert.equal(store.write('捷报-1.png', png), '捷报-1.png');
-    assert.equal(store.write('捷报-1.png', png), '捷报-1-2.png');
-    assert.deepEqual(store.list().sort(), ['捷报-1-2.png', '捷报-1.png']);
-    const read = store.read('捷报-1.png');
-    assert.equal(read.mime, 'image/png');
-    assert.deepEqual([...read.bytes], [...png]);
-    assert.throws(() => store.read('nope.png'), /找不到/);
-    for (const bad of ['../a.png', 'a/b.png', '.x.png', 'a.exe', '']) assert.throws(() => checkName(bad), /不合法/);
-    const other = join(dataDir, 'elsewhere');
-    assert.deepEqual(store.setDir(other), { dir: other, custom: true });
-    assert.equal(store.write('b.jpg', png), 'b.jpg');
-    assert.deepEqual([...readFileSync(join(other, 'b.jpg'))], [...png]);
-    assert.deepEqual(store.resetDir(), { dir: join(dataDir, 'images'), custom: false });
-    assert.throws(() => store.setDir('relative/path'), /文件夹/);
-  } finally {
-    rmSync(dataDir, { recursive: true, force: true });
-  }
 });

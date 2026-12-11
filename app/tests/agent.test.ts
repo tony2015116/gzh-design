@@ -1,8 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { diagnose, interpret } from '../src/features/agent/agentEvents';
 import { AGENT_GUIDE, withContext } from '../src/features/agent/agentGuide';
 import type { AgentKind } from '../src/features/agent/agentBridge';
@@ -88,24 +85,6 @@ test('给 agent 的说明：只改 article.md，并附上萝卜的语法', () =>
   assert.match(withContext('拟三个标题', '我的文章'), /「我的文章」[\s\S]*拟三个标题$/);
 });
 
-test('Electron 版启动参数和 Tauri 版一致：不给 shell、只能写工作目录、提示词走 stdin', () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { buildArgs, safeId } = require('../desktop/agent.cjs') as {
-    buildArgs: (kind: string, dir: string, resume?: string) => string[];
-    safeId: (id: string) => string;
-  };
-  const claude = buildArgs('claude', '/w');
-  assert.equal(claude[claude.indexOf('--permission-mode') + 1], 'acceptEdits');
-  assert.ok(!claude[claude.indexOf('--allowedTools') + 1].includes('Bash'));
-  assert.ok(buildArgs('claude', '/w', 's1').includes('--resume'));
-  const codex = buildArgs('codex', '/w', 't1');
-  assert.equal(codex[codex.indexOf('--sandbox') + 1], 'workspace-write');
-  assert.ok(codex.indexOf('--json') < codex.indexOf('resume'));
-  assert.equal(codex[codex.length - 1], '-');
-  assert.ok(!codex.some((arg) => arg.includes('dangerously')));
-  assert.equal(safeId('../../etc'), 'etc');
-});
-
 test('Skill 和文风放进工作目录：目录名合法且不重名，参考资料不越界，档案可关', async () => {
   const { buildExtras, buildGuide, skillPrompt, skillDirName } = await import('../src/features/agent/agentGuide');
   const used = new Set<string>();
@@ -144,52 +123,6 @@ test('Skill 和文风放进工作目录：目录名合法且不重名，参考�
   assert.match(skillPrompt(extras.skills[1], '语气轻松点'), /直接改 article\.md[\s\S]*另外：语气轻松点$/);
 });
 
-test('Electron 版：附带文件只能落在 .claude/ 或文风，每轮重放、删掉的不留', () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { safeExtraPath, createAgent } = require('../desktop/agent.cjs') as {
-    safeExtraPath: (rel: string) => string | null;
-    createAgent: (options: { dataDir: string; send: () => void }) => unknown;
-  };
-  assert.ok(safeExtraPath('.claude/skills/a/SKILL.md'));
-  assert.ok(safeExtraPath('writer-profile.md'));
-  for (const bad of ['article.md', 'CLAUDE.md', '../x', '.claude/../../x', '/etc/passwd', 'C:\\x', '']) {
-    assert.equal(safeExtraPath(bad), null, bad);
-  }
-  assert.equal(typeof createAgent, 'function');
-});
-
-test('模型和思考程度：没选不带参数；选了按各自 CLI 的写法；进命令行的东西要干净', () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { buildArgs, runOpts, modelsFor, tomlTopKey } = require('../desktop/agent.cjs') as {
-    buildArgs: (kind: string, dir: string, resume?: string, opts?: { model?: string; effort?: string }) => string[];
-    runOpts: (kind: string, model?: string, effort?: string) => { model?: string; effort?: string };
-    modelsFor: (kind: string, home?: string) => { models: Array<{ id: string; label: string }>; current: string | null; efforts: string[] };
-    tomlTopKey: (text: string, key: string) => string | null;
-  };
-  assert.ok(!buildArgs('codex', '/w', undefined, runOpts('codex', '', ' ')).includes('-m'));
-  const codex = buildArgs('codex', '/w', 't-1', runOpts('codex', ' gpt-6.2-sol ', 'xhigh'));
-  assert.equal(codex[codex.indexOf('-m') + 1], 'gpt-6.2-sol');
-  assert.ok(codex.includes('model_reasoning_effort=xhigh'));
-  assert.ok(codex.indexOf('-m') < codex.indexOf('resume'));
-  const claude = buildArgs('claude', '/w', undefined, runOpts('claude', 'opus', 'max'));
-  assert.equal(claude[claude.indexOf('--model') + 1], 'opus');
-  assert.equal(claude[claude.indexOf('--effort') + 1], 'max');
-  assert.throws(() => runOpts('codex', 'gpt & calc'), /模型名不合法/);
-  assert.throws(() => runOpts('codex', undefined, 'max'), /不支持/);
-
-  assert.equal(tomlTopKey('model_provider = "x"\nmodel = "deepseek-v4" # c\n[p]\nmodel = "no"', 'model'), 'deepseek-v4');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'models-'));
-  fs.mkdirSync(path.join(home, '.codex'));
-  fs.writeFileSync(path.join(home, '.codex', 'config.toml'), 'model = "gpt-6.2-sol"\n');
-  fs.writeFileSync(path.join(home, '.codex', 'models_cache.json'), JSON.stringify({ models: [{ slug: 'gpt-6.2-sol', display_name: 'GPT-6.2 Sol' }, { slug: 'bad name' }] }));
-  const list = modelsFor('codex', home);
-  assert.equal(list.current, 'gpt-6.2-sol');
-  assert.deepEqual(list.models, [{ id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' }]);
-  assert.deepEqual(list.efforts, ['low', 'medium', 'high', 'xhigh']);
-  assert.ok(modelsFor('claude', home).models.some((m) => m.id === 'opus'));
-  assert.deepEqual(modelsFor('codex', path.join(home, 'none')).models, [], '没有配置就只给「默认」');
-});
-
 test('agent 新加的网络图片才转存：原有的、公众号图床上的、本地的都不动', async () => {
   const { newWebImages } = await import('../src/features/agent/agentImages');
   const { rehostImages } = await import('../src/features/import/importFromUrl');
@@ -220,15 +153,3 @@ test('agent 新加的网络图片才转存：原有的、公众号图床上的�
   assert.match(failed.markdown, /wikimedia/, '失败的保留原地址');
 });
 
-test('萝卜里不加载 MCP：claude 用 --strict-mcp-config，codex 把配置里的服务器逐个停用', () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const agent = require('../desktop/agent.cjs');
-  const claude: string[] = agent.buildArgs('claude', '/w', null, {});
-  assert.ok(claude.includes('--strict-mcp-config'));
-  assert.ok(!claude.includes('--mcp-config'));
-  const names = agent.codexMcpNames('model = "x"\n[mcp_servers.context7]\ncommand = "npx"\n[mcp_servers.context7.env]\nK = "v"\n[mcp_servers."figma"]\n[mcp_servers."bad name"]\n[other]\n');
-  assert.deepEqual(names, ['context7', 'figma']);
-  const codex: string[] = agent.buildArgs('codex', '/w', 't-1', { codexMcpOff: names });
-  assert.ok(codex.indexOf('mcp_servers.figma.enabled=false') > 0 && codex.indexOf('mcp_servers.figma.enabled=false') < codex.indexOf('resume'));
-  assert.ok(codex.includes('mcp_servers.context7.enabled=false'));
-});

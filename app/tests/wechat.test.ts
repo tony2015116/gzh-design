@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { createWechatClient, explain } = require('../desktop/wechat.cjs');
+import { createWechatClient, explain, fetchEgressIp } from '../desktop/wechat-core.mjs';
 import { decodeDataUrl, isUploadReady, sniffMime } from '../src/services/wechatDraft';
 
 type Call = { url: string; init: RequestInit };
@@ -11,8 +10,8 @@ function fakeWechat(responses: Array<(call: Call) => unknown>) {
   const calls: Call[] = [];
   let clock = 0;
   const client = createWechatClient({
-    fetch: async (url: string, init: RequestInit) => {
-      const call = { url, init };
+    fetch: async (url: string, init?: RequestInit) => {
+      const call = { url, init: init ?? {} };
       calls.push(call);
       const next = responses.shift();
       if (!next) throw new Error(`unexpected request ${url}`);
@@ -115,8 +114,6 @@ test('data URLs are decoded without fetch (the desktop CSP blocks fetching data:
 });
 
 test('egress IP: first service that answers with an IPv4 wins; failures fall through', async () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { fetchEgressIp } = require('../desktop/wechat.cjs');
   const asked: string[] = [];
   const fake = (answers: Record<string, string | Error>) => async (url: string) => {
     asked.push(url);

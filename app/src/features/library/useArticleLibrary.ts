@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import * as store from './libraryStore';
+import * as store from './libraryBackend';
+import { getWorkspace, WorkspaceConflict } from '../workspace/workspaceLibrary';
 import {
   countVersionChars,
   createArticle,
@@ -20,19 +21,54 @@ function rememberCurrent(id: string) {
   try { localStorage.setItem(CURRENT_KEY, id); } catch { /* 下次启动打开最近编辑的那篇 */ }
 }
 
+/**
+ * 工作区里最后一次把当前文章写进文件时，文件的修改时间。
+ * 下次启动时文件还是这个时间，说明没人在外面动过，编辑器草稿（可能多了最后一秒的输入）为准；
+ * 不是，说明文件在外面被改过，以硬盘为准。
+ */
+const SYNCED_KEY = 'gzh_workspace_synced';
+function rememberSynced(id: string) {
+  const mtime = getWorkspace()?.fileUpdatedAt(id);
+  if (mtime === undefined) return;
+  try { localStorage.setItem(SYNCED_KEY, JSON.stringify({ id, mtime })); } catch { /* 同上 */ }
+}
+function wasSynced(id: string): boolean {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SYNCED_KEY) || 'null');
+    return saved?.id === id && saved.mtime === getWorkspace()?.fileUpdatedAt(id);
+  } catch {
+    return false;
+  }
+}
+
+/** 文章在别的程序里被改过，而编辑器里也有没写进去的改动 */
+export interface LibraryConflict {
+  articleId: string;
+  title: string;
+  diskMarkdown: string;
+  diskUpdatedAt: number;
+}
+
 interface Options {
   /** 当前编辑器里的正文（最新值） */
   getMarkdown: () => string;
+  /** 工作区里的文件在外面被改了（或启动时硬盘上的更新）：把这篇载入编辑器 */
+  onExternalChange?: (article: Article) => void;
 }
 
 /**
  * 文章库：当前文章的正文仍然由编辑器自己的草稿机制实时保存，
  * 这里在停止输入后同步进 IndexedDB，并按规则存历史版本。
  */
-export function useArticleLibrary({ getMarkdown }: Options) {
+export function useArticleLibrary({ getMarkdown, onExternalChange }: Options) {
   const [articles, setArticles] = useState<Article[]>([]);
   const [current, setCurrent] = useState<Article | null>(null);
   const [error, setError] = useState('');
+  const [conflict, setConflict] = useState<LibraryConflict | null>(null);
+  const conflictRef = useRef<LibraryConflict | null>(null);
+  const onExternalRef = useRef(onExternalChange);
+  useEffect(() => { onExternalRef.current = onExternalChange; }, [onExternalChange]);
+  const showConflict = (next: LibraryConflict | null) => { conflictRef.current = next; setConflict(next); };
   const currentRef = useRef<Article | null>(null);
   const lastVersionRef = useRef<ArticleVersion | undefined>(undefined);
   const timerRef = useRef<number | null>(null);
@@ -66,12 +102,22 @@ export function useArticleLibrary({ getMarkdown }: Options) {
     if (timerRef.current !== null) { window.clearTimeout(timerRef.current); timerRef.current = null; }
     const article = currentRef.current;
     if (!article) return;
+    // 有冲突没解决时先不写，免得覆盖硬盘上的
+    if (conflictRef.current?.articleId === article.id) return;
     const markdown = getMarkdownRef.current();
     if (markdown !== article.markdown) {
       const next: Article = { ...article, markdown, title: article.titleLocked ? article.title : deriveTitle(markdown), updatedAt: Date.now() };
-      await store.putArticle(next);
-      setCurrentArticle(next);
-      setArticles((list) => [next, ...list.filter((item) => item.id !== next.id)]);
+      try {
+        await store.putArticle(next);
+      } catch (e) {
+        if (!(e instanceof WorkspaceConflict)) throw e;
+        showConflict({ articleId: article.id, title: article.title, diskMarkdown: e.diskMarkdown, diskUpdatedAt: e.diskUpdatedAt });
+        return;
+      }
+      const saved = (await store.getArticle(next.id)) ?? next;
+      setCurrentArticle(saved);
+      setArticles((list) => [saved, ...list.filter((item) => item.id !== saved.id)]);
+      rememberSynced(saved.id);
     }
     if (shouldAutoVersion(markdown, lastVersionRef.current, Date.now())) await saveVersion(markdown, '自动保存');
   }, [saveVersion]);
@@ -91,12 +137,22 @@ export function useArticleLibrary({ getMarkdown }: Options) {
           await store.putArticle(article);
           list.unshift(article);
         } else if (article.markdown !== markdown) {
-          // 编辑器草稿比数据库新（草稿 0.8 秒就落盘，这里要等 1.2 秒）
-          article = { ...article, markdown, title: article.titleLocked ? article.title : deriveTitle(markdown), updatedAt: Date.now() };
-          await store.putArticle(article);
+          if (getWorkspace() && !wasSynced(article.id)) {
+            // 工作区里的文件在外面被改过：以硬盘为准；编辑器里那份存成一个历史版本，两边都不丢
+            if (markdown.trim()) {
+              await store.addVersion({ id: newId('v'), articleId: article.id, markdown, label: '上次关闭前编辑器里的内容', savedAt: Date.now(), chars: countVersionChars(markdown) });
+            }
+            onExternalRef.current?.(article);
+          } else {
+            // 编辑器草稿比文章库新（草稿 0.8 秒就落盘，这里要等 1.2 秒）
+            article = { ...article, markdown, title: article.titleLocked ? article.title : deriveTitle(markdown), updatedAt: Date.now() };
+            await store.putArticle(article);
+            article = (await store.getArticle(article.id)) ?? article;
+          }
         }
         if (cancelled) return;
         rememberCurrent(article.id);
+        rememberSynced(article.id);
         setCurrentArticle(article);
         await loadLastVersion(article.id);
         setArticles(await store.listArticles());
@@ -106,6 +162,57 @@ export function useArticleLibrary({ getMarkdown }: Options) {
     })();
     return () => { cancelled = true; };
   }, []);
+
+  // 工作区：外面的程序改了文件、加了文件
+  useEffect(() => {
+    const workspace = getWorkspace();
+    if (!workspace) return;
+    const offList = workspace.subscribe(() => { void refresh(); });
+    const offExternal = workspace.onExternal(({ article, kind }) => {
+      const current = currentRef.current;
+      if (!current || article.id !== current.id) return;
+      if (kind === 'removed') {
+        setError(`「${current.title}」的文件在外面被删除或挪走了。继续编辑会重新存一个新文件。`);
+        return;
+      }
+      const editor = getMarkdownRef.current();
+      if (editor === article.markdown) { setCurrentArticle(article); rememberSynced(article.id); return; }
+      if (editor === current.markdown) {
+        // 编辑器里没有没写进去的改动：直接换成硬盘上的
+        if (timerRef.current !== null) { window.clearTimeout(timerRef.current); timerRef.current = null; }
+        setCurrentArticle(article);
+        rememberSynced(article.id);
+        onExternalRef.current?.(article);
+        return;
+      }
+      showConflict({ articleId: article.id, title: article.title, diskMarkdown: article.markdown, diskUpdatedAt: workspace.fileUpdatedAt(article.id) ?? Date.now() });
+    });
+    return () => { offList(); offExternal(); };
+  }, [refresh]);
+
+  /** 冲突时作者的选择：用硬盘上的，或者保留编辑器里的（覆盖硬盘上的，硬盘上那份存成历史版本） */
+  const resolveConflict = useCallback(async (choice: 'disk' | 'mine') => {
+    const pending = conflictRef.current;
+    const article = currentRef.current;
+    const workspace = getWorkspace();
+    if (!pending || !article || article.id !== pending.articleId || !workspace) { showConflict(null); return; }
+    const mine = getMarkdownRef.current();
+    if (choice === 'disk') {
+      if (mine.trim() && mine !== pending.diskMarkdown) await saveVersion(mine, '冲突时编辑器里的内容');
+      workspace.acceptDisk(article.id, pending.diskMarkdown, pending.diskUpdatedAt);
+      const next = (await store.getArticle(article.id)) ?? { ...article, markdown: pending.diskMarkdown };
+      showConflict(null);
+      setCurrentArticle(next);
+      rememberSynced(next.id);
+      onExternalRef.current?.(next);
+    } else {
+      await store.addVersion({ id: newId('v'), articleId: article.id, markdown: pending.diskMarkdown, label: '冲突时硬盘上的内容', savedAt: Date.now(), chars: countVersionChars(pending.diskMarkdown) });
+      workspace.acceptDisk(article.id, pending.diskMarkdown, pending.diskUpdatedAt);
+      setCurrentArticle((await store.getArticle(article.id)) ?? article);
+      showConflict(null);
+      await flush();
+    }
+  }, [flush, saveVersion]);
 
   /** 正文变化后调用：停止输入一会儿再写数据库 */
   const scheduleSync = useCallback(() => {
@@ -124,7 +231,9 @@ export function useArticleLibrary({ getMarkdown }: Options) {
     await saveVersion(getMarkdownRef.current(), '切换文章前');
     const target = await store.getArticle(id);
     if (!target) { await refresh(); return null; }
+    showConflict(null);
     rememberCurrent(target.id);
+    rememberSynced(target.id);
     setCurrentArticle(target);
     await loadLastVersion(target.id);
     await refresh();
@@ -134,9 +243,12 @@ export function useArticleLibrary({ getMarkdown }: Options) {
   const create = useCallback(async (markdown = NEW_ARTICLE_TEMPLATE, folderId?: string): Promise<Article> => {
     await flush();
     await saveVersion(getMarkdownRef.current(), '切换文章前');
-    const article: Article = { ...createArticle(markdown), ...(folderId ? { folderId } : {}) };
+    let article: Article = { ...createArticle(markdown), ...(folderId ? { folderId } : {}) };
     await store.putArticle(article);
+    // 工作区里文件名可能因为重名加了序号：以存下来的为准
+    article = (await store.getArticle(article.id)) ?? article;
     rememberCurrent(article.id);
+    rememberSynced(article.id);
     setCurrentArticle(article);
     lastVersionRef.current = undefined;
     await refresh();
@@ -161,7 +273,7 @@ export function useArticleLibrary({ getMarkdown }: Options) {
       ? { ...article, title: trimmed, titleLocked: true }
       : { ...article, title: deriveTitle(article.markdown), titleLocked: false };
     await store.putArticle(next);
-    if (id === currentRef.current?.id) setCurrentArticle(next);
+    if (id === currentRef.current?.id) { setCurrentArticle((await store.getArticle(id)) ?? next); rememberSynced(id); }
     await refresh();
   }, [flush, refresh]);
 
@@ -189,7 +301,7 @@ export function useArticleLibrary({ getMarkdown }: Options) {
       const next: Article = { ...article, folderId };
       if (!folderId) delete next.folderId;
       await store.putArticle(next);
-      if (id === currentRef.current?.id) setCurrentArticle(next);
+      if (id === currentRef.current?.id) { setCurrentArticle((await store.getArticle(id)) ?? next); rememberSynced(id); }
     }
     await refresh();
   }, [flush, refresh]);
@@ -205,7 +317,8 @@ export function useArticleLibrary({ getMarkdown }: Options) {
       next.titleLocked = true;
     }
     await store.putArticle(next);
-    setCurrentArticle(next);
+    setCurrentArticle((await store.getArticle(next.id)) ?? next);
+    rememberSynced(next.id);
     await refresh();
   }, [flush, refresh]);
 
@@ -219,6 +332,8 @@ export function useArticleLibrary({ getMarkdown }: Options) {
   return {
     ready: Boolean(current),
     error,
+    conflict,
+    resolveConflict,
     articles,
     current,
     title: current?.title ?? UNTITLED,
