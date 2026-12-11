@@ -116,7 +116,7 @@ export function EmphasisSettings({ value, themeColor, onChange }: EmphasisSettin
             {usesColor ? '颜色会实时应用到上方效果' : '当前样式不使用自定义颜色'}
           </div>
         </div>
-        <code className="rounded-md bg-gray-50 px-2 py-1 text-[10px] text-gray-500">
+        <code className="rounded-md bg-gray-50 px-2 py-1 text-[11px] text-gray-500">
           {selectedColor?.name || value.color}
         </code>
       </div>
@@ -142,7 +142,7 @@ export function EmphasisSettings({ value, themeColor, onChange }: EmphasisSettin
                 className="mb-1.5 block h-6 rounded-md border border-black/5"
                 style={{ background: `linear-gradient(120deg, ${option.value} 0%, #FFFFFF 100%)` }}
               />
-              <span className="block text-[10px] font-medium text-gray-600">{option.name}</span>
+              <span className="block text-[11px] font-medium text-gray-600">{option.name}</span>
               {selected && (
                 <span className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-600 text-white">
                   <Check className="h-2.5 w-2.5" />

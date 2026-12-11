@@ -83,8 +83,8 @@ export function AiResultReviewModal({
                 <Wand2 className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
-                <p className="mt-1 text-sm leading-6 text-slate-500">
+                <h2 className="text-[15px] font-semibold text-slate-900">{title}</h2>
+                <p className="mt-1 text-[13px] leading-6 text-slate-500">
                   正文 {analysis.originalChars} → {analysis.outputChars} 字
                   {diff && <>，新增 {added} 行，删除或改动 {removed} 行</>}
                   。采用后仍可恢复原文（Ctrl+K 搜「撤销」）。
@@ -93,7 +93,7 @@ export function AiResultReviewModal({
             </div>
             <button
               onClick={onDiscard}
-              className="rounded-full p-2 text-slate-400 transition-colors hover:bg-white/70 hover:text-slate-700"
+              className="rounded-full grid h-7 w-7 place-items-center p-0 text-slate-400 transition-colors hover:bg-white/70 hover:text-slate-700"
               title="放弃结果"
             >
               <X className="h-4 w-4" />
@@ -135,7 +135,7 @@ export function AiResultReviewModal({
                 ))}
               </div>
             ) : (
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-500">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 text-[13px] text-slate-500">
                 文章过长，无法逐行对比，请切换到「排版效果」查看结果。
               </div>
             )
@@ -148,20 +148,20 @@ export function AiResultReviewModal({
 
         {feedback && <div className="border-t border-slate-200/80 px-6 py-3">{feedback}</div>}
         <div className="flex items-center justify-between gap-4 border-t border-slate-200/80 bg-slate-50/80 px-6 py-4">
-          <div className="text-sm text-slate-500">
+          <div className="text-[13px] text-slate-500">
             {hasDanger ? '检测到明显问题，建议放弃后分段排版。' : '确认无误后再采用，原文会保存一份用于撤销。'}
           </div>
           <div className="flex items-center gap-3">
             <button
               onClick={onDiscard}
-              className="rounded-2xl px-4 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-white hover:text-slate-900"
+              className="rounded-2xl px-4 h-[34px] py-0 text-[13px] font-medium text-slate-600 transition-colors hover:bg-white hover:text-slate-900"
             >
               放弃
             </button>
             <button
               onClick={onAccept}
               disabled={!analysis.cleaned.trim()}
-              className={`inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-[13px] font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                 hasDanger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'
               }`}
             >
@@ -177,7 +177,7 @@ export function AiResultReviewModal({
 
 function WarningRow({ level, message }: { level: 'danger' | 'warning'; message: string }) {
   return (
-    <div className={`flex items-start gap-2 rounded-2xl px-3 py-2 text-sm leading-6 ${
+    <div className={`flex items-start gap-2 rounded-2xl px-3 py-2 text-[13px] leading-6 ${
       level === 'danger' ? 'bg-rose-50 text-rose-800' : 'bg-amber-50 text-amber-800'
     }`}>
       <AlertTriangle className="mt-1 h-4 w-4 shrink-0" />
@@ -190,7 +190,7 @@ function TabButton({ active, onClick, icon, label }: { active: boolean; onClick:
   return (
     <button
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+      className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-medium transition-colors ${
         active ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'
       }`}
     >

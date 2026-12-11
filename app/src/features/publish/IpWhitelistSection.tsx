@@ -64,13 +64,13 @@ export function IpWhitelistSection({ knownIp }: { knownIp?: string | null }) {
         {' '}「我的业务 → 公众号」里的「IP 白名单」并保存。
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" disabled={busy} onClick={() => void lookup()} className="flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+        <button type="button" disabled={busy} onClick={() => void lookup()} className="flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 h-[30px] py-0 text-[13px] text-gray-700 hover:bg-gray-50 disabled:opacity-50">
           {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}获取出口 IP
         </button>
         {ip && (
           <>
-            <code className="rounded-lg bg-gray-100 px-3 py-1.5 font-mono text-sm text-gray-800" aria-label="出口 IP">{ip}</code>
-            <button type="button" onClick={() => void copy()} className="flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">
+            <code className="rounded-lg bg-gray-100 px-3 py-1.5 font-mono text-[13px] text-gray-800" aria-label="出口 IP">{ip}</code>
+            <button type="button" onClick={() => void copy()} className="flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 h-[30px] py-0 text-[13px] text-gray-700 hover:bg-gray-50">
               {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}{copied ? '已复制' : '复制'}
             </button>
           </>

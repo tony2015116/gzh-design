@@ -66,7 +66,7 @@ export function SniffSchemeDialog({ base, onSave, onClose }: {
             placeholder="粘贴一篇你喜欢的公众号文章链接"
             aria-label="公众号文章链接"
             disabled={busy || !desktop}
-            style={{ flex: 1, minWidth: 0, border: 0, background: 'transparent', font: 'inherit', fontSize: 14, color: 'inherit', outline: 'none' }}
+            style={{ flex: 1, minWidth: 0, border: 0, background: 'transparent', font: 'inherit', fontSize: 13, color: 'inherit', outline: 'none' }}
           />
         </label>
         <p>

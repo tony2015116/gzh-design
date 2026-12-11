@@ -14,7 +14,7 @@ export function IllustrationJobPanel({ job, onClose }: IllustrationJobPanelProps
       <div className="border-b border-slate-100 bg-[radial-gradient(circle_at_top_left,_rgba(16,185,129,0.16),_transparent_42%),linear-gradient(135deg,#f8fffc,#ffffff_54%,#f6f8fb)] px-5 py-4">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-slate-900">
               <Sparkles className="h-4 w-4 text-emerald-600" />
               最近一次配图
             </div>
@@ -24,14 +24,14 @@ export function IllustrationJobPanel({ job, onClose }: IllustrationJobPanelProps
           </div>
           <button
             onClick={onClose}
-            className="rounded-full border border-slate-200 bg-white p-2 text-slate-400 transition-colors hover:border-slate-300 hover:text-slate-700"
+            className="rounded-full border border-slate-200 bg-white grid h-7 w-7 place-items-center p-0 text-slate-400 transition-colors hover:border-slate-300 hover:text-slate-700"
             title="关闭面板"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="mt-4 flex items-center gap-2 text-sm text-emerald-800">
+        <div className="mt-4 flex items-center gap-2 text-[13px] text-emerald-800">
           <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           已插入 {job.insertedCount} 张配图，可在「AI 助手」中撤销。
         </div>
@@ -52,8 +52,8 @@ export function IllustrationJobPanel({ job, onClose }: IllustrationJobPanelProps
                   {item.source === 'ai' ? 'AI 生图' : '信息图'}
                 </span>
               </div>
-              <div className="text-sm font-semibold text-slate-900">{item.alt}</div>
-              <div className="text-sm leading-6 text-slate-600">{item.purpose}</div>
+              <div className="text-[13px] font-semibold text-slate-900">{item.alt}</div>
+              <div className="text-[13px] leading-6 text-slate-600">{item.purpose}</div>
             </div>
           </div>
         ))}

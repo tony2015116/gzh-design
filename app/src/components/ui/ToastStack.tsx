@@ -63,15 +63,15 @@ export function ToastStack({ items, onDismiss, position = 'top' }: ToastStackPro
               </div>
 
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-semibold tracking-[0.01em]">{item.title}</div>
+                <div className="text-[13px] font-semibold tracking-[0.01em]">{item.title}</div>
                 {item.message && (
-                  <div className="mt-1 text-sm leading-6 text-slate-600">{item.message}</div>
+                  <div className="mt-1 text-[13px] leading-6 text-slate-600">{item.message}</div>
                 )}
               </div>
 
               <button
                 onClick={() => onDismiss(item.id)}
-                className="rounded-full p-1.5 text-slate-400 transition-colors hover:bg-white/60 hover:text-slate-700"
+                className="rounded-full grid h-7 w-7 place-items-center p-0 text-slate-400 transition-colors hover:bg-white/60 hover:text-slate-700"
                 title="关闭通知"
               >
                 <X className="h-4 w-4" />

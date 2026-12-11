@@ -93,7 +93,7 @@ export function ImportUrlDialog({ target, onImported, onClose }: {
             aria-label="文章网址"
             spellCheck={false}
             disabled={busy}
-            style={{ flex: 1, minWidth: 0, border: 0, background: 'transparent', font: 'inherit', fontSize: 14, color: 'inherit', outline: 'none' }}
+            style={{ flex: 1, minWidth: 0, border: 0, background: 'transparent', font: 'inherit', fontSize: 13, color: 'inherit', outline: 'none' }}
           />
         </label>
         <p>

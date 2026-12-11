@@ -26,7 +26,7 @@ export function ImagesFolderSettings() {
 
   return (
     <div className="mt-5 space-y-2 border-t border-gray-100 pt-4">
-      <p className="text-sm font-medium text-gray-700">本机图片文件夹</p>
+      <p className="text-[13px] font-medium text-gray-700">本机图片文件夹</p>
       <p className="text-[11px] leading-5 text-gray-400">
         {info?.workspace
           ? '「从链接导入」时，文章里的图片存在工作区的 images 文件夹里，正文写成 images/文件名。它跟着工作区走，换工作区就换了位置。'

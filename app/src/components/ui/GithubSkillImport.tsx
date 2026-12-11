@@ -41,7 +41,7 @@ export function GithubSkillImport({ existingNames, importing, selected, onSelect
     onSelect(picked.has(keyOf(item)) ? selected.filter((other) => keyOf(other) !== keyOf(item)) : [...selected, item]);
   };
 
-  const field = 'min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/25';
+  const field = 'min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-[13px] text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/25';
 
   return (
     <div className="space-y-4">
@@ -96,8 +96,8 @@ export function GithubSkillImport({ existingNames, importing, selected, onSelect
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-slate-900">{item.skill.displayName}</span>
-                        {existingNames.has(item.skill.name) && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] text-amber-700">已有，导入会更新</span>}
+                        <span className="text-[13px] font-semibold text-slate-900">{item.skill.displayName}</span>
+                        {existingNames.has(item.skill.name) && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] text-amber-700">已有，导入会更新</span>}
                       </span>
                       <span className="mt-1 line-clamp-2 block text-xs leading-5 text-slate-500">{item.skill.description || '没有简介'}</span>
                       <span className="mt-1 block truncate text-[11px] text-slate-400">
