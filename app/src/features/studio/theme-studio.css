@@ -1,29 +1,29 @@
 /* 「自己调」固定在窗口最右侧（参考 Mars）：编辑区 | 预览 | 自己调 */
-.theme-studio{flex:none;width:340px;display:flex;flex-direction:column;min-height:0;background:var(--wb-surface);border-left:1px solid var(--wb-line);color:var(--wb-ink);font-size:12.5px}
+.theme-studio{flex:none;width:340px;display:flex;flex-direction:column;min-height:0;background:var(--wb-surface);border-left:1px solid var(--wb-line);color:var(--wb-ink);font-size:var(--fs-md)}
 @media (max-width:1100px){.theme-studio{position:absolute;top:0;right:0;bottom:0;z-index:46;width:min(340px,100%);box-shadow:-18px 0 40px #1d33281f}}
 .is-focus-mode .theme-studio{display:none}
 
 .ts-head{flex:none;display:flex;align-items:center;gap:8px;height:48px;padding:0 10px 0 16px;border-bottom:1px solid var(--wb-line)}
-.ts-title{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:700;color:var(--wb-ink)}
-.ts-mode{font-size:11.5px;color:var(--wb-muted)}
+.ts-title{display:flex;align-items:center;gap:6px;font-size:var(--fs-md);font-weight:700;color:var(--wb-ink)}
+.ts-mode{font-size:var(--fs-sm);color:var(--wb-muted)}
 .ts-mode.is-dirty{color:#b45309}
 .ts-icon{display:grid;place-items:center;width:28px;height:28px;margin-left:auto;border-radius:7px;color:var(--wb-muted)}
 .ts-icon:hover{background:var(--wb-hover);color:var(--wb-ink)}
 
 .ts-top{flex:none;display:grid;gap:8px;padding:12px 16px;border-bottom:1px solid var(--wb-line)}
 .ts-row{display:flex;align-items:center;gap:10px}
-.ts-row-label{flex:none;width:28px;font-size:12px;color:var(--wb-muted)}
+.ts-row-label{flex:none;width:28px;font-size:var(--fs-sm);color:var(--wb-muted)}
 .ts-row>.ts-select,.ts-row>.ts-input{flex:1;min-width:0}
 .ts-editing-name{flex:1;min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ts-input{height:30px;padding:0 9px;border:1px solid var(--wb-line);border-radius:7px;background:var(--wb-field);color:var(--wb-ink);font-size:12.5px;outline:none;min-width:0}
+.ts-input{height:30px;padding:0 9px;border:1px solid var(--wb-line);border-radius:7px;background:var(--wb-field);color:var(--wb-ink);font-size:var(--fs-md);outline:none;min-width:0}
 .ts-input:focus,.ts-select:focus{border-color:var(--wb-green)}
-.ts-mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
-.ts-select{height:30px;padding:0 6px;border:1px solid var(--wb-line);border-radius:7px;background:var(--wb-field);color:var(--wb-ink);font-size:12.5px;outline:none;min-width:0;width:100%}
+.ts-mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:var(--fs-sm)}
+.ts-select{height:30px;padding:0 6px;border:1px solid var(--wb-line);border-radius:7px;background:var(--wb-field);color:var(--wb-ink);font-size:var(--fs-md);outline:none;min-width:0;width:100%}
 .ts-search{display:flex;align-items:center;gap:6px;padding-left:9px;border:1px solid var(--wb-line);border-radius:7px;background:var(--wb-field);color:var(--wb-muted)}
 .ts-search:focus-within{border-color:var(--wb-green)}
 .ts-search .ts-input{flex:1;border:0;background:transparent;padding-left:0}
-.ts-tip{font-size:11px;line-height:1.5;color:var(--wb-muted)}
-.ts-sniff{display:flex;align-items:center;gap:7px;padding:7px 10px;border:1px dashed var(--wb-line);border-radius:8px;color:var(--wb-text);font-size:12px;text-align:left}
+.ts-tip{font-size:var(--fs-xs);line-height:1.5;color:var(--wb-muted)}
+.ts-sniff{display:flex;align-items:center;gap:7px;padding:4px 10px;border:1px dashed var(--wb-line);border-radius:8px;color:var(--wb-text);font-size:var(--fs-sm);text-align:left;min-height:var(--h-ctl)}
 .ts-sniff b{color:var(--wb-green)}
 .ts-sniff:hover{border-color:var(--wb-green);background:var(--wb-green-soft)}
 
@@ -37,9 +37,9 @@
 .ts-section-head:hover{background:var(--wb-hover)}
 .ts-caret{flex:none;color:var(--wb-muted);transition:transform .15s}
 .ts-section-head[aria-expanded=true] .ts-caret{transform:rotate(90deg)}
-.ts-section-title{flex:none;font-size:13px;font-weight:700;color:var(--wb-ink)}
-.ts-section-sub{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--wb-muted)}
-.ts-count{flex:none;margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#f59e0b;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.ts-section-title{flex:none;font-size:var(--fs-md);font-weight:700;color:var(--wb-ink)}
+.ts-section-sub{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-xs);color:var(--wb-muted)}
+.ts-count{flex:none;margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#f59e0b;color:#fff;font-size:var(--fs-xs);font-weight:700;line-height:18px;text-align:center}
 .ts-slide{display:grid;grid-template-rows:0fr;transition:grid-template-rows .18s ease}
 .ts-slide.is-open{grid-template-rows:1fr}
 .ts-slide-clip{overflow:hidden;min-height:0}
@@ -47,16 +47,16 @@
 
 .ts-field{display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;column-gap:10px;row-gap:4px}
 .ts-field.is-wide{grid-template-columns:minmax(0,1fr)}
-.ts-label{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--wb-text);white-space:nowrap}
+.ts-label{display:flex;align-items:center;gap:4px;font-size:var(--fs-sm);color:var(--wb-text);white-space:nowrap}
 .ts-field.is-changed .ts-label span{color:var(--wb-ink);font-weight:700}
 .ts-field.is-changed .ts-label::before{content:"";width:6px;height:6px;border-radius:50%;background:#f59e0b;flex:none}
 .ts-reset{display:grid;place-items:center;width:18px;height:18px;border-radius:5px;color:var(--wb-muted)}
 .ts-reset:hover{background:var(--wb-hover);color:var(--wb-ink)}
 .ts-control{display:flex;align-items:center;gap:6px;min-width:0}
 .ts-control>*:first-child{flex:1;min-width:0}
-.ts-field-hint{grid-column:2;font-size:11px;line-height:1.45;color:var(--wb-muted)}
+.ts-field-hint{grid-column:2;font-size:var(--fs-xs);line-height:1.45;color:var(--wb-muted)}
 .ts-field.is-wide .ts-field-hint{grid-column:1}
-.ts-clear{flex:none!important;display:grid;place-items:center;width:22px;height:22px;border-radius:6px;color:var(--wb-muted)}
+.ts-clear{flex:none!important;display:grid;place-items:center;width:var(--hit-min);height:var(--hit-min);border-radius:6px;color:var(--wb-muted)}
 .ts-clear:hover{background:var(--wb-hover);color:var(--wb-ink)}
 
 .ts-color{display:flex;align-items:center;gap:6px}
@@ -66,10 +66,10 @@
 .ts-color-swatch input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .ts-range{display:flex;align-items:center;gap:8px}
 .ts-range input{flex:1;min-width:0;accent-color:var(--wb-green)}
-.ts-range output{flex:none;min-width:52px;font-size:11.5px;font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--wb-text);text-align:right}
+.ts-range output{flex:none;min-width:52px;font-size:var(--fs-sm);font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--wb-text);text-align:right}
 .ts-range.is-unset input{opacity:.45}
 .ts-range.is-unset output{color:var(--wb-muted);font-family:inherit}
-.ts-seg .wb-seg-btn{height:26px;font-size:12px}
+.ts-seg .wb-seg-btn{height:var(--h-icon);font-size:var(--fs-sm)}
 .ts-switch{position:relative;flex:none!important;width:36px;height:20px;border-radius:10px;background:#d5ddd8;transition:background .15s}
 .ts-switch span{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0003;transition:transform .15s}
 .ts-switch[aria-checked=true]{background:var(--wb-green)}
@@ -83,13 +83,13 @@
 .ts-swatch.is-picker{background:conic-gradient(#ef4444,#f59e0b,#84cc16,#10b981,#06b6d4,#3b82f6,#8b5cf6,#ec4899,#ef4444)}
 .ts-swatch.is-picker input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
 .ts-layouts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.ts-chip{height:28px;padding:0 4px;border:1px solid var(--wb-line);border-radius:7px;background:var(--wb-surface);color:var(--wb-text);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ts-chip{height:28px;padding:0 4px;border:1px solid var(--wb-line);border-radius:7px;background:var(--wb-surface);color:var(--wb-text);font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ts-chip:hover{border-color:#c9dbcf;background:var(--wb-hover)}
 .ts-chip[aria-checked=true]{border-color:var(--wb-green);background:var(--wb-green-soft);color:var(--wb-green);font-weight:700}
 
 .ts-foot{flex:none;display:flex;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--wb-line)}
 .ts-grow{flex:1}
-.ts-btn{height:32px;padding:0 12px;border:1px solid var(--wb-line);border-radius:8px;background:var(--wb-surface);color:var(--wb-text);font-size:12.5px;font-weight:600;white-space:nowrap}
+.ts-btn{height:var(--h-ctl);padding:0 12px;border:1px solid var(--wb-line);border-radius:8px;background:var(--wb-surface);color:var(--wb-text);font-size:var(--fs-md);font-weight:600;white-space:nowrap}
 .ts-btn:hover:not(:disabled){background:var(--wb-hover)}
 .ts-btn.is-primary{background:var(--wb-green);border-color:var(--wb-green);color:#fff}
 .ts-btn.is-primary:hover:not(:disabled){background:var(--wb-green-hover)}
@@ -100,16 +100,16 @@
 
 /* 预览里点元素：悬停时框出来，标上它属于哪一组 */
 .pick-mark{position:fixed;z-index:60;pointer-events:none;border:1.5px solid #2f80ed;background:#2f80ed14;border-radius:3px}
-.pick-tag{position:absolute;left:-1.5px;bottom:100%;margin-bottom:3px;padding:1px 7px;border-radius:4px;background:#2f80ed;color:#fff;font-size:11px;font-weight:600;line-height:18px;white-space:nowrap}
+.pick-tag{position:absolute;left:-1.5px;bottom:100%;margin-bottom:3px;padding:1px 7px;border-radius:4px;background:#2f80ed;color:#fff;font-size:var(--fs-xs);font-weight:600;line-height:18px;white-space:nowrap}
 .pick-mark.is-below .pick-tag{bottom:auto;top:100%;margin:3px 0 0}
 .is-picking #wechat-article-preview,.is-picking #wechat-article-preview *{cursor:pointer!important}
-.wb-pick-hint{flex:none;display:flex;align-items:center;justify-content:center;gap:6px;height:30px;font-size:12px;color:#1d5fb8;background:#eaf2fd;border-bottom:1px solid #d3e3f9}
+.wb-pick-hint{flex:none;display:flex;align-items:center;justify-content:center;gap:6px;height:30px;font-size:var(--fs-sm);color:#1d5fb8;background:#eaf2fd;border-bottom:1px solid #d3e3f9}
 .wb-pick-hint b{font-weight:700}
 [data-app-skin="dark"] .wb-pick-hint{background:#16283d;color:#9cc4f5;border-color:#22405f}
 
 /* 方案弹窗顶上的「自己调 / 从链接扒」（参考 Mars） */
 .theme-ways{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:2px 0 12px}
-.theme-way{display:flex;align-items:center;justify-content:center;gap:7px;height:40px;border:1px dashed #d6ddd8;border-radius:10px;background:transparent;color:#5b625e;font-size:13px;font-weight:500;transition:border-color .15s,background .15s,color .15s}
+.theme-way{display:flex;align-items:center;justify-content:center;gap:7px;height:40px;border:1px dashed #d6ddd8;border-radius:10px;background:transparent;color:#5b625e;font-size:var(--fs-md);font-weight:500;transition:border-color .15s,background .15s,color .15s}
 .theme-way:hover{border-color:var(--wb-green,#07896a);border-style:solid;background:#f3faf6;color:#1d3328}
 [data-app-skin="dark"] .theme-way{border-color:#3b5142;color:#b9cdbf}
 [data-app-skin="dark"] .theme-way:hover{background:#1f3d2d;color:#e1ece5}
@@ -117,9 +117,9 @@
 /* 预览工具条上的自定义主题色 */
 .wb-theme-dot.is-custom{position:relative;background:conic-gradient(#ef4444,#f59e0b,#84cc16,#10b981,#06b6d4,#3b82f6,#8b5cf6,#ec4899,#ef4444);cursor:pointer;overflow:hidden}
 .wb-theme-dot.is-custom input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.wb-theme-dot.is-custom[data-active]{opacity:1;box-shadow:0 0 0 2px var(--wb-surface),0 0 0 3.5px #9fb3a6}
+.wb-theme-dot.is-custom[data-active]{opacity:1;box-shadow:inset 0 0 0 1.5px #9fb3a6}
 /* 方案面板里的入口按钮：照 Mars 的尺寸，更小更细 */
 .scheme-ways{gap:7px;margin:0 0 10px}
-.scheme-ways .theme-way{height:30px;border-color:#DDDAD7;border-radius:8px;font-size:12px;color:#6D6A61;gap:5px}
+.scheme-ways .theme-way{height:30px;border-color:#DDDAD7;border-radius:8px;font-size:var(--fs-sm);color:#6D6A61;gap:5px}
 .scheme-ways .theme-way svg{width:13px;height:13px}
 .scheme-ways .theme-way:hover{border-color:#B9B3AA;background:#F6F3EE;color:#3F3C36}

@@ -341,15 +341,15 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
               <Sparkles className="h-3.5 w-3.5" />
               Image Export
             </div>
-            <h2 className="mt-3 text-2xl font-semibold tracking-tight text-white">图片导出中心</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-300">
+            <h2 className="mt-3 text-[15px] font-semibold tracking-tight text-white">图片导出中心</h2>
+            <p className="mt-2 text-[13px] leading-6 text-slate-300">
               一键生成高清长图或按照平台比例切片，完美适配小红书等图文平台。
             </p>
           </div>
 
           <button
             onClick={onClose}
-            className="rounded-full border border-white/10 bg-white/5 p-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+            className="rounded-full border border-white/10 bg-white/5 grid h-7 w-7 place-items-center p-0 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
             title="关闭"
           >
             <X className="h-5 w-5" />
@@ -360,7 +360,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
           <div className="flex flex-wrap gap-2">
             <button
               onClick={() => setActiveMode('long')}
-              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-all ${
+              className={`inline-flex h-[30px] items-center gap-2 rounded-full px-4 py-0 text-[13px] font-medium transition-all ${
                 activeMode === 'long'
                   ? 'bg-pink-400 text-slate-950 shadow-[0_10px_30px_rgba(244,114,182,0.35)]'
                   : 'border border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
@@ -371,7 +371,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
             </button>
             <button
               onClick={() => setActiveMode('slice')}
-              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-all ${
+              className={`inline-flex h-[30px] items-center gap-2 rounded-full px-4 py-0 text-[13px] font-medium transition-all ${
                 activeMode === 'slice'
                   ? 'bg-rose-400 text-slate-950 shadow-[0_10px_30px_rgba(251,113,133,0.35)]'
                   : 'border border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
@@ -382,7 +382,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
             </button>
             <button
               onClick={() => setActiveMode('cover')}
-              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-all ${
+              className={`inline-flex h-[30px] items-center gap-2 rounded-full px-4 py-0 text-[13px] font-medium transition-all ${
                 activeMode === 'cover'
                   ? 'bg-amber-300 text-slate-950 shadow-[0_10px_30px_rgba(252,211,77,0.35)]'
                   : 'border border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
@@ -393,7 +393,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
             </button>
             <button
               onClick={() => setActiveMode('cards')}
-              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-all ${
+              className={`inline-flex h-[30px] items-center gap-2 rounded-full px-4 py-0 text-[13px] font-medium transition-all ${
                 activeMode === 'cards'
                   ? 'bg-emerald-300 text-slate-950 shadow-[0_10px_30px_rgba(110,231,183,0.35)]'
                   : 'border border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
@@ -406,11 +406,11 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
           
           {activeMode === 'slice' && (
             <div className="flex items-center gap-2">
-              <span className="text-sm text-slate-400">切图比例:</span>
+              <span className="text-[13px] text-slate-400">切图比例:</span>
               <select
                 value={sliceRatio}
                 onChange={(e) => setSliceRatio(Number(e.target.value))}
-                className="cursor-pointer rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-white outline-none transition-colors hover:bg-white/10 focus:border-rose-400/50"
+                className="cursor-pointer rounded-full border border-white/10 bg-white/5 px-3 h-[30px] py-0 text-[13px] text-white outline-none transition-colors hover:bg-white/10 focus:border-rose-400/50"
               >
                 {RATIO_OPTIONS.map((opt) => (
                   <option key={opt.label} value={opt.value} className="bg-slate-900 text-white">
@@ -424,7 +424,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
 
         <div className="relative flex min-h-0 flex-1 flex-col overflow-auto px-7 py-6">
           {error && (
-            <div className="mb-4 rounded-[26px] border border-red-400/20 bg-red-400/10 p-5 text-sm text-red-200">
+            <div className="mb-4 rounded-[26px] border border-red-400/20 bg-red-400/10 p-5 text-[13px] text-red-200">
               {error}
             </div>
           )}
@@ -434,14 +434,14 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
               <div className="flex flex-1 items-center justify-center">
                 <div className="flex flex-col items-center gap-4 text-center">
                   <Images className="h-10 w-10 text-emerald-300" />
-                  <p className="max-w-[420px] text-sm leading-6 text-slate-300">
+                  <p className="max-w-[420px] text-[13px] leading-6 text-slate-300">
                     AI 会通读正文，把文章拆成封面 + 若干张内容卡（清单 / 步骤 / 对比 / 金句 / 总结），
                     生成一整组 3:4 小红书轮播图文。
                   </p>
                   <button
                     onClick={handleGenerateDeck}
                     disabled={isGeneratingDeck}
-                    className="inline-flex items-center gap-2 rounded-full bg-emerald-300 px-6 py-3 text-sm font-semibold text-slate-950 transition-colors hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-full bg-emerald-300 px-6 h-[34px] py-0 text-[13px] font-semibold text-slate-950 transition-colors hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {isGeneratingDeck ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -458,7 +458,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
                   <button
                     onClick={handleGenerateDeck}
                     disabled={isGeneratingDeck}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-emerald-300/40 bg-emerald-300/10 px-5 py-2.5 text-sm font-semibold text-emerald-200 transition-colors hover:bg-emerald-300/20 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-emerald-300/40 bg-emerald-300/10 px-5 h-[34px] py-0 text-[13px] font-semibold text-emerald-200 transition-colors hover:bg-emerald-300/20 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {isGeneratingDeck ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -543,7 +543,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
                                 <span style={{ width: 12, height: 12, borderRadius: 4, background: pack.accent }} />
                                 <span style={{ width: 18, height: 3, borderRadius: 2, background: pack.fg, opacity: 0.7 }} />
                               </div>
-                              <div className="px-1.5 pb-1.5 text-left text-[10px] font-medium" style={{ color: pack.fg }}>
+                              <div className="px-1.5 pb-1.5 text-left text-[11px] font-medium" style={{ color: pack.fg }}>
                                 {pack.name}
                               </div>
                             </button>
@@ -567,21 +567,21 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
                           value={card.kicker}
                           onChange={(e) => updateCard(selectedCardIndex, { ...card, kicker: e.target.value })}
                           placeholder="分类标签 kicker"
-                          className="w-full rounded-[12px] border border-white/10 bg-white/5 px-3 py-2 text-xs text-white outline-none placeholder:text-slate-500 focus:border-emerald-300/50"
+                          className="w-full rounded-[12px] border border-white/10 bg-white/5 px-3 h-[30px] py-0 text-xs text-white outline-none placeholder:text-slate-500 focus:border-emerald-300/50"
                         />
                         <textarea
                           value={cardMainText(card)}
                           onChange={(e) => updateCard(selectedCardIndex, withMainText(card, e.target.value))}
                           rows={2}
                           placeholder="主标题 / 主文案"
-                          className="w-full resize-none rounded-[12px] border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none placeholder:text-slate-500 focus:border-emerald-300/50"
+                          className="w-full resize-none rounded-[12px] border border-white/10 bg-white/5 px-3 py-2 text-[13px] text-white outline-none placeholder:text-slate-500 focus:border-emerald-300/50"
                         />
                         {secondary !== null && (
                           <input
                             value={secondary}
                             onChange={(e) => updateCard(selectedCardIndex, withSecondaryText(card, e.target.value))}
                             placeholder="副标题 / 来源 / 收尾语"
-                            className="w-full rounded-[12px] border border-white/10 bg-white/5 px-3 py-2 text-xs text-white outline-none placeholder:text-slate-500 focus:border-emerald-300/50"
+                            className="w-full rounded-[12px] border border-white/10 bg-white/5 px-3 h-[30px] py-0 text-xs text-white outline-none placeholder:text-slate-500 focus:border-emerald-300/50"
                           />
                         )}
                         {lines !== null && (
@@ -605,7 +605,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
                   <button
                     onClick={handleDownloadCards}
                     disabled={isDownloadingCards}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-5 h-[34px] py-0 text-[13px] font-semibold text-slate-900 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {isDownloadingCards ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -649,7 +649,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
                           </div>
                         </div>
                         {overflowCards.has(i) && (
-                          <span className="absolute right-2 top-2 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-slate-950">
+                          <span className="absolute right-2 top-2 rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-slate-950">
                             溢出
                           </span>
                         )}
@@ -675,7 +675,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
                   <button
                     onClick={handleGenerateCopy}
                     disabled={isGeneratingCopy}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-amber-300/40 bg-amber-300/10 px-5 py-2.5 text-sm font-semibold text-amber-200 transition-colors hover:bg-amber-300/20 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-amber-300/40 bg-amber-300/10 px-5 h-[34px] py-0 text-[13px] font-semibold text-amber-200 transition-colors hover:bg-amber-300/20 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {isGeneratingCopy ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -734,7 +734,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
                     onChange={(e) => setCoverTitle(e.target.value)}
                     rows={3}
                     placeholder="输入封面主标题"
-                    className="w-full resize-none rounded-[18px] border border-white/10 bg-white/5 px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-amber-300/50"
+                    className="w-full resize-none rounded-[18px] border border-white/10 bg-white/5 px-4 py-3 text-[13px] text-white outline-none transition-colors placeholder:text-slate-500 focus:border-amber-300/50"
                   />
                 </div>
                 <div>
@@ -746,7 +746,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
                     onChange={(e) => setCoverSubtitle(e.target.value)}
                     rows={2}
                     placeholder="输入副标题或钩子文案"
-                    className="w-full resize-none rounded-[18px] border border-white/10 bg-white/5 px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-amber-300/50"
+                    className="w-full resize-none rounded-[18px] border border-white/10 bg-white/5 px-4 py-3 text-[13px] text-white outline-none transition-colors placeholder:text-slate-500 focus:border-amber-300/50"
                   />
                 </div>
                 <div>
@@ -758,7 +758,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
                       <button
                         key={tpl.id}
                         onClick={() => setCoverTemplate(tpl.id)}
-                        className={`rounded-[14px] px-3 py-2.5 text-sm font-medium transition-all ${
+                        className={`rounded-[14px] px-3 py-2.5 text-[13px] font-medium transition-all ${
                           coverTemplate === tpl.id
                             ? 'bg-amber-300 text-slate-950 shadow-[0_8px_24px_rgba(252,211,77,0.3)]'
                             : 'border border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
@@ -792,7 +792,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
                 <button
                   onClick={handleDownloadCover}
                   disabled={isDownloadingCover || !coverTitle.trim()}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-5 h-[34px] py-0 text-[13px] font-semibold text-slate-900 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {isDownloadingCover ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -847,7 +847,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
             <div className="flex flex-1 items-center justify-center">
               <div className="flex flex-col items-center gap-3">
                 <Loader2 className="h-8 w-8 animate-spin text-pink-400" />
-                <span className="text-sm font-medium text-slate-300">正在生成图片，请稍候...</span>
+                <span className="text-[13px] font-medium text-slate-300">正在生成图片，请稍候...</span>
               </div>
             </div>
           ) : (
@@ -864,7 +864,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
                   </div>
                   <button
                     onClick={() => void downloadAll()}
-                    className="inline-flex shrink-0 items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-100"
+                    className="inline-flex shrink-0 items-center gap-2 rounded-full bg-white px-5 h-[34px] py-0 text-[13px] font-semibold text-slate-900 transition-colors hover:bg-slate-100"
                   >
                     <Download className="h-4 w-4" />
                     {images.length > 1 ? '下载全部图片' : '下载图片'}
@@ -885,7 +885,7 @@ export function ImageExportPanel({ elementId, markdown, onClose }: ImageExportPa
                         <span className="text-xs font-semibold text-white">图 {index + 1}</span>
                         <button
                           onClick={() => void downloadImage(img, `export_${activeMode}_${Date.now()}_${index + 1}.png`)}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/30"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 h-[30px] py-0 text-xs font-semibold text-white transition-colors hover:bg-white/30"
                         >
                           <Download className="h-3.5 w-3.5" />
                           单张下载

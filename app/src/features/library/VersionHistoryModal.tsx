@@ -47,23 +47,23 @@ export function VersionHistoryModal({ title, currentMarkdown, load, onRestore, o
           <div className="flex min-w-0 items-center gap-2.5">
             <History className="h-5 w-5 shrink-0 text-emerald-600" />
             <div className="min-w-0">
-              <h2 id="version-history-title" className="truncate text-base font-semibold text-gray-900">历史版本 · {title}</h2>
+              <h2 id="version-history-title" className="truncate text-[13px] font-semibold text-gray-900">历史版本 · {title}</h2>
               <p className="text-xs text-gray-400">编辑时每 10 分钟自动存一版；AI 改写、导入、恢复之前也会各存一版。每篇最多保留 50 版。</p>
             </div>
           </div>
-          <button type="button" onClick={onClose} aria-label="关闭历史版本" className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"><X className="h-5 w-5" /></button>
+          <button type="button" onClick={onClose} aria-label="关闭历史版本" className="rounded-lg grid h-7 w-7 place-items-center p-0 text-gray-400 hover:bg-gray-100 hover:text-gray-700"><X className="h-5 w-5" /></button>
         </header>
         <div className="flex min-h-0 flex-1">
           <ul className="w-[260px] shrink-0 overflow-y-auto border-r border-gray-100 p-2" aria-label="版本列表">
             {error && <li className="p-3 text-xs text-red-600">{error}</li>}
-            {versions === null && !error && <li className="p-3 text-sm text-gray-400">正在读取…</li>}
-            {versions?.length === 0 && <li className="p-3 text-sm leading-6 text-gray-400">还没有历史版本。继续编辑，10 分钟后会自动存第一版。</li>}
+            {versions === null && !error && <li className="p-3 text-[13px] text-gray-400">正在读取…</li>}
+            {versions?.length === 0 && <li className="p-3 text-[13px] leading-6 text-gray-400">还没有历史版本。继续编辑，10 分钟后会自动存第一版。</li>}
             {versions?.map((version) => {
               const delta = currentChars - version.chars;
               return (
                 <li key={version.id}>
                   <button type="button" onClick={() => setSelectedId(version.id)} aria-pressed={version.id === selectedId} className={`w-full rounded-lg px-3 py-2 text-left ${version.id === selectedId ? 'bg-emerald-50' : 'hover:bg-gray-50'}`}>
-                    <span className="block text-sm font-medium text-gray-800">{formatTime(version.savedAt)}</span>
+                    <span className="block text-[13px] font-medium text-gray-800">{formatTime(version.savedAt)}</span>
                     <span className="mt-0.5 block text-xs text-gray-400">{version.label} · {version.chars.toLocaleString()} 字{delta !== 0 && <span className={delta > 0 ? ' text-emerald-600' : ' text-rose-500'}>（现在{delta > 0 ? '多' : '少'} {Math.abs(delta)}）</span>}</span>
                   </button>
                 </li>
@@ -77,7 +77,7 @@ export function VersionHistoryModal({ title, currentMarkdown, load, onRestore, o
                   <p className="text-xs text-gray-500">
                     {changed === 0 ? '和当前正文完全一样' : <>和当前正文相比：<span className="text-rose-500">红色</span>是这个版本有、现在没有的；<span className="text-emerald-600">绿色</span>是现在新加的。</>}
                   </p>
-                  <button type="button" disabled={changed === 0} onClick={() => onRestore(selected)} className="flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-40">
+                  <button type="button" disabled={changed === 0} onClick={() => onRestore(selected)} className="flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 h-[30px] py-0 text-[13px] font-medium text-white hover:bg-emerald-700 disabled:opacity-40">
                     <RotateCcw className="h-4 w-4" />恢复这个版本
                   </button>
                 </div>
@@ -90,7 +90,7 @@ export function VersionHistoryModal({ title, currentMarkdown, load, onRestore, o
                   )) : <pre className="whitespace-pre-wrap text-gray-600">{selected.markdown}</pre>}
                 </div>
               </>
-            ) : <p className="m-auto text-sm text-gray-400">选择左边的一个版本查看</p>}
+            ) : <p className="m-auto text-[13px] text-gray-400">选择左边的一个版本查看</p>}
           </section>
         </div>
       </div>

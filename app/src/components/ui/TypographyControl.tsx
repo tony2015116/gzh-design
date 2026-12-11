@@ -40,7 +40,7 @@ function RangeField({ label, value, min, max, step, suffix, onChange }: RangeFie
     <label className="block">
       <span className="mb-1.5 flex items-center justify-between text-xs font-medium text-gray-600">
         <span>{label}</span>
-        <output className="rounded bg-gray-50 px-1.5 py-0.5 font-mono text-[10px] text-gray-500">
+        <output className="rounded bg-gray-50 px-1.5 py-0.5 font-mono text-[11px] text-gray-500">
           {value}{suffix}
         </output>
       </span>
@@ -70,7 +70,7 @@ export function TypographySettings({ value, onChange }: { value: TypographyConfi
           <select
             value={value.fontFamilyId}
             onChange={(event) => update('fontFamilyId', event.target.value as FontFamilyId)}
-            className="w-full rounded-lg border border-gray-200 bg-gray-50 px-2 py-2 text-xs text-gray-700 outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200"
+            className="w-full rounded-lg border border-gray-200 bg-gray-50 px-2 h-[30px] py-0 text-xs text-gray-700 outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200"
           >
             {FONT_FAMILIES.map((font) => (
               <option key={font.id} value={font.id}>{font.name}</option>
@@ -88,7 +88,7 @@ export function TypographySettings({ value, onChange }: { value: TypographyConfi
                 : Number(event.target.value) as HeadingWeight;
               update('headingWeight', nextValue);
             }}
-            className="w-full rounded-lg border border-gray-200 bg-gray-50 px-2 py-2 text-xs text-gray-700 outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200"
+            className="w-full rounded-lg border border-gray-200 bg-gray-50 px-2 h-[30px] py-0 text-xs text-gray-700 outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200"
           >
             <option value="follow-layout">跟随版式</option>
             {[500, 600, 700, 800, 900].map((weight) => (
@@ -190,7 +190,7 @@ export function TypographyControl({
         <div className="wb-control-popover absolute right-0 top-9 z-50 max-h-[calc(100vh-7rem)] w-[380px] overflow-y-auto rounded-2xl border border-gray-200 bg-white p-4 shadow-2xl shadow-gray-900/15">
           <div className="mb-4 flex items-start justify-between gap-4">
             <div>
-              <div className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
+              <div className="flex items-center gap-1.5 text-[13px] font-semibold text-gray-900">
                 <SlidersHorizontal className="h-4 w-4 text-emerald-600" />
                 文字排版
               </div>
@@ -205,7 +205,7 @@ export function TypographyControl({
                 }
                 onEmphasisChange({ styleId: 'follow-layout', color: themeColor.toUpperCase() });
               }}
-              className="flex items-center gap-1 text-[11px] font-medium text-gray-400 transition-colors hover:text-emerald-600"
+              className="-mr-1.5 flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-gray-400 transition-colors hover:bg-gray-50 hover:text-emerald-600"
             >
               <RotateCcw className="h-3 w-3" />
               恢复版式默认
@@ -224,7 +224,7 @@ export function TypographyControl({
             <button
               type="button"
               onClick={() => setSection('typography')}
-              className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
+              className={`flex h-[26px] items-center justify-center gap-1.5 rounded-lg px-3 py-0 text-xs font-semibold transition-all ${
                 section === 'typography'
                   ? 'bg-white text-gray-800 shadow-sm'
                   : 'text-gray-400 hover:text-gray-600'
@@ -236,7 +236,7 @@ export function TypographyControl({
             <button
               type="button"
               onClick={() => setSection('emphasis')}
-              className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
+              className={`flex h-[26px] items-center justify-center gap-1.5 rounded-lg px-3 py-0 text-xs font-semibold transition-all ${
                 section === 'emphasis'
                   ? 'bg-white text-gray-800 shadow-sm'
                   : 'text-gray-400 hover:text-gray-600'

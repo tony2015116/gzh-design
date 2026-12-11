@@ -41,7 +41,7 @@ export function PublishCheck({ report, onJump }: Props) {
         <span className="mt-0.5">{ICON[issue.level]}</span>
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-2">
-            <span className="text-sm font-medium text-gray-800">{issue.title}</span>
+            <span className="text-[13px] font-medium text-gray-800">{issue.title}</span>
             {issue.line && <span className="shrink-0 text-[11px] text-gray-400">第 {issue.line} 行 ›</span>}
           </span>
           {issue.detail && <span className="mt-0.5 block text-xs leading-5 text-gray-500">{issue.detail}</span>}
@@ -71,11 +71,11 @@ export function PublishCheck({ report, onJump }: Props) {
         <div data-ui-surface className="wb-control-popover absolute right-0 top-10 z-50 w-[380px] max-w-[calc(100vw-24px)] rounded-2xl border border-gray-200 bg-white p-3 shadow-2xl shadow-gray-900/15">
           <div className="flex items-center gap-2 px-2.5 pb-2 pt-1">
             <ListChecks className="h-4 w-4 text-emerald-600" />
-            <span className="text-sm font-semibold text-gray-900">发布前检查</span>
+            <span className="text-[13px] font-semibold text-gray-900">发布前检查</span>
             <span className="ml-auto text-[11px] text-gray-400">{report.stats.images} 张图 · {report.stats.externalLinks} 个外链</span>
           </div>
           {report.issues.length === 0 ? (
-            <p className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-3 text-sm text-emerald-700"><CheckCircle2 className="h-4 w-4" />没有发现问题，可以发布了。</p>
+            <p className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-3 text-[13px] text-emerald-700"><CheckCircle2 className="h-4 w-4" />没有发现问题，可以发布了。</p>
           ) : (
             <ul className="max-h-[min(460px,calc(100dvh-160px))] overflow-y-auto">
               {blocking.map(renderIssue)}

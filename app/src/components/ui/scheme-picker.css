@@ -54,7 +54,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 26px;
+  height: var(--h-icon);
   padding: 0 9px;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
@@ -121,7 +121,8 @@
 }
 .lb-mars .seg-btn {
   flex: 1;
-  padding: 4px 13px;
+  height: var(--h-icon);
+  padding: 0 13px;
   border: none;
   border-radius: calc(var(--r-sm) - 2px);
   background: transparent;
@@ -256,34 +257,43 @@
   border-radius: 999px;
   background: var(--warn-soft);
   color: var(--warn);
-  font-size: 9.5px;
+  font-size:var(--fs-xs);
 }
 
 /* 卡片左上角的小圆按钮：悬停才出现 */
 .lb-mars .scheme-acts {
   position: absolute;
-  top: 4px;
-  left: 4px;
+  top: 0;
+  left: 0;
   display: flex;
-  gap: 3px;
+  gap: 0;
   opacity: 0;
   transition: opacity var(--t-fast) var(--ease);
 }
 .lb-mars .scheme-slot:hover .scheme-acts,
 .lb-mars .scheme-acts:focus-within { opacity: 1; }
+/* 外观是 16px 的小圆钮，可点范围 24px：圆画在 ::before 上 */
 .lb-mars .scheme-act {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  width: var(--hit-min);
+  height: var(--hit-min);
   padding: 0;
   border: none;
-  border-radius: 50%;
-  background: var(--surface-2);
+  background: transparent;
   color: var(--text-3);
-  box-shadow: var(--shadow-1);
   cursor: pointer;
 }
+.lb-mars .scheme-act::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  box-shadow: var(--shadow-1);
+}
+.lb-mars .scheme-act svg { position: relative; }
 .lb-mars .scheme-act:hover:not(:disabled) { color: var(--text-1); }
 .lb-mars .scheme-act.danger:hover { color: var(--danger); }
 .lb-mars .scheme-act:disabled { opacity: 0.35; cursor: default; }

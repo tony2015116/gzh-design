@@ -92,8 +92,8 @@ export function FormatPreferenceModal({
                 <Wand2 className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-lg font-semibold text-slate-900">AI 排版偏好</h2>
-                <p className="mt-1 text-sm leading-6 text-slate-500">
+                <h2 className="text-[15px] font-semibold text-slate-900">AI 排版偏好</h2>
+                <p className="mt-1 text-[13px] leading-6 text-slate-500">
                   按你的习惯调整排版力度，不改动的项保持默认。选择会被记住。
                 </p>
               </div>
@@ -101,7 +101,7 @@ export function FormatPreferenceModal({
 
             <button
               onClick={onClose}
-              className="rounded-full p-2 text-slate-400 transition-colors hover:bg-white/70 hover:text-slate-700"
+              className="rounded-full grid h-7 w-7 place-items-center p-0 text-slate-400 transition-colors hover:bg-white/70 hover:text-slate-700"
               title="关闭"
             >
               <X className="h-4 w-4" />
@@ -115,7 +115,7 @@ export function FormatPreferenceModal({
             return (
               <div key={key} className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-sm font-medium text-slate-800">{meta.label}</div>
+                  <div className="text-[13px] font-medium text-slate-800">{meta.label}</div>
                   <div className="text-xs text-slate-400">{meta.hint}</div>
                 </div>
                 <div className="flex shrink-0 rounded-2xl bg-slate-100 p-1">
@@ -143,7 +143,7 @@ export function FormatPreferenceModal({
           <div className="border-t border-slate-200/80 pt-4">
             <div className="mb-2 flex items-center justify-between">
               <div>
-                <div className="text-sm font-medium text-slate-800">其他要求（可选）</div>
+                <div className="text-[13px] font-medium text-slate-800">其他要求（可选）</div>
                 <div className="text-xs text-slate-400">用一句话描述，比如"分割线多一点，不要卡片，标题用 emoji 开头"</div>
               </div>
               <button
@@ -165,7 +165,7 @@ export function FormatPreferenceModal({
                 setParseFeedback('');
               }}
               placeholder="不填就按上面的选项排版"
-              className="w-full resize-none rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 shadow-inner shadow-slate-100 outline-none transition-all focus:border-amber-400 focus:ring-4 focus:ring-amber-500/10"
+              className="w-full resize-none rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] text-slate-900 shadow-inner shadow-slate-100 outline-none transition-all focus:border-amber-400 focus:ring-4 focus:ring-amber-500/10"
             />
             <div className="mt-1 flex justify-between gap-3 text-xs">
               <span className="text-amber-700">{parseFeedback}</span>
@@ -182,7 +182,7 @@ export function FormatPreferenceModal({
               setParseFeedback('');
             }}
             disabled={isDefault}
-            className="inline-flex items-center gap-1.5 text-sm text-slate-500 transition-colors hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 text-[13px] text-slate-500 transition-colors hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             恢复默认
@@ -190,13 +190,13 @@ export function FormatPreferenceModal({
           <div className="flex items-center gap-3">
             <button
               onClick={onClose}
-              className="rounded-2xl px-4 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-white hover:text-slate-900"
+              className="rounded-2xl px-4 h-[34px] py-0 text-[13px] font-medium text-slate-600 transition-colors hover:bg-white hover:text-slate-900"
             >
               取消
             </button>
             <button
               onClick={onConfirm}
-              className="inline-flex items-center gap-2 rounded-2xl bg-amber-500 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-amber-600"
+              className="inline-flex items-center gap-2 rounded-2xl bg-amber-500 px-5 h-[34px] py-0 text-[13px] font-medium text-white transition-colors hover:bg-amber-600"
             >
               <Wand2 className="h-4 w-4" />
               开始排版

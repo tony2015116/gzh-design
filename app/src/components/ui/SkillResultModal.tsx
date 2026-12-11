@@ -49,20 +49,20 @@ export function SkillResultModal({ title, output, feedback, onInsert, onClose }:
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-sky-600 text-white"><Sparkles className="h-5 w-5" /></div>
             <div>
-              <h2 id="skill-result-title" className="text-lg font-semibold text-slate-900">{title}</h2>
+              <h2 id="skill-result-title" className="text-[15px] font-semibold text-slate-900">{title}</h2>
               <p className="mt-1 text-xs text-slate-500">挑选需要的内容复制使用；代码块里的组件可以直接插入正文。</p>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="关闭">
+          <button type="button" onClick={onClose} className="rounded-full grid h-7 w-7 place-items-center p-0 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="关闭">
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5 text-sm leading-7 text-slate-700">
+        <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5 text-[13px] leading-7 text-slate-700">
           {segments.map((segment, index) => segment.kind === 'markdown' ? (
             <div
               key={index}
-              className="[&_blockquote]:my-2 [&_blockquote]:border-l-4 [&_blockquote]:border-sky-200 [&_blockquote]:pl-3 [&_blockquote]:font-medium [&_blockquote]:text-slate-900 [&_h2]:mb-2 [&_h2]:mt-5 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-slate-900 [&_h3]:mt-4 [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-1.5 [&_strong]:text-slate-900 [&_ul]:list-disc [&_ul]:pl-5"
+              className="[&_blockquote]:my-2 [&_blockquote]:border-l-4 [&_blockquote]:border-sky-200 [&_blockquote]:pl-3 [&_blockquote]:font-medium [&_blockquote]:text-slate-900 [&_h2]:mb-2 [&_h2]:mt-5 [&_h2]:text-[13px] [&_h2]:font-semibold [&_h2]:text-slate-900 [&_h3]:mt-4 [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-1.5 [&_strong]:text-slate-900 [&_ul]:list-disc [&_ul]:pl-5"
               dangerouslySetInnerHTML={{ __html: resultMarkdown.render(segment.text) }}
             />
           ) : (
@@ -84,7 +84,7 @@ export function SkillResultModal({ title, output, feedback, onInsert, onClose }:
         {feedback && <div className="border-t border-slate-200 px-6 py-3">{feedback}</div>}
         <div className="flex items-center justify-end gap-2 border-t border-slate-200 px-6 py-4">
           <CopyButton text={output} label="复制全部" />
-          <button type="button" onClick={onClose} className="rounded-full bg-slate-900 px-4 py-1.5 text-xs font-medium text-white hover:bg-slate-700">完成</button>
+          <button type="button" onClick={onClose} className="rounded-full bg-slate-900 px-4 h-[30px] py-0 text-xs font-medium text-white hover:bg-slate-700">完成</button>
         </div>
       </div>
     </div>
