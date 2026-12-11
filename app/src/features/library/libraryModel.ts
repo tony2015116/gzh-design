@@ -4,8 +4,16 @@ export interface ArticleMeta {
   author?: string;
   /** 公众号摘要，留空时公众号取正文前 54 字 */
   digest?: string;
-  /** 封面图地址（正文里的某张图，或单独上传的） */
+  /** 封面图地址（正文里的某张图，或单独上传的：传到 PicGo 图床的链接，图床没连上时是本机 data: 图片） */
   cover?: string;
+  /** 封面是单独上传的（不是正文里的图），正文改了也保留 */
+  coverUploaded?: boolean;
+  /** 封面在公众号永久素材库里的 media_id，封面没换就复用，不再重复上传 */
+  coverMediaId?: string;
+  /** 那个素材对应的封面（coverKey），用来判断封面换没换 */
+  coverMediaKey?: string;
+  /** 那个素材属于哪个公众号 */
+  coverMediaAppId?: string;
   /** 「阅读原文」链接 */
   sourceUrl?: string;
   openComment?: boolean;

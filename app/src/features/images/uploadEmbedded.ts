@@ -52,3 +52,33 @@ export async function uploadEmbeddedImages(
   }
   return { markdown: current, uploaded, failed };
 }
+
+/**
+ * 本机 images/ 文件夹里的图片（从链接导入时存的）批量传到 PicGo 图床，换成公开链接。
+ * 读文件和上传都由调用方注入，便于测试。文件本身留在 images/ 里，不删。
+ */
+export async function uploadLocalImages(
+  markdown: string,
+  isLocal: (src: string) => boolean,
+  read: (src: string) => Promise<Blob>,
+  upload: (blob: Blob) => Promise<string>,
+  onProgress?: (done: number, total: number) => void,
+): Promise<UploadEmbeddedResult> {
+  const sources = [...new Set(findArticleImages(markdown).map((image) => image.src).filter(isLocal))];
+  const mapped = new Map<string, string>();
+  const failed: string[] = [];
+  for (let index = 0; index < sources.length; index++) {
+    onProgress?.(index, sources.length);
+    try {
+      mapped.set(sources[index], await upload(await read(sources[index])));
+    } catch (error) {
+      failed.push(`「${sources[index]}」：${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  onProgress?.(sources.length, sources.length);
+  let current = markdown;
+  for (const image of findArticleImages(current).filter((item) => mapped.has(item.src)).reverse()) {
+    current = replaceArticleImage(current, image, mapped.get(image.src)!);
+  }
+  return { markdown: current, uploaded: mapped.size, failed };
+}

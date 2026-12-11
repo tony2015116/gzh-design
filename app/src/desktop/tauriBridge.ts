@@ -17,6 +17,7 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { checkImageFile, createWechatClient, fetchEgressIp, fetchImageBytes, fetchPageHtml } from '../../desktop/wechat-core.mjs';
 import type { DesktopWebBridge, WechatBridge, WechatCredentialsInfo } from '../services/wechatDraft';
 import type { AgentBridge, AgentInfo, AgentModelList, AgentRawEvent } from '../features/agent/agentBridge';
+import type { ImagesInfo, LocalImagesBridge } from '../features/images/localImages';
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string; code?: number };
 
@@ -127,7 +128,23 @@ function createBridges(fetchImpl: typeof window.fetch, apiBase: string) {
   const web: DesktopWebBridge = {
     fetchPage: (url) => settle(() => fetchPageHtml(fetchImpl, url)),
   };
-  return { wechat, web, agent: createAgentBridge() };
+  return { wechat, web, agent: createAgentBridge(), images: createImagesBridge() };
+}
+
+/** 本机 images/ 文件夹：命令在 src-tauri/src/images.rs；图片内容走原始字节，不经过 JSON */
+function createImagesBridge(): LocalImagesBridge {
+  return {
+    info: () => settle(() => invoke<ImagesInfo>('images_info')),
+    list: () => settle(() => invoke<string[]>('images_list')),
+    write: (name, bytes) => settle(() => invoke<string>('images_write', bytes, { headers: { 'x-file-name': encodeURIComponent(name) } })),
+    read: (name) => settle(async () => {
+      const buffer = await invoke<ArrayBuffer>('images_read', { name });
+      return { bytes: new Uint8Array(buffer), mime: '' };
+    }),
+    chooseDir: () => settle(() => invoke<ImagesInfo | null>('images_choose_dir')),
+    resetDir: () => settle(() => invoke<ImagesInfo>('images_reset_dir')),
+    openDir: () => settle(() => invoke<void>('images_open_dir')),
+  };
 }
 
 /** 本机 agent：命令在 src-tauri/src/agent.rs，输出通过 agent:event 事件推过来 */

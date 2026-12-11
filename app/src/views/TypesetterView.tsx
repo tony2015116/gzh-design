@@ -35,6 +35,7 @@ import { GalleryPanel } from '../features/gallery/GalleryPanel';
 import { ImportArticleModal, type PendingArticleImport } from '../components/ui/ImportArticleModal';
 import { ImportUrlDialog } from '../features/import/ImportUrlDialog';
 import { SniffSchemeDialog } from '../features/import/SniffSchemeDialog';
+import { sniffScheme, type SniffResult } from '../features/import/schemeSniff';
 import { CommandPalette } from '../features/commands/CommandPalette';
 import type { Command } from '../features/commands/commands';
 import { shortcutHint, useShortcuts } from '../features/commands/shortcuts';
@@ -57,6 +58,7 @@ import { Preview } from '../components/preview/Preview';
 import { createScrollSync, type ScrollSyncController } from '../features/layout/scrollSync';
 import { waitForPreviewSettled } from '../components/preview/previewSync';
 import { buildWechatCopyRoot, copyWechatArticle } from '../core/wechatExport';
+import { inlineLocalImages } from '../features/images/localImages';
 import { CheatsheetModal } from '../components/ui/CheatsheetModal';
 import { HeaderMenu } from '../components/ui/HeaderMenu';
 import { previewMinWidth, useElementWidth, useSplitPane } from '../features/layout/splitPane';
@@ -141,6 +143,8 @@ function TypesetterView() {
   const [showHistory, setShowHistory] = useState(false);
   const [showDraftPush, setShowDraftPush] = useState(false);
   const [showDraftBox, setShowDraftBox] = useState(false);
+  /** 从推送窗口去「设置 → 公众号」填凭据：设置关掉后回到推送窗口（同火星编辑器） */
+  const [returnToPush, setReturnToPush] = useState(false);
   const [showGallery, setShowGallery] = useState(false);
   const [showAgent, setShowAgent] = useState(false);
   const [agentSkillRequest, setAgentSkillRequest] = useState<{ id: string; nonce: number } | null>(null);
@@ -519,6 +523,34 @@ function TypesetterView() {
   const handleEditorScroll = () => scrollSyncRef.current?.onEditorScroll();
   const handlePreviewScroll = () => scrollSyncRef.current?.onPreviewScroll();
 
+  const openWechatSettings = (backToPush: boolean) => {
+    setShowDraftPush(false);
+    setReturnToPush(backToPush);
+    settings.setSettingsTab('wechat');
+    settings.setShowSettings(true);
+  };
+  useEffect(() => {
+    if (returnToPush && !settings.showSettings) {
+      setReturnToPush(false);
+      setShowDraftPush(true);
+    }
+  }, [returnToPush, settings.showSettings]);
+
+  /** 读出来的排版存成「我的方案」并套用（从文章生成方案、从链接导入时顺带扒都用这个） */
+  const saveSniffedScheme = (result: SniffResult) => {
+    const selection = result.selection;
+    const scheme = createCustomStyleScheme(`仿·${result.title.slice(0, 14)}`, selection, {
+      paper: selection.layoutId === 'dark' ? '#0F172A' : '#FFFFFF',
+      ink: selection.layoutId === 'dark' ? '#E2E8F0' : '#1F2937',
+      accent: (getTheme(selection.themeId) || DEFAULT_THEME).primary,
+      soft: selection.emphasis.color,
+    });
+    scheme.description = '从公众号文章读出的排版';
+    updateCustomStyleSchemes((current) => [scheme, ...current]);
+    handleApplyStyleScheme(scheme);
+    return scheme;
+  };
+
   const handleCopy = async () => {
     const element = document.getElementById('wechat-article-preview');
     if (!element) {
@@ -526,7 +558,12 @@ function TypesetterView() {
       return;
     }
     await waitForPreviewSettled(element);
-    const { root, issues } = buildWechatCopyRoot(element);
+    const built = buildWechatCopyRoot(element);
+    const { root } = built;
+    let { issues } = built;
+    // 本机 images/ 里的图：复制前换成内嵌图片，粘贴出去才看得到
+    const local = await inlineLocalImages(root);
+    if (local.inlined && !local.failed) issues = issues.filter((issue) => issue.rule !== 'local-image-source');
     if (issues.length) console.warn('[公众号兼容检查]', issues);
     const method = await copyWechatArticle(root);
     if (method === 'failed') {
@@ -1052,37 +1089,43 @@ function TypesetterView() {
           onClose={() => setShowSniff(false)}
           onSave={(result) => {
             setShowSniff(false);
-            const selection = result.selection;
-            const scheme = createCustomStyleScheme(`仿·${result.title.slice(0, 14)}`, selection, {
-              paper: selection.layoutId === 'dark' ? '#0F172A' : '#FFFFFF',
-              ink: selection.layoutId === 'dark' ? '#E2E8F0' : '#1F2937',
-              accent: (getTheme(selection.themeId) || DEFAULT_THEME).primary,
-              soft: selection.emphasis.color,
-            });
-            scheme.description = '从公众号文章读出的排版';
-            updateCustomStyleSchemes((current) => [scheme, ...current]);
-            handleApplyStyleScheme(scheme);
+            const scheme = saveSniffedScheme(result);
             pushToast('success', '方案已生成并套用', `“${scheme.name}”已加入我的方案，可以继续微调后保存。`);
           }}
         />
       )}
       {showUrlImport && (
         <ImportUrlDialog
+          target={urlImportTarget ? { kind: 'new', folder: folderState.folders.find((folder) => folder.id === urlImportTarget.folderId)?.name } : { kind: 'current' }}
           onClose={() => { setShowUrlImport(false); setUrlImportTarget(null); }}
-          onImported={(result) => {
+          onImported={(result, { sniff }) => {
             setShowUrlImport(false);
             const target = urlImportTarget;
             setUrlImportTarget(null);
+            // 图片和排版是两件独立的事：哪件没成都不影响草稿本身
+            const notes: string[] = [];
+            const { mode, saved, missed, firstError } = result.images;
+            if (saved) notes.push(mode === 'local' ? `${saved} 张图存进了本机 images 文件夹` : `${saved} 张图传到了 PicGo 图床`);
+            if (sniff && result.doc) {
+              try {
+                notes.push(`排版扒成了方案「${saveSniffedScheme(sniffScheme(result.doc, currentStyleSelection)).name}」`);
+              } catch (error) {
+                notes.push(`排版没扒到：${error instanceof Error ? error.message : String(error)}`);
+              }
+            }
             if (target) {
               void libraryAction(async () => {
                 showArticle(await library.create(result.markdown, target.folderId));
                 if (target.folderId) folderState.setExpanded(target.folderId, true);
                 closeSidebarIfOverlay();
-                pushToast('success', '已导入为新文章', result.title);
+                pushToast('success', `已导入「${result.title}」`, notes.join('；'));
               }, '导入失败');
-            } else handleExternalImport(result.title, result.markdown, 'url');
-            if (!result.images.skipped && result.images.failed) {
-              pushToast('error', `${result.images.failed} 张图片没有传到 PicGo 图床`, `这些图片保留了原地址。${result.images.firstError ?? ''}`);
+            } else {
+              handleExternalImport(result.title, result.markdown, 'url');
+              if (notes.length) pushToast('info', '已抓取正文', notes.join('；'));
+            }
+            if (missed) {
+              pushToast('error', `${missed} 张图片没${mode === 'local' ? '存下来' : '传到 PicGo 图床'}`, `正文里还是原地址。${firstError ?? ''}`);
             }
           }}
         />
@@ -1101,12 +1144,14 @@ function TypesetterView() {
           onSaveMeta={(patch) => void library.updateMeta(patch).catch(() => undefined)}
           onClose={() => setShowDraftPush(false)}
           onPushed={() => writerProfile.learnFromEdits(latestMarkdown.current)}
+          onOpenSettings={() => openWechatSettings(true)}
+          onOpenDraftBox={() => { setShowDraftPush(false); setShowDraftBox(true); }}
         />
       )}
       {showDraftBox && (
         <DraftBoxModal
           onClose={() => setShowDraftBox(false)}
-          onOpenSettings={() => { setShowDraftBox(false); setShowDraftPush(true); }}
+          onOpenSettings={() => { setShowDraftBox(false); openWechatSettings(false); }}
           onOverwrite={(mediaId, appId) => void libraryAction(async () => {
             // 推送窗口默认覆盖「上次推送的那篇」：把它指向选中的草稿再打开
             await library.updateMeta({ draftMediaId: mediaId, draftAppId: appId });

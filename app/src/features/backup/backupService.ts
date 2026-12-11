@@ -2,7 +2,26 @@
 import { exportLibrary, importLibrary, listArticles } from '../library/libraryStore';
 import { draftKeys } from '../../services/draftScope';
 import { saveFile } from '../../services/saveFile';
-import { backupFileName, buildBackup, parseBackup, planImport, type BackupFile, type ImportMode, type ImportPlan } from './backup';
+import { backupFileName, buildBackup, parseBackup, planImport, referencedImageNames, type BackupFile, type ImportMode, type ImportPlan } from './backup';
+import { getLocalImagesBridge, listLocalImages } from '../images/localImages';
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+/** 正文用到的本机 images/ 图片（桌面版）；读不到的跳过，不拦住备份 */
+async function readReferencedImages(names: string[]): Promise<Record<string, string>> {
+  const bridge = getLocalImagesBridge();
+  const images: Record<string, string> = {};
+  if (!bridge) return images;
+  for (const name of names) {
+    const result = await bridge.read(name).catch(() => null);
+    if (result?.ok) images[name] = toBase64(result.data.bytes instanceof Uint8Array ? result.data.bytes : new Uint8Array(result.data.bytes));
+  }
+  return images;
+}
 
 function readStorage(): Record<string, string> {
   const entries: Record<string, string> = {};
@@ -16,12 +35,13 @@ function readStorage(): Record<string, string> {
 }
 
 /** 导出全部数据并下载，返回统计 */
-export async function exportAllData(includeSecrets: boolean): Promise<{ articles: number; versions: number; settings: number; bytes: number } | null> {
+export async function exportAllData(includeSecrets: boolean): Promise<{ articles: number; versions: number; settings: number; images: number; bytes: number } | null> {
   const { articles, versions } = await exportLibrary();
-  const backup = buildBackup({ articles, versions, storage: readStorage() }, { includeSecrets });
+  const images = await readReferencedImages(referencedImageNames(articles, versions));
+  const backup = buildBackup({ articles, versions, storage: readStorage(), images }, { includeSecrets });
   const text = JSON.stringify(backup);
   if (await saveFile(text, backupFileName(), 'application/json;charset=utf-8') === 'cancelled') return null;
-  return { articles: articles.length, versions: versions.length, settings: Object.keys(backup.storage).length, bytes: new Blob([text]).size };
+  return { articles: articles.length, versions: versions.length, settings: Object.keys(backup.storage).length, images: Object.keys(images).length, bytes: new Blob([text]).size };
 }
 
 export async function readBackupFile(file: File): Promise<BackupFile> {
@@ -39,6 +59,16 @@ export async function previewImport(backup: BackupFile, mode: ImportMode): Promi
  */
 export async function applyImport(plan: ImportPlan): Promise<void> {
   await importLibrary(plan.articles, plan.versions, plan.clearLibrary);
+  // 本机 images/ 图片写回去；已有同名文件的不覆盖（多半就是同一张）
+  const bridge = getLocalImagesBridge();
+  if (bridge && Object.keys(plan.images).length) {
+    const existing = new Set((await listLocalImages(bridge).catch(() => [] as string[])).map((name) => name.toLowerCase()));
+    for (const [name, base64] of Object.entries(plan.images)) {
+      if (existing.has(name.toLowerCase())) continue;
+      const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+      await bridge.write(name, bytes).catch(() => undefined);
+    }
+  }
   try {
     for (const [key, value] of Object.entries(plan.storage)) localStorage.setItem(key, value);
   } catch {

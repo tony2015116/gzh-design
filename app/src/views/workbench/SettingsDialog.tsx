@@ -2,6 +2,7 @@
 import { ApiConnectionTest } from '../../components/ui/ApiConnectionTest';
 import { UiSkinControl } from '../../components/workbench/UiSkinControl';
 import { PicgoSettings } from '../../components/ui/ImageHostSettings';
+import { ImagesFolderSettings } from '../../features/images/ImagesFolderSettings';
 import { WechatCredentialsForm } from '../../features/publish/WechatCredentialsForm';
 import type { WorkbenchSettings } from './useWorkbenchSettings';
 import { DataBackupPanel } from '../../features/backup/DataBackupPanel';
@@ -126,6 +127,7 @@ export function SettingsDialog({ settings }: { settings: WorkbenchSettings }) {
         {settingsTab === 'cdn' && (
           <div className="mb-4">
             <PicgoSettings value={picgoConfig} onChange={setPicgoConfig} />
+            <ImagesFolderSettings />
           </div>
         )}
 

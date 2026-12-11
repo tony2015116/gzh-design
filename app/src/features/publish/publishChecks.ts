@@ -86,11 +86,13 @@ export function countChars(markdown: string): number {
   return plainText(markdown).replace(/\s/g, '').length;
 }
 
-type ImageKind = 'embedded' | 'remote-http' | 'remote-https' | 'local' | 'demo';
+type ImageKind = 'embedded' | 'remote-http' | 'remote-https' | 'local' | 'workspace' | 'demo';
 function imageKind(src: string): ImageKind {
   // 软件自带的示例图（演示文章里用），不算用户的本机图片
   if (/^\/syntax-demo-[\w-]+\.svg$/.test(src)) return 'demo';
   if (/^data:/i.test(src)) return 'embedded';
+  // 从链接导入时存进本机 images/ 文件夹的图（桌面版）
+  if (/^(?:\.\/)?images\/[^/\\?#]+$/.test(src.trim())) return 'workspace';
   if (/^https:\/\//i.test(src)) return 'remote-https';
   if (/^http:\/\//i.test(src)) return 'remote-http';
   return 'local';
@@ -132,9 +134,13 @@ export function runPublishChecks(markdown: string, meta: PublishMeta = {}): Publ
   const byKind = (kind: ImageKind) => images.filter((image) => imageKind(image.src) === kind);
   const embedded = byKind('embedded');
   const local = byKind('local');
+  const workspace = byKind('workspace');
   const insecure = byKind('remote-http');
   if (local.length) {
     issues.push({ id: 'image-local', level: 'error', title: `${local.length} 张图片是本机地址`, detail: '公众号读不到本机文件。请换成网络图片，或者在「文章图片」里更换链接。', line: local[0].line });
+  }
+  if (workspace.length) {
+    issues.push({ id: 'image-workspace', level: 'warning', title: `${workspace.length} 张图片存在本机 images 文件夹`, detail: '推送到草稿箱会自动上传；复制时会带成内嵌图片，粘贴后如果公众号后台没显示，在「文章图片」里一键传到 PicGo。', line: workspace[0].line });
   }
   if (embedded.length) {
     issues.push({ id: 'image-embedded', level: 'warning', title: `${embedded.length} 张图片嵌在正文里（Base64）`, detail: '复制粘贴到公众号时可能不显示。打开 PicGo 后在「文章图片」里一键上传；推送到草稿箱会自动上传，不受影响。', line: embedded[0].line });

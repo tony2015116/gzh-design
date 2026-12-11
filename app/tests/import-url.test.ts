@@ -25,7 +25,7 @@ test('a WeChat article becomes clean Markdown with real image URLs', () => {
   assert.equal(article.title, '三个让排版更好看的习惯');
   assert.equal(article.via, 'wechat');
   const md = article.markdown;
-  assert.ok(md.startsWith('# 三个让排版更好看的习惯\n\n> 来源：萝卜写作\n\n'));
+  assert.ok(md.startsWith('# 三个让排版更好看的习惯\n\n> 来源：[mp.weixin.qq.com](https://mp.weixin.qq.com/s/abc) · 萝卜写作\n\n'));
   assert.match(md, /## 一、留白/);
   assert.match(md, /段落\*\*重点\*\*内容。/);
   assert.match(md, /!\[示意图\]\(https:\/\/mmbiz\.qpic\.cn\/a\/640\?wx_fmt=png\)/, '用 data-src，不用占位的 src');
@@ -39,6 +39,7 @@ test('a WeChat article becomes clean Markdown with real image URLs', () => {
 test('verification pages and missing bodies give actionable errors', () => {
   assert.throws(() => extractWechatArticle(doc('<html><head><title>环境异常</title></head><body>完成验证后即可继续访问</body></html>'), 'u'), /环境异常/);
   assert.throws(() => extractWechatArticle(doc('<html><body><p>已删除</p></body></html>'), 'u'), /没有找到正文/);
+  assert.throws(() => extractWechatArticle(doc('<html><body><p>该内容已被发布者删除</p></body></html>'), 'u'), /被发布者删除/);
 });
 
 test('URLs are normalized and WeChat articles recognized', () => {
@@ -51,13 +52,12 @@ test('URLs are normalized and WeChat articles recognized', () => {
   assert.ok(!isWechatArticle('https://example.com/s/abc'));
 });
 
-test('reader responses get a title heading unless they already start with one', () => {
-  const plain = parseReaderResponse({ code: 200, data: { title: '博客标题', content: '正文\n\n\n\n第二段', url: 'https://b.example/p' } }, 'x');
-  assert.equal(plain.markdown, '# 博客标题\n\n正文\n\n第二段\n');
-  assert.equal(plain.url, 'https://b.example/p');
-  const headed = parseReaderResponse({ data: { title: 't', content: '# 自带标题\n\n正文' } }, 'x');
-  assert.ok(headed.markdown.startsWith('# 自带标题'));
+test('reader responses: title, credit line, tidied body; dead pages are refused', () => {
+  const plain = parseReaderResponse({ code: 200, data: { title: '博客标题', content: '# 博客标题\n\n正文\n\n\n\n![Image 3: 图注](https://b.example/a.png)\n\n[![x](https://b.example/b.png)](https://b.example/big.png)\n\n[¶](#sec)', url: 'https://www.b.example/p', publishedTime: '2026-11-02T08:00:00Z' } }, 'x');
+  assert.equal(plain.markdown, '# 博客标题\n\n> 来源：[b.example](https://www.b.example/p) · 2026-11-02\n\n正文\n\n![图注](https://b.example/a.png)\n\n![x](https://b.example/b.png)\n');
+  assert.equal(plain.url, 'https://www.b.example/p');
   assert.throws(() => parseReaderResponse({ data: { content: '' }, readableMessage: '需要登录' }, 'x'), /需要登录/);
+  assert.throws(() => parseReaderResponse({ data: { title: '404', content: 'Not found', httpStatus: 404 } }, 'x'), /404/);
 });
 
 test('images are re-hosted once each; failures keep their original address', async () => {
