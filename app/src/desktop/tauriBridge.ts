@@ -1,10 +1,8 @@
 /**
- * Tauri 版桌面端的页面侧桥接：在 Tauri 里运行时，装上和 Electron 版 preload 一样的 window.gzhDesktop，
- * 工作台其余代码不需要知道自己跑在哪个桌面框架里。
+ * 桌面版（Tauri）的页面侧桥接：装上 window.gzhDesktop，工作台其余代码通过它用到本机能力；网页版没有它。
  *
- * 和 Electron 版的对应关系：
- * - 不受跨域限制的请求：Electron 在网络层补 CORS 头（desktop/cors.cjs）；这里接管 fetch，
- *   跨域的 http(s) 请求改由 Rust 发（tauri-plugin-http），流式响应（AI 打字效果）照常。
+ * - 不受跨域限制的请求：接管 fetch，跨域的 http(s) 请求改由 Rust 发（tauri-plugin-http），
+ *   流式响应（AI 打字效果）照常。
  * - 公众号接口：同一份 desktop/wechat-core.mjs。AppSecret 留在 Rust（系统凭据管理器），
  *   换 access_token 也在 Rust 里做（wechat_stable_token），页面拿不到 AppSecret。
  * - 外部链接：用系统浏览器打开（tauri-plugin-opener）。
@@ -18,12 +16,13 @@ import { checkImageFile, createWechatClient, fetchEgressIp, fetchImageBytes, fet
 import type { DesktopWebBridge, WechatBridge, WechatCredentialsInfo } from '../services/wechatDraft';
 import type { AgentBridge, AgentInfo, AgentModelList, AgentRawEvent } from '../features/agent/agentBridge';
 import type { ImagesInfo, LocalImagesBridge } from '../features/images/localImages';
+import type { WorkspaceBridge, WorkspaceData, WorkspaceFile, WriteResult } from '../features/workspace/workspaceModel';
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string; code?: number };
 
 export const isTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-/** 和 Electron 的 ipcMain.handle 一样，统一成 { ok, data } / { ok: false, error } */
+/** 统一成 { ok, data } / { ok: false, error } */
 async function settle<T>(job: () => Promise<T>): Promise<Result<T>> {
   try {
     return { ok: true, data: await job() };
@@ -128,7 +127,34 @@ function createBridges(fetchImpl: typeof window.fetch, apiBase: string) {
   const web: DesktopWebBridge = {
     fetchPage: (url) => settle(() => fetchPageHtml(fetchImpl, url)),
   };
-  return { wechat, web, agent: createAgentBridge(), images: createImagesBridge() };
+  return { wechat, web, agent: createAgentBridge(), images: createImagesBridge(), workspace: createWorkspaceBridge() };
+}
+
+/** 工作区（文章就是硬盘上的 .md 文件）：命令在 src-tauri/src/workspace.rs；参数名要和 Rust 一致 */
+function createWorkspaceBridge(): WorkspaceBridge {
+  let unlisten: (() => void) | null = null;
+  return {
+    recall: () => settle(() => invoke<string | null>('ws_recall')),
+    pick: () => settle(() => invoke<string | null>('ws_pick')),
+    open: (dir) => settle(() => invoke<WorkspaceData>('ws_open', { dir })),
+    load: (dir) => settle(() => invoke<WorkspaceData>('ws_load', { dir })),
+    read: (dir, path) => settle(() => invoke<WorkspaceFile>('ws_read', { dir, path })),
+    write: (dir, path, content, baseUpdatedAt) => settle(() => invoke<WriteResult>('ws_write', { dir, path, content, baseUpdatedAt })),
+    create: (dir, parent, name, content) => settle(() => invoke<{ path: string; updatedAt: number }>('ws_create', { dir, parent, name, content })),
+    mkdir: (dir, parent, name) => settle(() => invoke<string>('ws_mkdir', { dir, parent, name })),
+    rename: (dir, path, name) => settle(() => invoke<string>('ws_rename', { dir, path, name })),
+    move: (dir, path, toParent) => settle(() => invoke<string>('ws_move', { dir, path, toParent })),
+    trash: (dir, path) => settle(() => invoke<boolean>('ws_trash', { dir, path })),
+    reveal: (dir, path) => settle(() => invoke<void>('ws_reveal', { dir, path })),
+    watch: (dir, onChange) => settle(async () => {
+      unlisten?.();
+      unlisten = await listen<string[]>('workspace:changed', (event) => onChange(event.payload));
+      await invoke<void>('ws_watch', { dir });
+    }),
+    dataRead: (dir, key) => settle(() => invoke<string | null>('ws_data_read', { dir, key })),
+    dataWrite: (dir, key, json) => settle(() => invoke<void>('ws_data_write', { dir, key, json })),
+    migrateImages: (dir) => settle(() => invoke<number>('ws_migrate_images', { dir })),
+  };
 }
 
 /** 本机 images/ 文件夹：命令在 src-tauri/src/images.rs；图片内容走原始字节，不经过 JSON */

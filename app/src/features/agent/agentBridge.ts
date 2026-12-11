@@ -1,6 +1,6 @@
 /**
  * 本机命令行 agent（claude / codex）的页面侧接口。
- * Electron 版由 desktop/preload.cjs 提供，Tauri 版由 src/desktop/tauriBridge.ts 提供，网页版没有。
+ * 桌面版由 src/desktop/tauriBridge.ts 提供（Rust 端在 src-tauri/src/agent.rs），网页版没有。
  */
 type Result<T> = { ok: true; data: T } | { ok: false; error: string; code?: number };
 

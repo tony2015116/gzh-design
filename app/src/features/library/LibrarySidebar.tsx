@@ -41,12 +41,14 @@ interface Props {
   onOpen: (id: string) => void;
   onCreate: (folderId?: string) => void;
   /** 新建文件夹，返回新文件夹（马上进入重命名） */
-  onCreateFolder: (parentId?: string) => Folder;
+  onCreateFolder: (parentId?: string) => Folder | Promise<Folder>;
   onImportUrl: (folderId?: string) => void;
   onRename: (id: string, title: string) => void;
   onRenameFolder: (id: string, name: string) => void;
   onDuplicate: (id: string) => void;
   onDownload: (article: Article) => void;
+  /** 工作区（文章存在硬盘上的文件夹里）：底部显示文件夹，右键菜单可以在资源管理器里显示 */
+  workspace?: { name: string; path: string; onOpenFolder: () => void; onSwitch: () => void; onReveal: (id: string) => void };
   onDelete: (id: string) => void;
   onDeleteFolder: (id: string) => void;
   onMoveArticle: (id: string, folderId: string | undefined) => void;
@@ -131,9 +133,10 @@ export function LibrarySidebar(props: Props) {
     else if (renameDraft.trim()) props.onRenameFolder(renaming.id, renameDraft.trim());
     setRenaming(null);
   };
-  const newFolder = (parentId?: string) => {
+  const newFolder = async (parentId?: string) => {
     setMenu(null);
-    const folder = props.onCreateFolder(parentId);
+    let folder: Folder;
+    try { folder = await props.onCreateFolder(parentId); } catch { return; }
     if (parentId) props.onToggleFolder(parentId, true);
     setRenaming({ kind: 'folder', id: folder.id });
     setRenameDraft(folder.name);
@@ -248,10 +251,12 @@ export function LibrarySidebar(props: Props) {
       menuItem('rename', <Pencil size={15} />, '重命名', () => startRename(target), { hint: 'F2' }),
       menuItem('move', <FolderInput size={15} />, '移到…', () => setMoving(true), { keepOpen: true }),
       menuItem('dup', <Copy size={15} />, '复制一份', () => props.onDuplicate(article.id)),
-      menuItem('download', <Download size={15} />, '下载 .md 文件', () => props.onDownload(article)),
+      props.workspace
+        ? menuItem('reveal', <FolderOpen size={15} />, '在资源管理器中显示', () => props.workspace?.onReveal(article.id))
+        : menuItem('download', <Download size={15} />, '下载 .md 文件', () => props.onDownload(article)),
       <div key="d1" className="lib-menu-divider" />,
       confirmDelete
-        ? menuItem('delete', <Trash2 size={15} />, '确认删除？连同历史版本，不能恢复', () => props.onDelete(article.id), { danger: true })
+        ? menuItem('delete', <Trash2 size={15} />, props.workspace ? '确认删除？文件会放进回收站' : '确认删除？连同历史版本，不能恢复', () => props.onDelete(article.id), { danger: true })
         : menuItem('delete', <Trash2 size={15} />, '删除', () => setConfirmDelete(true), { danger: true, keepOpen: true }),
     ];
   };
@@ -448,7 +453,16 @@ export function LibrarySidebar(props: Props) {
         )}
       </ul>
 
-      <footer className="lib-foot">都保存在这台电脑上 · 拖动可以放进文件夹</footer>
+      {props.workspace ? (
+        <footer className="lib-foot lib-foot-workspace">
+          <button type="button" className="lib-foot-folder" title={`打开工作区文件夹：${props.workspace.path}`} onClick={props.workspace.onOpenFolder}>
+            <FolderOpen size={13} /><span>{props.workspace.name}</span>
+          </button>
+          <button type="button" className="lib-foot-switch" title="换一个工作区文件夹" onClick={props.workspace.onSwitch}>换…</button>
+        </footer>
+      ) : (
+        <footer className="lib-foot">都保存在这台电脑上 · 拖动可以放进文件夹</footer>
+      )}
 
       {menu && createPortal(
         <div

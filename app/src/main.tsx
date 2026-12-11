@@ -23,7 +23,7 @@ window.addEventListener('error', (event) => showStartupError(event.error ?? even
 window.addEventListener('unhandledrejection', (event) => showStartupError(event.reason))
 
 async function bootstrap() {
-  // Tauri 桌面端：先装好 window.gzhDesktop 和不受跨域限制的 fetch，再渲染（网页版和 Electron 版不加载这部分代码）。
+  // Tauri 桌面端：先装好 window.gzhDesktop 和不受跨域限制的 fetch，再渲染（网页版不加载这部分代码）。
   // 桥接装不上也照样渲染：编辑、排版、复制这些核心功能不依赖它。
   if ('__TAURI_INTERNALS__' in window) {
     try {

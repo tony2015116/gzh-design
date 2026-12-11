@@ -1,5 +1,5 @@
 /** 备份与恢复的实际读写：IndexedDB + localStorage。规则在 backup.ts。 */
-import { exportLibrary, importLibrary, listArticles } from '../library/libraryStore';
+import { exportLibrary, importLibrary, listArticles } from '../library/libraryBackend';
 import { draftKeys } from '../../services/draftScope';
 import { saveFile } from '../../services/saveFile';
 import { backupFileName, buildBackup, parseBackup, planImport, referencedImageNames, type BackupFile, type ImportMode, type ImportPlan } from './backup';

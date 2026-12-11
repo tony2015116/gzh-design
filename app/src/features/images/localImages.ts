@@ -20,6 +20,8 @@ export interface ImagesInfo {
   dir: string;
   /** 用户自己选的位置（不是默认的应用数据目录） */
   custom: boolean;
+  /** 在工作区里（跟着工作区走，不能单独改位置） */
+  workspace?: boolean;
 }
 
 export interface LocalImagesBridge {

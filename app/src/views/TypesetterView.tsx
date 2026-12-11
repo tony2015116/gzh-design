@@ -59,6 +59,7 @@ import { createScrollSync, type ScrollSyncController } from '../features/layout/
 import { waitForPreviewSettled } from '../components/preview/previewSync';
 import { buildWechatCopyRoot, copyWechatArticle } from '../core/wechatExport';
 import { inlineLocalImages } from '../features/images/localImages';
+import { getWorkspace, switchWorkspace } from '../features/workspace/workspaceLibrary';
 import { CheatsheetModal } from '../components/ui/CheatsheetModal';
 import { HeaderMenu } from '../components/ui/HeaderMenu';
 import { previewMinWidth, useElementWidth, useSplitPane } from '../features/layout/splitPane';
@@ -128,8 +129,11 @@ function TypesetterView() {
   const latestMarkdown=useRef(markdown);
   const setMarkdown=useCallback((value:string)=>{latestMarkdown.current=value;setMarkdownState(value);},[]);
   const getLatestMarkdown = useCallback(() => latestMarkdown.current, []);
-  const library = useArticleLibrary({ getMarkdown: getLatestMarkdown });
+  // 工作区里的文件在外面被改了：把硬盘上的载入编辑器（不滚动、不清撤销）
+  const loadExternal = useCallback((article: Article) => { setMarkdown(article.markdown); saveDraft(article.markdown); }, [setMarkdown]);
+  const library = useArticleLibrary({ getMarkdown: getLatestMarkdown, onExternalChange: loadExternal });
   const folderState = useLibraryFolders();
+  const workspace = getWorkspace();
   const [sidebarPref, setSidebarPref] = usePersistedChoice(SIDEBAR_KEY, ['open', 'closed'] as const, 'open');
   const [sidebarOpen, setSidebarOpenState] = useState(() => sidebarPref === 'open' && !isNarrowScreen());
   const setSidebarOpen = (open: boolean) => {
@@ -664,7 +668,7 @@ function TypesetterView() {
     { id: 'illustrate', group: '操作', label: '智能配图', keywords: 'peitu illustration', disabled: illustration.isPlanning, run: () => void illustration.requestPlan() },
     ...(undoSnapshot ? [{ id: 'undo-replace', group: '操作', label: `撤销：${undoSnapshot.label}`, keywords: 'chexiao undo', run: handleUndoReplace }] : []),
     { id: 'new', group: '文章', label: '新建文章', hint: shortcutHint('newArticle'), keywords: 'xinjian new', run: () => void createArticle() },
-    { id: 'new-folder', group: '文章', label: '新建文件夹', keywords: 'xinjian wenjianjia folder', run: () => { setSidebarOpen(true); folderState.create(); } },
+    { id: 'new-folder', group: '文章', label: '新建文件夹', keywords: 'xinjian wenjianjia folder', run: () => { setSidebarOpen(true); void libraryAction(async () => { await folderState.create(); }, '新建文件夹失败'); } },
     { id: 'import-url-new', group: '文章', label: '从链接导入为新文章', keywords: 'lianjie daoru url import xinjian', run: () => { setUrlImportTarget({}); setShowUrlImport(true); } },
     { id: 'library', group: '文章', label: sidebarOpen ? '收起文章栏' : '打开文章栏', hint: shortcutHint('library'), keywords: 'wenzhang library', run: openLibrary },
     { id: 'history', group: '文章', label: '历史版本', hint: shortcutHint('history'), keywords: 'lishi banben history', run: () => setShowHistory(true) },
@@ -809,21 +813,29 @@ function TypesetterView() {
           onToggleFolder={folderState.setExpanded}
           onOpen={(id) => void openArticle(id)}
           onCreate={(folderId) => void createArticle(folderId)}
-          onCreateFolder={(parentId) => folderState.create(parentId)}
+          onCreateFolder={(parentId) => folderState.create(parentId).catch((e) => { pushToast('error', '新建文件夹失败', e instanceof Error ? e.message : String(e)); throw e; })}
           onImportUrl={(folderId) => { setUrlImportTarget({ folderId }); setShowUrlImport(true); }}
           onRename={(id, title) => void libraryAction(() => library.rename(id, title), '重命名失败')}
-          onRenameFolder={folderState.rename}
+          onRenameFolder={(id, name) => void libraryAction(() => folderState.rename(id, name), '文件夹改名失败')}
           onDuplicate={(id) => void libraryAction(async () => { await library.duplicate(id); pushToast('success', '已复制一份'); }, '复制失败')}
           onDownload={(article) => void downloadArticle(article)}
+          workspace={workspace ? {
+            name: workspace.dir.split(/[\\/]/).filter(Boolean).pop() ?? workspace.dir,
+            path: workspace.dir,
+            onOpenFolder: () => void libraryAction(() => workspace.reveal(), '打不开文件夹'),
+            onSwitch: () => void libraryAction(async () => { await library.flush(); await switchWorkspace(); }, '换工作区失败'),
+            onReveal: (id) => void libraryAction(() => workspace.reveal(id), '打不开文件夹'),
+          } : undefined}
           onDelete={(id) => void deleteArticle(id)}
           onDeleteFolder={(id) => void libraryAction(async () => {
             const name = folderState.folders.find((folder) => folder.id === id)?.name ?? '';
-            const { moves } = folderState.remove(id, library.articles);
+            const { moves, moved } = await folderState.remove(id, library.articles);
             await library.move(moves);
-            pushToast('success', `文件夹「${name}」已删除`, moves.length ? `里面的 ${moves.length} 篇文章移到了上一层。` : undefined);
+            await library.refresh();
+            pushToast('success', `文件夹「${name}」已删除`, moved ? `里面的 ${moved} 篇文章移到了上一层。` : undefined);
           }, '删除文件夹失败')}
           onMoveArticle={(id, folderId) => void libraryAction(() => library.move([{ id, folderId }]), '移动失败')}
-          onMoveFolder={folderState.move}
+          onMoveFolder={(id, parentId) => void libraryAction(() => folderState.move(id, parentId), '移动文件夹失败')}
           onCollapse={() => setSidebarOpen(false)}
         />
       )}
@@ -862,6 +874,14 @@ function TypesetterView() {
             </div>
             <PublishCheck report={publishReport} onJump={jumpToLine} />
           </div>
+          {library.conflict && (
+            <div className="wb-conflict-bar" role="alert">
+              <span>「{library.conflict.title}」在别的程序里被改过，编辑器里也有没存进文件的改动。</span>
+              <button type="button" onClick={() => void libraryAction(() => library.resolveConflict('disk'), '载入失败')}>用硬盘上的</button>
+              <button type="button" onClick={() => void libraryAction(() => library.resolveConflict('mine'), '保存失败')}>保留我的</button>
+              <small>另一份会存进历史版本</small>
+            </div>
+          )}
           <EditorToolbar
             onFormat={(action) => editorRef.current?.format(action)}
             lineNumbers={showLineNumbers}

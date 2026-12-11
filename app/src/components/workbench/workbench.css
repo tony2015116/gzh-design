@@ -91,7 +91,7 @@
 }
 @media(max-width:450px){.wb-preview-scroll{padding:16px 8px}.wb-preview-frame{max-width:100%}.wb-editor-body .cm-content{padding:18px 14px 18px 4px}.wb-actions .wb-primary-button{padding:0 10px}}
 
-/* 专注全屏：铺满窗口（Electron 下就是整窗全屏），布局本身已经足够紧凑 */
+/* 专注全屏：铺满窗口，布局本身已经足够紧凑 */
 .workbench-shell.is-focus-mode{position:fixed;inset:0;z-index:40;height:100dvh;min-height:0}
 @media(max-width:900px){.is-focus-mode .wb-editor-grid{overflow:auto;overscroll-behavior:contain}.is-focus-mode .wb-control-popover{top:16px;max-height:calc(100dvh - 32px)}}
 
@@ -219,3 +219,13 @@
   .workbench-shell .wb-pane-bar .article-images-trigger{gap:0;padding:0 7px;font-size:0}
 }
 @container (max-width:400px){.wb-check-stats{display:none}}
+
+/* 工作区冲突提示：文件在外面被改过，编辑器里也有没写进去的改动 */
+.wb-conflict-bar{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 12px;border-bottom:1px solid #f3d9a4;background:#fff8e6;color:#7a4b00;font-size:12px;line-height:1.5}
+.wb-conflict-bar>span{flex:1 1 240px;min-width:0}
+.wb-conflict-bar button{height:26px;padding:0 10px;border:1px solid #e8c77d;border-radius:7px;background:#fff;color:#6b4100;font-size:12px;font-weight:600;cursor:pointer}
+.wb-conflict-bar button:hover{background:#fff3d6}
+.wb-conflict-bar small{color:#9a6a1a;font-size:11px}
+[data-app-skin="dark"] .wb-conflict-bar{background:#3a2f17;border-color:#5c4a22;color:#f5d995}
+[data-app-skin="dark"] .wb-conflict-bar button{background:#2a2312;border-color:#6b5628;color:#f5d995}
+[data-app-skin="dark"] .wb-conflict-bar small{color:#c9a861}
