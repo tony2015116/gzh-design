@@ -30,7 +30,7 @@ export function DataBackupPanel() {
   const exportNow = () => run('export', async () => {
     const stats = await exportAllData(includeSecrets);
     if (!stats) return;
-    setMessage({ tone: 'ok', text: `已导出 ${stats.articles} 篇文章、${stats.versions} 个历史版本和 ${stats.settings} 项设置（${formatBytes(stats.bytes)}）。` });
+    setMessage({ tone: 'ok', text: `已导出 ${stats.articles} 篇文章、${stats.versions} 个历史版本和 ${stats.settings} 项设置${stats.images ? `、${stats.images} 张本机图片` : ''}（${formatBytes(stats.bytes)}）。` });
   });
 
   const choose = (file: File | undefined) => {
@@ -89,7 +89,7 @@ export function DataBackupPanel() {
               <label className="flex items-center gap-2"><input type="radio" name="import-mode" checked={mode === 'replace'} onChange={() => changeMode('replace')} className="accent-emerald-600" />替换：清空本机文章库，换成备份里的</label>
             </fieldset>
             <p className="text-gray-500">
-              将新增 {plan.summary.added} 篇{plan.summary.updated ? `、更新 ${plan.summary.updated} 篇` : ''}{plan.summary.keptLocal ? `，${plan.summary.keptLocal} 篇本机更新、保留本机的` : ''}；
+              将新增 {plan.summary.added} 篇{plan.summary.updated ? `、更新 ${plan.summary.updated} 篇` : ''}{plan.summary.keptLocal ? `，${plan.summary.keptLocal} 篇本机更新、保留本机的` : ''}{plan.summary.images ? `，写回 ${plan.summary.images} 张 images 图片` : ''}；
               设置以备份为准（风格方案和 Skill {mode === 'merge' ? '合并' : '以备份为准'}）。导入后会重新载入页面。
             </p>
             {mode === 'replace' && <p className="text-red-600">替换会删除本机现有的全部文章和历史版本，建议先导出一份备份。</p>}

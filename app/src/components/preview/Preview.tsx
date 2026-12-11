@@ -1,4 +1,5 @@
 import React, { memo, useDeferredValue, useLayoutEffect, useMemo, useRef } from 'react';
+import { useLocalImages } from '../../features/images/localImages';
 import { parseMarkdownToJSON } from '../../core/parser';
 import { Title } from '../typesetter/Title';
 import { Subtitle } from '../typesetter/Subtitle';
@@ -72,9 +73,11 @@ const PreviewInner: React.FC<PreviewProps> = ({
 }) => {
   // 打字时先响应输入框，长文解析放到低优先级渲染里，避免每次按键都卡住主线程
   const deferredMarkdown = useDeferredValue(markdown);
+  // 本机 images/ 里的图换成 blob: 地址再渲染（桌面版；正文本身不变）
+  const renderable = useLocalImages(deferredMarkdown);
   const components = useMemo(
-    () => parseMarkdownToJSON(deferredMarkdown, theme, layoutStyle, emphasis, { linkFootnotes }),
-    [deferredMarkdown, theme, layoutStyle, emphasis, linkFootnotes],
+    () => parseMarkdownToJSON(renderable, theme, layoutStyle, emphasis, { linkFootnotes }),
+    [renderable, theme, layoutStyle, emphasis, linkFootnotes],
   );
   const previewRef = useRef<HTMLDivElement>(null);
   const styled = hasElementStyle(elementStyle);

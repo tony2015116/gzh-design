@@ -1,4 +1,5 @@
 import { buildWechatCopyRoot } from '../core/wechatExport';
+import { isLocalImage, readLocalImage } from '../features/images/localImages';
 import { MAX_CONTENT_BYTES, describeContentSize, prepareDraftContent } from './draftContent';
 
 /** Electron preload 暴露的接口（网页版里不存在） */
@@ -50,7 +51,7 @@ export interface DesktopWebBridge {
 
 declare global {
   interface Window {
-    gzhDesktop?: { wechat?: WechatBridge; web?: DesktopWebBridge; agent?: import('../features/agent/agentBridge').AgentBridge };
+    gzhDesktop?: { wechat?: WechatBridge; web?: DesktopWebBridge; agent?: import('../features/agent/agentBridge').AgentBridge; images?: import('../features/images/localImages').LocalImagesBridge };
   }
 }
 
@@ -152,6 +153,8 @@ export function decodeDataUrl(src: string): Uint8Array {
 }
 
 async function readSource(src: string, bridge: WechatBridge): Promise<Blob> {
+  // 本机 images/ 文件夹里的图（推送封面时会直接用到这种地址）
+  if (isLocalImage(src)) return readLocalImage(src);
   if (/^data:/i.test(src)) {
     const bytes = decodeDataUrl(src);
     const declared = /^data:([^;,]+)/i.exec(src)?.[1] ?? '';

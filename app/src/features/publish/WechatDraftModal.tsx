@@ -5,6 +5,7 @@ import { WECHAT_LIMITS, type PublishReport } from './publishChecks';
 import type { ArticleMeta } from '../library/libraryModel';
 import { getWechatBridge, pushToDraftBox, unwrap, type PushProgress, type PushResult } from '../../services/wechatDraft';
 import { hostCover, needsHosting, readAsDataUrl } from './coverImage';
+import { useLocalImageUrl } from '../images/localImages';
 
 interface Props {
   title: string;
@@ -24,6 +25,11 @@ const BLOCKING = new Set(['empty', 'content-long']);
 const STEP_LABEL: Record<PushProgress['step'], string> = { images: '上传正文图片', cover: '上传封面', draft: '保存草稿' };
 
 const length = (value: string) => [...value.trim()].length;
+
+/** 封面缩略图：本机 images/ 里的图先读出来再显示 */
+function CoverThumb({ src }: { src: string }) {
+  return <img src={useLocalImageUrl(src)} alt="" className="h-full w-full object-cover" />;
+}
 
 function Counter({ value, max }: { value: string; max: number }) {
   const count = length(value);
@@ -190,7 +196,7 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
                     <div className="flex flex-wrap gap-2">
                       {[...new Set([...(cover && !images.includes(cover) ? [cover] : []), ...images])].slice(0, 12).map((src) => (
                         <button key={src.slice(0, 200)} type="button" onClick={() => setCover(src)} aria-pressed={cover === src} aria-label="选为封面" className={`h-14 w-[84px] shrink-0 overflow-hidden rounded-lg border-2 bg-gray-50 ${cover === src ? 'border-emerald-500' : 'border-transparent hover:border-gray-300'}`}>
-                          <img src={src} alt="" className="h-full w-full object-cover" />
+                          <CoverThumb src={src} />
                         </button>
                       ))}
                       <label aria-disabled={coverUploading} className={`flex h-14 w-[84px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-gray-300 text-[11px] text-gray-500 ${coverUploading ? 'cursor-wait opacity-60' : 'cursor-pointer hover:border-emerald-400 hover:text-emerald-600'}`}>

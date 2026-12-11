@@ -44,7 +44,7 @@ test('merge keeps the newer copy of each article and keeps local-only ones', () 
   const backup = buildBackup({ articles: [article('a', 10), article('b', 1), article('new', 3)], versions: [], storage: {} }, { includeSecrets: false });
   const plan = planImport(backup, { articles: [article('a', 5), article('b', 9), article('mine', 2)], storage: {} }, 'merge');
   assert.deepEqual(plan.articles.map((item) => item.id), ['a', 'new']);
-  assert.deepEqual(plan.summary, { added: 1, updated: 1, keptLocal: 1, settings: 0 });
+  assert.deepEqual(plan.summary, { added: 1, updated: 1, keptLocal: 1, settings: 0, images: 0 });
   assert.equal(plan.clearLibrary, false);
 });
 

@@ -1,9 +1,10 @@
-const { app, BrowserWindow, ipcMain, net, protocol, safeStorage, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, net, protocol, safeStorage, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { checkImageFile, createWechatClient, fetchEgressIp, fetchImageBytes, fetchPageHtml } = require('./wechat.cjs');
 const { installCors } = require('./cors.cjs');
 const { createAgent } = require('./agent.cjs');
+const { createImageStore } = require('./images-store.cjs');
 const { pathToFileURL } = require('node:url');
 
 const scheme = 'luobo';
@@ -134,6 +135,27 @@ function registerWebHandlers() {
   handle('web:fetch-page', (url) => fetchPageHtml(net.fetch.bind(net), url));
 }
 
+// —— 本机 images/ 文件夹：从链接导入的图片存在这里，见 images-store.cjs ——
+function registerImageHandlers() {
+  const store = createImageStore({ fs, path, dataDir: app.getPath('userData') });
+  handle('images:info', () => store.info());
+  handle('images:list', () => store.list());
+  handle('images:write', (name, bytes) => store.write(name, bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes ?? [])));
+  handle('images:read', (name) => store.read(name));
+  handle('images:choose-dir', async () => {
+    const [window] = BrowserWindow.getAllWindows();
+    const options = { title: '选择存放图片的文件夹', defaultPath: store.dir(), properties: ['openDirectory', 'createDirectory'] };
+    const picked = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+    return picked.canceled || !picked.filePaths[0] ? null : store.setDir(picked.filePaths[0]);
+  });
+  handle('images:reset-dir', () => store.resetDir());
+  handle('images:open-dir', async () => {
+    fs.mkdirSync(store.dir(), { recursive: true });
+    const error = await shell.openPath(store.dir());
+    if (error) throw new Error(error);
+  });
+}
+
 // —— 本机命令行 agent（claude / codex），见 agent.cjs ——
 function registerAgentHandlers() {
   const agent = createAgent({
@@ -185,6 +207,7 @@ if (!app.requestSingleInstanceLock()) {
     registerWechatHandlers();
     registerWebHandlers();
     registerAgentHandlers();
+    registerImageHandlers();
     createWindow();
   });
   app.on('window-all-closed', () => app.quit());

@@ -5,10 +5,12 @@
 //!   换取 access_token 也在这里做，AppSecret 不经过页面。
 //! - 「另存为」对话框 + 写文件（导出备份、导出图片、导出 Markdown）。
 //! - 本机命令行 agent（claude / codex）：在每篇文章自己的工作目录里跑，见 agent.rs。
+//! - 本机 images/ 文件夹：从链接导入的图片存在这里，见 images.rs。
 //! - 其余网络请求（PicGo、AI、公众号接口、下载图片）由 tauri-plugin-http 在 Rust 里发，不受跨域限制，
 //!   页面那边在 src/desktop/tauriBridge.ts 里接管 fetch。
 
 mod agent;
+mod images;
 
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
@@ -219,7 +221,14 @@ pub fn run() {
             credentials_clear,
             wechat_stable_token,
             wechat_api_base,
-            save_file
+            save_file,
+            images::images_info,
+            images::images_list,
+            images::images_write,
+            images::images_read,
+            images::images_choose_dir,
+            images::images_reset_dir,
+            images::images_open_dir
         ])
         .run(tauri::generate_context!())
         .expect("启动失败");

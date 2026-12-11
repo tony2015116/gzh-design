@@ -13,9 +13,13 @@
  * 密钥（AI 接口密钥、PicGo Server 密钥）默认不导出：备份文件可能被转发、放进网盘。
  * 用户勾选后才带上。
  *
+ * 从链接导入时存进本机 images/ 文件夹的图片（桌面版），正文用到的会一起放进备份（base64），
+ * 恢复时写回 images/，同名文件已存在就不动。
+ *
  * 这个文件只有纯函数，不碰 IndexedDB / localStorage，方便测试。
  */
 import type { Article, ArticleVersion } from '../library/libraryModel';
+import { localImageName, localImagesIn } from '../images/localImages';
 
 export const BACKUP_FORMAT = 'luobo-backup';
 export const BACKUP_VERSION = 1;
@@ -37,12 +41,27 @@ export interface BackupFile {
   storage: Record<string, string>;
   /** 是否带了密钥 */
   includesSecrets: boolean;
+  /** 正文用到的本机 images/ 图片：文件名 → base64 */
+  images?: Record<string, string>;
 }
 
 export interface BackupSource {
   articles: Article[];
   versions: ArticleVersion[];
   storage: Record<string, string>;
+  images?: Record<string, string>;
+}
+
+/** 文章和历史版本里用到的本机 images/ 图片文件名 */
+export function referencedImageNames(articles: Array<Pick<Article, 'markdown'>>, versions: Array<Pick<ArticleVersion, 'markdown'>> = []): string[] {
+  const names = new Set<string>();
+  for (const item of [...articles, ...versions]) {
+    for (const ref of localImagesIn(item.markdown || '')) {
+      const name = localImageName(ref);
+      if (name) names.add(name);
+    }
+  }
+  return [...names];
 }
 
 /** 去掉密钥：整项是密钥的删掉，JSON 里的密钥字段清空 */
@@ -77,6 +96,7 @@ export function buildBackup(source: BackupSource, options: { includeSecrets: boo
     versions: source.versions,
     storage: options.includeSecrets ? { ...source.storage } : stripSecrets(source.storage),
     includesSecrets: options.includeSecrets,
+    ...(source.images && Object.keys(source.images).length ? { images: source.images } : {}),
   };
 }
 
@@ -109,6 +129,12 @@ export function parseBackup(text: string): BackupFile {
   if (isObject(data.storage)) {
     for (const [key, value] of Object.entries(data.storage)) if (typeof value === 'string') storage[key] = value;
   }
+  const images: Record<string, string> = {};
+  if (isObject(data.images)) {
+    for (const [name, value] of Object.entries(data.images)) {
+      if (typeof value === 'string' && localImageName(`images/${name}`) === name && /^[a-z\d+/=]+$/i.test(value)) images[name] = value;
+    }
+  }
   return {
     format: BACKUP_FORMAT,
     version: data.version,
@@ -117,6 +143,7 @@ export function parseBackup(text: string): BackupFile {
     versions: versions.filter(validVersion),
     storage,
     includesSecrets: data.includesSecrets === true,
+    ...(Object.keys(images).length ? { images } : {}),
   };
 }
 
@@ -131,7 +158,9 @@ export interface ImportPlan {
   clearLibrary: boolean;
   /** 要写入 localStorage 的键值 */
   storage: Record<string, string>;
-  summary: { added: number; updated: number; keptLocal: number; settings: number };
+  /** 要写回本机 images/ 的图片（文件名 → base64），已有的同名文件不覆盖 */
+  images: Record<string, string>;
+  summary: { added: number; updated: number; keptLocal: number; settings: number; images: number };
 }
 
 /** 两个按 id 区分的列表合并：同 id 以 incoming 为准，本地独有的保留 */
@@ -195,6 +224,7 @@ export function planImport(
     versions: backup.versions,
     clearLibrary: mode === 'replace',
     storage,
-    summary: { added, updated, keptLocal, settings: Object.keys(storage).length },
+    images: backup.images ?? {},
+    summary: { added, updated, keptLocal, settings: Object.keys(storage).length, images: Object.keys(backup.images ?? {}).length },
   };
 }
