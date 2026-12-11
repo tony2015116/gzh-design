@@ -60,8 +60,59 @@ export function getWechatBridge(): WechatBridge | null {
 
 export async function unwrap<T>(promise: Promise<Result<T>>): Promise<T> {
   const result = await promise;
-  if (!result.ok) throw new Error(result.error);
+  if (!result.ok) {
+    const error = new Error(result.error) as Error & { code?: number };
+    // 公众号错误码（如 40007 封面素材失效）带出去，调用方按码处理
+    if (typeof result.code === 'number') error.code = result.code;
+    throw error;
+  }
   return result.data;
+}
+
+// —— 封面素材复用 ——
+
+/** 封面素材的身份：图床链接原样用；本机 data: 图片太长，取长度 + 哈希，不把整张图再存一遍 */
+export function coverKey(src: string): string {
+  if (!/^data:/i.test(src)) return src;
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < src.length; index++) {
+    hash ^= src.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `data:${src.length}:${(hash >>> 0).toString(16)}`;
+}
+
+/** 上次推送记下的封面素材（同一个公众号才能复用） */
+export interface CoverMedia {
+  mediaId: string;
+  /** coverKey(封面地址) */
+  key: string;
+}
+
+/** 素材已在后台删掉时公众号回的错误 */
+export const isInvalidMedia = (error: unknown) =>
+  (error as { code?: unknown })?.code === 40007 || /40007|invalid media_id/i.test(error instanceof Error ? error.message : String(error));
+
+/**
+ * 用封面素材保存草稿：封面没换就复用上次的素材 id，不再往素材库里传一张一样的；
+ * 复用的素材在后台被删了（40007），重传一次再保存。
+ */
+export async function saveWithCover<T>(options: {
+  key: string;
+  known?: CoverMedia;
+  upload: () => Promise<string>;
+  save: (thumbMediaId: string) => Promise<T>;
+}): Promise<{ result: T; mediaId: string; uploaded: boolean }> {
+  const reusable = options.known?.key === options.key ? options.known.mediaId : '';
+  if (reusable) {
+    try {
+      return { result: await options.save(reusable), mediaId: reusable, uploaded: false };
+    } catch (error) {
+      if (!isInvalidMedia(error)) throw error;
+    }
+  }
+  const mediaId = await options.upload();
+  return { result: await options.save(mediaId), mediaId, uploaded: true };
 }
 
 // —— 图片处理 ——
@@ -187,6 +238,10 @@ export interface PushOptions {
   cover?: string;
   /** 上次推送得到的草稿 media_id；给了就覆盖那篇，不新建 */
   draftMediaId?: string;
+  /** 推送到的公众号 AppID（封面素材按公众号区分） */
+  appId?: string;
+  /** 上次推送到这个公众号时记下的封面素材；封面没换就直接用 */
+  coverMedia?: CoverMedia;
   onProgress?: (progress: PushProgress) => void;
 }
 export interface PushResult {
@@ -194,11 +249,15 @@ export interface PushResult {
   /** true：覆盖了上次的草稿；false：新建了一篇 */
   updated: boolean;
   images: number;
+  /** 这次用的封面素材，存进文章元数据，下次复用 */
+  cover: CoverMedia;
   notes: string[];
 }
 
 /** 同一次运行里上传过的图片不再重复上传（重试时很有用） */
 const uploadedImages = new Map<string, string>();
+/** 同一次运行里传过的封面素材：公众号 AppID + 封面 → media_id */
+const uploadedCovers = new Map<string, string>();
 
 export async function pushToDraftBox(options: PushOptions, bridge = getWechatBridge()): Promise<PushResult> {
   if (!bridge) throw new Error('推送到草稿箱只能在桌面版里使用。');
@@ -237,26 +296,34 @@ export async function pushToDraftBox(options: PushOptions, bridge = getWechatBri
   options.onProgress?.({ step: 'images', done: sources.length, total: sources.length });
   if (converted) notes.push(`${converted} 张图片转换或压缩成了公众号支持的格式。`);
 
-  // 2. 封面
-  options.onProgress?.({ step: 'cover', done: 0, total: 1 });
-  const coverSrc = options.cover || sources[0];
-  if (!coverSrc) throw new Error('需要一张封面图：正文里没有图片，请在上面上传一张封面。');
-  let thumbMediaId: string;
-  try {
-    const cover = await toUploadable(await readSource(coverSrc, bridge), 2 * 1024 * 1024);
-    thumbMediaId = (await unwrap(bridge.uploadCover(await asUploadFile(cover.blob, 'cover')))).mediaId;
-  } catch (error) {
-    throw new Error(`封面没传上去：${error instanceof Error ? error.message : String(error)}`);
-  }
-  options.onProgress?.({ step: 'cover', done: 1, total: 1 });
-
-  // 3. 创建草稿
-  options.onProgress?.({ step: 'draft', done: 0, total: 1 });
+  // 2. 正文
   // 规整掉草稿接口会回 45166 的写法（页内锚点、style 里的单引号、预览专用属性）
   const prepared = prepareDraftContent(root.innerHTML);
   const { content } = prepared;
   if (prepared.bytes >= MAX_CONTENT_BYTES) throw new Error(`${describeContentSize(prepared)}，公众号放不下。可以减少组件或拆成两篇。`);
-  const saveDraft = async () => {
+
+  // 3. 封面 + 保存草稿：封面没换就复用上次的素材，不往素材库里重复传
+  const coverSrc = options.cover || sources[0];
+  if (!coverSrc) throw new Error('需要一张封面图：正文里没有图片，请在上面上传一张封面。');
+  const key = coverKey(coverSrc);
+  const cacheKey = `${options.appId ?? ''}\n${key}`;
+  const cached = uploadedCovers.get(cacheKey);
+  const known = options.coverMedia?.key === key ? options.coverMedia : cached ? { key, mediaId: cached } : undefined;
+  const uploadCover = async () => {
+    options.onProgress?.({ step: 'cover', done: 0, total: 1 });
+    try {
+      const cover = await toUploadable(await readSource(coverSrc, bridge), 2 * 1024 * 1024);
+      const { mediaId } = await unwrap(bridge.uploadCover(await asUploadFile(cover.blob, 'cover')));
+      uploadedCovers.set(cacheKey, mediaId);
+      return mediaId;
+    } catch (error) {
+      throw new Error(`封面没传上去：${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      options.onProgress?.({ step: 'cover', done: 1, total: 1 });
+    }
+  };
+  const saveDraft = async (thumbMediaId: string) => {
+    options.onProgress?.({ step: 'draft', done: 0, total: 1 });
     try {
       return await unwrap(bridge.saveDraft({
         title: options.title.trim(),
@@ -268,14 +335,18 @@ export async function pushToDraftBox(options: PushOptions, bridge = getWechatBri
         openComment: options.openComment,
       }, options.draftMediaId));
     } catch (error) {
+      if (isInvalidMedia(error)) {
+        uploadedCovers.delete(cacheKey);
+        throw error;
+      }
       const message = error instanceof Error ? error.message : String(error);
       // 45166 不说是哪里不合法，至少把正文大小带上
       if (/45166/.test(message)) throw new Error(`${message}（${describeContentSize(prepared)}）`);
       throw error;
     }
   };
-  const { mediaId, updated } = await saveDraft();
+  const { result: { mediaId, updated }, mediaId: thumbMediaId } = await saveWithCover({ key, known, upload: uploadCover, save: saveDraft });
   if (options.draftMediaId && !updated) notes.push('上次推送的草稿已经不在了（可能已删除或已发表），这次新建了一篇。');
   options.onProgress?.({ step: 'draft', done: 1, total: 1 });
-  return { mediaId, updated, images: sources.length, notes: [...new Set(notes)] };
+  return { mediaId, updated, images: sources.length, cover: { key, mediaId: thumbMediaId }, notes: [...new Set(notes)] };
 }

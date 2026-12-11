@@ -4,6 +4,7 @@ import { WechatCredentialsForm } from './WechatCredentialsForm';
 import { WECHAT_LIMITS, type PublishReport } from './publishChecks';
 import type { ArticleMeta } from '../library/libraryModel';
 import { getWechatBridge, pushToDraftBox, unwrap, type PushProgress, type PushResult } from '../../services/wechatDraft';
+import { hostCover, needsHosting, readAsDataUrl } from './coverImage';
 
 interface Props {
   title: string;
@@ -38,7 +39,10 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
   const [digest, setDigest] = useState(meta.digest ?? '');
   const [sourceUrl, setSourceUrl] = useState(meta.sourceUrl ?? '');
   const [openComment, setOpenComment] = useState(meta.openComment ?? true);
-  const [cover, setCover] = useState(meta.cover && (images.includes(meta.cover) || meta.cover.startsWith('data:')) ? meta.cover : images[0] ?? '');
+  // 单独上传的封面（图床链接或本机图片）一直保留；选的正文图片被删了就换回第一张
+  const [cover, setCover] = useState(meta.cover && (images.includes(meta.cover) || meta.cover.startsWith('data:') || meta.coverUploaded) ? meta.cover : images[0] ?? '');
+  const [coverUploading, setCoverUploading] = useState(false);
+  const [coverNote, setCoverNote] = useState('');
   const [progress, setProgress] = useState<PushProgress | null>(null);
   const [pushing, setPushing] = useState(false);
   const [error, setError] = useState('');
@@ -69,14 +73,36 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
     sourceUrl.trim() && !/^https?:\/\//i.test(sourceUrl.trim()) && '原文链接要以 http:// 或 https:// 开头',
     !cover && '还没有封面',
   ].filter(Boolean) as string[];
-  const canPush = Boolean(bridge) && connected && !pushing && !fieldErrors.length && !blocking.length;
+  const canPush = Boolean(bridge) && connected && !pushing && !coverUploading && !fieldErrors.length && !blocking.length;
 
-  const pickCoverFile = (file?: File) => {
+  /** 本机封面传到图床；传上去就换成链接并马上记进文章，传不上去就先留在本机 */
+  const hostLocalCover = async (local: string, source: Blob | string) => {
+    setCoverUploading(true);
+    setCoverNote('');
+    const hosted = await hostCover(source);
+    setCoverUploading(false);
+    if (hosted.ok) {
+      setCover((current) => (current === local ? hosted.url : current));
+      onSaveMeta({ cover: hosted.url, coverUploaded: true });
+    } else {
+      setCoverNote(`图床没连上，这次封面先存在本机，推送不受影响；下次打开会再传一次。（${hosted.reason}）`);
+    }
+  };
+
+  // 以前存成本机图片的封面，打开窗口时补传到图床
+  useEffect(() => {
+    if (needsHosting(meta.cover) && cover === meta.cover) void hostLocalCover(meta.cover, meta.cover);
+    // 只在打开窗口时试一次
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const pickCoverFile = async (file?: File) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) { setError('封面要选图片文件'); return; }
-    const reader = new FileReader();
-    reader.onload = () => setCover(String(reader.result));
-    reader.readAsDataURL(file);
+    let local: string;
+    try { local = await readAsDataUrl(file); } catch { setError('读取封面图片失败'); return; }
+    setCover(local);
+    await hostLocalCover(local, file);
   };
 
   const push = async () => {
@@ -85,10 +111,17 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
     setPushing(true);
     setError('');
     setResult(null);
-    onSaveMeta({ title, author, digest, sourceUrl, openComment, cover });
+    onSaveMeta({ title, author, digest, sourceUrl, openComment, cover, coverUploaded: !images.includes(cover) });
+    // 上次的封面素材属于当前公众号才能复用
+    const coverMedia = meta.coverMediaId && meta.coverMediaKey && meta.coverMediaAppId === appId
+      ? { mediaId: meta.coverMediaId, key: meta.coverMediaKey }
+      : undefined;
     try {
-      const pushed = await pushToDraftBox({ element, title, author, digest, sourceUrl, openComment, cover, draftMediaId: updating ? previousDraft : undefined, onProgress: setProgress });
-      onSaveMeta({ draftMediaId: pushed.mediaId, draftAppId: appId, draftPushedAt: Date.now() });
+      const pushed = await pushToDraftBox({ element, title, author, digest, sourceUrl, openComment, cover, draftMediaId: updating ? previousDraft : undefined, appId, coverMedia, onProgress: setProgress });
+      onSaveMeta({
+        draftMediaId: pushed.mediaId, draftAppId: appId, draftPushedAt: Date.now(),
+        coverMediaId: pushed.cover.mediaId, coverMediaKey: pushed.cover.key, coverMediaAppId: appId,
+      });
       setResult(pushed);
       onPushed?.();
     } catch (e) {
@@ -160,11 +193,12 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
                           <img src={src} alt="" className="h-full w-full object-cover" />
                         </button>
                       ))}
-                      <label className="flex h-14 w-[84px] shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-gray-300 text-[11px] text-gray-500 hover:border-emerald-400 hover:text-emerald-600">
-                        <ImagePlus className="h-4 w-4" />上传封面
-                        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(event) => pickCoverFile(event.target.files?.[0])} />
+                      <label aria-disabled={coverUploading} className={`flex h-14 w-[84px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-gray-300 text-[11px] text-gray-500 ${coverUploading ? 'cursor-wait opacity-60' : 'cursor-pointer hover:border-emerald-400 hover:text-emerald-600'}`}>
+                        {coverUploading ? <><Loader2 className="h-4 w-4 animate-spin" />传到图床…</> : <><ImagePlus className="h-4 w-4" />上传封面</>}
+                        <input type="file" disabled={coverUploading} accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(event) => { void pickCoverFile(event.target.files?.[0]); event.target.value = ''; }} />
                       </label>
                     </div>
+                    {coverNote && <p className="mt-1.5 text-[11px] leading-4 text-amber-600">{coverNote}</p>}
                   </div>
                   {previousDraft && (
                     <fieldset className="space-y-1.5 rounded-lg border border-gray-200 px-3 py-2.5">
