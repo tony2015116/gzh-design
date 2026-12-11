@@ -143,6 +143,8 @@ function TypesetterView() {
   const [showHistory, setShowHistory] = useState(false);
   const [showDraftPush, setShowDraftPush] = useState(false);
   const [showDraftBox, setShowDraftBox] = useState(false);
+  /** 从推送窗口去「设置 → 公众号」填凭据：设置关掉后回到推送窗口（同火星编辑器） */
+  const [returnToPush, setReturnToPush] = useState(false);
   const [showGallery, setShowGallery] = useState(false);
   const [showAgent, setShowAgent] = useState(false);
   const [agentSkillRequest, setAgentSkillRequest] = useState<{ id: string; nonce: number } | null>(null);
@@ -520,6 +522,19 @@ function TypesetterView() {
 
   const handleEditorScroll = () => scrollSyncRef.current?.onEditorScroll();
   const handlePreviewScroll = () => scrollSyncRef.current?.onPreviewScroll();
+
+  const openWechatSettings = (backToPush: boolean) => {
+    setShowDraftPush(false);
+    setReturnToPush(backToPush);
+    settings.setSettingsTab('wechat');
+    settings.setShowSettings(true);
+  };
+  useEffect(() => {
+    if (returnToPush && !settings.showSettings) {
+      setReturnToPush(false);
+      setShowDraftPush(true);
+    }
+  }, [returnToPush, settings.showSettings]);
 
   /** 读出来的排版存成「我的方案」并套用（从文章生成方案、从链接导入时顺带扒都用这个） */
   const saveSniffedScheme = (result: SniffResult) => {
@@ -1129,12 +1144,14 @@ function TypesetterView() {
           onSaveMeta={(patch) => void library.updateMeta(patch).catch(() => undefined)}
           onClose={() => setShowDraftPush(false)}
           onPushed={() => writerProfile.learnFromEdits(latestMarkdown.current)}
+          onOpenSettings={() => openWechatSettings(true)}
+          onOpenDraftBox={() => { setShowDraftPush(false); setShowDraftBox(true); }}
         />
       )}
       {showDraftBox && (
         <DraftBoxModal
           onClose={() => setShowDraftBox(false)}
-          onOpenSettings={() => { setShowDraftBox(false); setShowDraftPush(true); }}
+          onOpenSettings={() => { setShowDraftBox(false); openWechatSettings(false); }}
           onOverwrite={(mediaId, appId) => void libraryAction(async () => {
             // 推送窗口默认覆盖「上次推送的那篇」：把它指向选中的草稿再打开
             await library.updateMeta({ draftMediaId: mediaId, draftAppId: appId });
