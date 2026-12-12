@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Download, FilePlus2, FileUp, Github, Loader2, Pencil, Play, Puzzle, RefreshCw, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Download, FilePlus2, FileUp, FolderOpen, Github, Loader2, Pencil, Play, Puzzle, RefreshCw, Trash2, X } from 'lucide-react';
 import { GithubSkillImport } from './GithubSkillImport';
+import { LocalSkillImport } from './LocalSkillImport';
+import { folderName, getLocalSkillBridge, isLocalOrigin, LOCAL_ORIGIN, type LocalSkill } from '../../skills/localSkill';
 import type { GithubSkill } from '../../skills/githubSkill';
 import type { SkillDraft, SkillEntry } from '../../skills/registry';
 import type { SkillOutputMode } from '../../skills/skillFormat';
@@ -14,7 +16,9 @@ interface SkillCenterModalProps {
   onImport: (file: File) => Promise<void>;
   /** 从 GitHub 导入勾选的 Skill，返回导入了几个 */
   onImportGithub: (items: GithubSkill[]) => Promise<number>;
-  /** 按记下的 GitHub 来源重新拉取 */
+  /** 从本机文件夹导入勾选的 Skill，返回导入了几个 */
+  onImportLocal: (items: LocalSkill[]) => Promise<number>;
+  /** 按记下的来源（GitHub 或本机文件夹）重新拉取 */
   onUpdateGithub: (entry: SkillEntry) => Promise<void>;
   onSave: (draft: SkillDraft, id?: string) => SkillEntry;
   onExport: (entry: SkillEntry) => void;
@@ -38,13 +42,15 @@ const PLACEHOLDER = `写清楚要 AI 做什么、输出什么。例如：
 - 至少一个用数字，至少一个用提问
 最后推荐一个，说明理由。`;
 
-export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, onImport, onImportGithub, onUpdateGithub, onSave, onExport, onRemove, onSetOutput, onClose }: SkillCenterModalProps) {
+export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, onImport, onImportGithub, onImportLocal, onUpdateGithub, onSave, onExport, onRemove, onSetOutput, onClose }: SkillCenterModalProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState<{ tone: 'error' | 'ok'; text: string } | null>(null);
-  /** null：列表；'new'：新建；'github'：从 GitHub 导入；其他：正在编辑的 Skill id */
+  /** null：列表；'new'：新建；'github'：从 GitHub 导入；'local'：从本机导入；其他：正在编辑的 Skill id */
   const [editing, setEditing] = useState<string | null>(startWithCreate ? 'new' : null);
   const [githubPicked, setGithubPicked] = useState<GithubSkill[]>([]);
+  const [localPicked, setLocalPicked] = useState<LocalSkill[]>([]);
+  const canLocal = Boolean(getLocalSkillBridge());
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<SkillDraft>(EMPTY_DRAFT);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
@@ -95,12 +101,33 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
     }
   };
 
+  const startLocal = () => {
+    setLocalPicked([]);
+    setEditing('local');
+    setMessage(null);
+  };
+
+  const importLocal = async () => {
+    if (!localPicked.length) return;
+    setImporting(true);
+    setMessage(null);
+    try {
+      const count = await onImportLocal(localPicked);
+      setMessage({ tone: 'ok', text: `已从本机导入 ${count} 个 Skill。` });
+      setEditing(null);
+    } catch (error) {
+      setMessage({ tone: 'error', text: error instanceof Error ? error.message : '导入失败。' });
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const updateGithub = async (entry: SkillEntry) => {
     setUpdatingId(entry.id);
     setMessage(null);
     try {
       await onUpdateGithub(entry);
-      setMessage({ tone: 'ok', text: `「${entry.skill.displayName}」已更新到 GitHub 上的最新版本。` });
+      setMessage({ tone: 'ok', text: `「${entry.skill.displayName}」已更新到${isLocalOrigin(entry.origin) ? '本机文件夹里' : ' GitHub 上'}的最新版本。` });
     } catch (error) {
       setMessage({ tone: 'error', text: error instanceof Error ? error.message : '更新失败。' });
     } finally {
@@ -154,7 +181,7 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
             </div>
             <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-slate-500" title={entry.skill.description}>{entry.skill.description || '没有简介'}</p>
             <p className="mt-1.5 text-[11px] text-slate-400">
-              {entry.custom ? '手动创建' : entry.origin ? <>来自 GitHub <a href={entry.origin} target="_blank" rel="noreferrer" className="hover:text-emerald-700 hover:underline">{entry.fileName}</a></> : `导入自 ${entry.fileName}`}
+              {entry.custom ? '手动创建' : isLocalOrigin(entry.origin) ? <span title={entry.origin?.slice(LOCAL_ORIGIN.length)}>来自本机 {folderName(entry.origin!.slice(LOCAL_ORIGIN.length))}</span> : entry.origin ? <>来自 GitHub <a href={entry.origin} target="_blank" rel="noreferrer" className="hover:text-emerald-700 hover:underline">{entry.fileName}</a></> : `导入自 ${entry.fileName}`}
               {entry.references.length > 0 ? ` · 含 ${entry.references.length} 份参考资料` : ''}
             </p>
           </div>
@@ -167,7 +194,7 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
             ) : (
               <>
                 {entry.origin && (
-                  <button type="button" onClick={() => void updateGithub(entry)} disabled={running || updatingId !== null} className="rounded-full grid h-7 w-7 place-items-center p-0 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40" aria-label={`从 GitHub 更新 ${entry.skill.displayName}`} title="从 GitHub 更新">
+                  <button type="button" onClick={() => void updateGithub(entry)} disabled={running || updatingId !== null} className="rounded-full grid h-7 w-7 place-items-center p-0 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40" aria-label={`${isLocalOrigin(entry.origin) ? '从本机文件夹' : '从 GitHub'}更新 ${entry.skill.displayName}`} title={isLocalOrigin(entry.origin) ? '从本机文件夹重新读取' : '从 GitHub 更新'}>
                     <RefreshCw className={`h-4 w-4 ${updatingId === entry.id ? 'animate-spin' : ''}`} />
                   </button>
                 )}
@@ -237,7 +264,7 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-900 text-white"><Puzzle className="h-5 w-5" /></div>
             <div>
-              <h2 id="skill-center-title" className="text-[15px] font-semibold text-slate-900">{editing === 'new' ? '新建 Skill' : editing === 'github' ? '从 GitHub 导入' : editing ? '编辑 Skill' : 'Skill 中心'}</h2>
+              <h2 id="skill-center-title" className="text-[15px] font-semibold text-slate-900">{editing === 'new' ? '新建 Skill' : editing === 'github' ? '从 GitHub 导入' : editing === 'local' ? '从本机导入' : editing ? '编辑 Skill' : 'Skill 中心'}</h2>
               <p className="mt-1 text-xs leading-5 text-slate-500">用你的个人 API 处理当前文章。自己写指令新建，或导入别人做好的 SKILL.md。</p>
             </div>
           </div>
@@ -251,6 +278,11 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
             <>
               <button type="button" onClick={() => setEditing(null)} className="mb-4 flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800"><ArrowLeft className="h-3.5 w-3.5" />返回列表</button>
               <GithubSkillImport existingNames={new Set(skills.filter((entry) => !entry.custom).map((entry) => entry.skill.name))} importing={importing} selected={githubPicked} onSelect={setGithubPicked} />
+            </>
+          ) : editing === 'local' ? (
+            <>
+              <button type="button" onClick={() => setEditing(null)} className="mb-4 flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800"><ArrowLeft className="h-3.5 w-3.5" />返回列表</button>
+              <LocalSkillImport existingNames={new Set(skills.filter((entry) => !entry.custom).map((entry) => entry.skill.name))} importing={importing} selected={localPicked} onSelect={setLocalPicked} />
             </>
           ) : editing ? form : skills.length > 0 ? (
             <ul className="space-y-2.5">{skills.map(renderSkill)}</ul>
@@ -273,6 +305,13 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
                 {importing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}导入{githubPicked.length > 1 ? ` ${githubPicked.length} 个` : ''}
               </button>
             </div>
+          ) : editing === 'local' ? (
+            <div className="flex items-center justify-end gap-2">
+              <button type="button" onClick={() => setEditing(null)} className="rounded-full px-4 h-[30px] py-0 text-xs text-slate-600 hover:bg-slate-100">取消</button>
+              <button type="button" onClick={() => void importLocal()} disabled={!localPicked.length || importing} className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-5 h-[30px] py-0 text-xs font-medium text-white hover:bg-emerald-700 disabled:bg-slate-300">
+                {importing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}导入{localPicked.length > 1 ? ` ${localPicked.length} 个` : ''}
+              </button>
+            </div>
           ) : editing ? (
             <div className="flex items-center justify-end gap-2">
               <button type="button" onClick={() => setEditing(null)} className="rounded-full px-4 h-[30px] py-0 text-xs text-slate-600 hover:bg-slate-100">取消</button>
@@ -280,12 +319,17 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
             </div>
           ) : (
             <div className="flex items-center justify-between gap-4">
-              <p className="text-[11px] leading-5 text-slate-400">支持 SKILL.md、.zip / .skill 和 GitHub 仓库。只用文字说明和参考资料，脚本步骤会跳过。</p>
+              <p className="text-[11px] leading-5 text-slate-400">支持 SKILL.md、.zip / .skill、本机文件夹和 GitHub 仓库。只用文字说明和参考资料，脚本步骤会跳过。</p>
               <input ref={fileInput} type="file" accept=".md,.markdown,.txt,.zip,.skill" className="hidden" onChange={(event) => void handleFile(event.target.files?.[0])} />
               <div className="flex shrink-0 gap-2">
                 <button type="button" onClick={() => fileInput.current?.click()} disabled={importing} className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 h-[30px] py-0 text-xs font-medium text-slate-700 hover:border-slate-400 disabled:opacity-50">
                   {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileUp className="h-3.5 w-3.5" />}导入
                 </button>
+                {canLocal && (
+                  <button type="button" onClick={startLocal} disabled={importing} className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 h-[30px] py-0 text-xs font-medium text-slate-700 hover:border-slate-400 disabled:opacity-50" title="从 ~/.agents/skills（Magpie、npx skills 装的）等本机文件夹导入">
+                    <FolderOpen className="h-3.5 w-3.5" />从本机
+                  </button>
+                )}
                 <button type="button" onClick={startGithub} disabled={importing} className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 h-[30px] py-0 text-xs font-medium text-slate-700 hover:border-slate-400 disabled:opacity-50">
                   <Github className="h-3.5 w-3.5" />从 GitHub
                 </button>

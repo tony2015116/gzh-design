@@ -15,12 +15,24 @@ Object.assign(globalThis, {
 const skillMd = (name: string, body = '按要求改写。') => `---\nname: ${name}\ndescription: ${name} 的简介\n---\n\n${body}\n`;
 
 /** 假 GitHub：一个仓库，分支 main 和 feature/x */
-function fakeGithub(files: Record<string, string>, opts: { branches?: string[]; rateLimited?: boolean } = {}) {
+function fakeGithub(files: Record<string, string>, opts: { branches?: string[]; rateLimited?: boolean; apiLimitedOnly?: boolean; rawDown?: boolean } = {}) {
   const calls: string[] = [];
   const branches = opts.branches ?? ['main'];
   const fetcher: FetchLike = async (url) => {
     calls.push(url);
-    if (opts.rateLimited) return new Response('{}', { status: 403, headers: { 'x-ratelimit-remaining': '0' } });
+    if (opts.rateLimited && (!opts.apiLimitedOnly || url.startsWith('https://api.github.com/'))) return new Response('{}', { status: 403, headers: { 'x-ratelimit-remaining': '0' } });
+    // jsDelivr：文件清单和 CDN
+    const list = url.match(/^https:\/\/data\.jsdelivr\.com\/v1\/packages\/gh\/acme\/skills@([^?]+)\?structure=flat$/);
+    if (list) {
+      if (!branches.includes(decodeURIComponent(list[1]))) return new Response('{}', { status: 404 });
+      return Response.json({ files: Object.entries(files).map(([path, text]) => ({ name: `/${path}`, size: text.length })) });
+    }
+    const cdn = url.match(/^https:\/\/cdn\.jsdelivr\.net\/gh\/acme\/skills@([^/]+)\/(.+)$/);
+    if (cdn) {
+      const path = cdn[2].split('/').map(decodeURIComponent).join('/');
+      return path in files ? new Response(files[path]) : new Response('not found', { status: 404 });
+    }
+    if (opts.rawDown && url.startsWith('https://raw.githubusercontent.com/')) throw new TypeError('network');
     if (url === 'https://api.github.com/repos/acme/skills') return Response.json({ default_branch: 'main' });
     const tree = url.match(/^https:\/\/api\.github\.com\/repos\/acme\/skills\/git\/trees\/([^?]+)\?recursive=1$/);
     if (tree) {
@@ -110,4 +122,18 @@ test('导入带上资料、记下来源；更新时拉新内容，保留作者�
   assert.equal(updated.output, 'rewrite', '作者选过的类型不丢');
   assert.equal(listSkills().length, 1, '同名覆盖，不会多出一个');
   assert.equal(githubOrigin({ owner: 'a', repo: 'b', ref: 'main', dir: '' }), 'https://github.com/a/b/tree/main');
+});
+
+test('GitHub 匿名额度用完时改走 jsDelivr：列文件、读文件都不占 GitHub 的额度', async () => {
+  const github = fakeGithub(REPO, { rateLimited: true, apiLimitedOnly: true });
+  const found = await findGithubSkills('acme/skills', github.fetcher);
+  assert.deepEqual(found.map((item) => item.skill.name).sort(), ['nested', 'summary', 'title-writer']);
+  assert.ok(github.calls.some((url) => url.startsWith('https://data.jsdelivr.com/v1/packages/gh/acme/skills@main')));
+  // 指定了分支和文件夹的链接也行
+  const one = await findGithubSkills('https://github.com/acme/skills/tree/main/skills/title', fakeGithub(REPO, { rateLimited: true, apiLimitedOnly: true }).fetcher);
+  assert.deepEqual(one.map((item) => item.skill.name), ['title-writer']);
+  // raw 地址连不上时，文件内容改从 jsDelivr 的 CDN 读
+  const cdnOnly = fakeGithub(REPO, { rawDown: true });
+  assert.equal((await findGithubSkills('acme/skills', cdnOnly.fetcher)).length, 3);
+  assert.ok(cdnOnly.calls.some((url) => url.startsWith('https://cdn.jsdelivr.net/gh/acme/skills@main/')));
 });

@@ -17,6 +17,7 @@ import type { DesktopWebBridge, WechatBridge, WechatCredentialsInfo } from '../s
 import type { AgentBridge, AgentInfo, AgentModelList, AgentRawEvent } from '../features/agent/agentBridge';
 import type { ImagesInfo, LocalImagesBridge } from '../features/images/localImages';
 import type { WorkspaceBridge, WorkspaceData, WorkspaceFile, WriteResult } from '../features/workspace/workspaceModel';
+import type { LocalSkillBridge, RawLocalSkill } from '../skills/localSkill';
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string; code?: number };
 
@@ -127,7 +128,16 @@ function createBridges(fetchImpl: typeof window.fetch, apiBase: string) {
   const web: DesktopWebBridge = {
     fetchPage: (url) => settle(() => fetchPageHtml(fetchImpl, url)),
   };
-  return { wechat, web, agent: createAgentBridge(), images: createImagesBridge(), workspace: createWorkspaceBridge() };
+  return { wechat, web, agent: createAgentBridge(), images: createImagesBridge(), workspace: createWorkspaceBridge(), skills: createSkillsBridge() };
+}
+
+/** 从本机文件夹导入 Skill：命令在 src-tauri/src/skills.rs */
+function createSkillsBridge(): LocalSkillBridge {
+  return {
+    defaultDirs: () => settle(() => invoke<string[]>('skills_default_dirs')),
+    pickDir: () => settle(() => invoke<string | null>('skills_pick_dir')),
+    scan: (dirs) => settle(() => invoke<RawLocalSkill[]>('skills_scan', { dirs })),
+  };
 }
 
 /** 工作区（文章就是硬盘上的 .md 文件）：命令在 src-tauri/src/workspace.rs；参数名要和 Rust 一致 */

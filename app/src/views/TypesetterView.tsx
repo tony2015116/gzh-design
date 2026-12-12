@@ -88,6 +88,7 @@ import { clearLearningBaseline, loadProfile, saveProfileContent, setLearningBase
 import { SkillCenterModal } from '../components/ui/SkillCenterModal';
 import { SkillResultModal } from '../components/ui/SkillResultModal';
 import { importGithubSkills, updateGithubSkill } from '../skills/githubSkill';
+import { importLocalSkills, isLocalOrigin, updateLocalSkill } from '../skills/localSkill';
 import { getSkillSource, importSkillFile, removeImportedSkill, saveSkillDraft, setImportedSkillOutput } from '../skills/registry';
 import { markdownFileName } from '../features/library/libraryModel';
 import { ImageExportPanel } from '../components/ui/ImageExportPanel';
@@ -1237,8 +1238,15 @@ function TypesetterView() {
             pushToast('success', `已从 GitHub 导入 ${entries.length} 个 Skill`, entries.map((entry) => `「${entry.skill.displayName}」`).join(''));
             return entries.length;
           }}
+          onImportLocal={async (items) => {
+            const entries = importLocalSkills(items);
+            skillRunner.refresh();
+            pushToast('success', `已从本机导入 ${entries.length} 个 Skill`, entries.map((entry) => `「${entry.skill.displayName}」`).join(''));
+            return entries.length;
+          }}
           onUpdateGithub={async (entry) => {
-            await updateGithubSkill(entry);
+            if (isLocalOrigin(entry.origin)) await updateLocalSkill(entry);
+            else await updateGithubSkill(entry);
             skillRunner.refresh();
           }}
           onRemove={(entry) => {

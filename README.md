@@ -286,7 +286,8 @@ Skill 就是一段写好的指令，告诉 AI 拿当前文章做什么。软件�
 
 - 单个 `SKILL.md` 文件；
 - 打包好的 `.zip` 或 `.skill` 文件。软件会找到里面的 `SKILL.md`，同目录下的 `.md` / `.txt` 文件作为参考资料一起交给模型；
-- **从 GitHub 导入**：点「从 GitHub」，填 `owner/repo`，或者仓库、某个 Skill 文件夹、`SKILL.md` 的链接。仓库里有多个 Skill 时会全部列出来，勾选要的导入，同目录的参考资料一起带上。从 GitHub 导入的 Skill 可以点 ↻「从 GitHub 更新」拉取最新版，你选过的类型会保留。只支持公开仓库；GitHub 匿名访问每小时 60 次，一次导入用 1～3 次。
+- **从本机导入**：点「从本机」，萝卜会扫描 `~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills`，列出里面的 Skill 勾选导入，也可以「选择其他文件夹…」。[Magpie](https://github.com/yetone/magpie) 的 Library 和 `npx skills add` 装的 Skill 都在 `~/.agents/skills`，所以在 Magpie 里装好的 Skill 可以直接拿来用。本机导入的 Skill 点 ↻ 会从原文件夹重新读取。仅桌面版。
+- **从 GitHub 导入**：点「从 GitHub」，填 `owner/repo`，或者仓库、某个 Skill 文件夹、`SKILL.md` 的链接。仓库里有多个 Skill 时会全部列出来，勾选要的导入，同目录的参考资料一起带上。从 GitHub 导入的 Skill 可以点 ↻「从 GitHub 更新」拉取最新版，你选过的类型会保留。只支持公开仓库；GitHub 匿名访问每小时 60 次（按网络出口算，同一网络里别的程序也会占用），一次导入用 1～3 次，次数用完时会自动改走 jsDelivr 镜像，一般不用等。
 
 导入的 Skill 用你的个人 API 处理当前文章。说明几点：
 
@@ -324,6 +325,8 @@ Skill 就是一段写好的指令，告诉 AI 拿当前文章做什么。软件�
 | 生图模型（可选） | 例如 `gpt-image-2`。填了才会用 AI 生成场景图和封面图，使用上面同一个 Key 和接口地址，**按张计费**；留空则全部用本机信息图。 |
 
 填好后可以先点「测试连接」，它会发一次很短的请求，并显示响应状态和耗时。不保存也能测，测试失败也可以先保存。
+
+**用 Magpie 的套餐**：装了 [Magpie](https://github.com/yetone/magpie)（把 Claude、ChatGPT、Kimi、DeepSeek 等订阅汇成一个本机接口）并打开它，点设置里的「使用 Magpie」，萝卜会自动填好接口地址 `http://127.0.0.1:3425/v1` 和 Key，并列出 Magpie 里能用的模型供你选。选 `group/...` 开头的「路由组」，一个账号额度用完时 Magpie 会自动换下一个。Magpie 新登录了账号，点「刷新模型」即可。
 
 <img src="docs/images/settings.png" alt="工作台设置：外观皮肤与个人 API" width="420" />
 
