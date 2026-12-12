@@ -1,116 +1,185 @@
-import React, { useState } from 'react';
-import { X, Copy, Check } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Copy, CornerDownLeft, Search, X } from 'lucide-react';
 import { SYNTAX_DATA } from '../../features/editor/syntaxSnippets';
 
 interface CheatsheetModalProps {
   onClose: () => void;
+  /** 插到编辑器光标处；不给就只能复制 */
+  onInsert?: (code: string) => void;
+  /** 用当前主题渲染一段 Markdown，展示「效果」 */
+  renderPreview?: (markdown: string, elementId: string) => React.ReactNode;
 }
 
+type Item = (typeof SYNTAX_DATA)[number]['items'][number];
 
-export const CheatsheetModal: React.FC<CheatsheetModalProps> = ({ onClose }) => {
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
-  const [copyError, setCopyError] = useState<string | null>(null);
+const matches = (item: Item, category: string, query: string) =>
+  !query || `${category}\n${item.name}\n${item.desc}\n${item.code}`.toLowerCase().includes(query);
 
-  const handleCopy = async (code: string) => {
+/**
+ * 语法速查：左边按类别跳转，右边每条是「语法 → 效果」。
+ * 效果用当前主题实时渲染，看到的就是贴进文章后的样子；语法可以复制，也可以直接插到光标处。
+ */
+export const CheatsheetModal: React.FC<CheatsheetModalProps> = ({ onClose, onInsert, renderPreview }) => {
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState<string>(SYNTAX_DATA[0]?.category ?? '');
+  const [copied, setCopied] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const lockUntil = useRef(0);
+
+  const q = query.trim().toLowerCase();
+  const sections = useMemo(
+    () => SYNTAX_DATA.map((section) => ({ ...section, items: section.items.filter((item) => matches(item, section.category, q)) })).filter((section) => section.items.length),
+    [q],
+  );
+  const total = sections.reduce((sum, section) => sum + section.items.length, 0);
+
+  useEffect(() => {
+    searchRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  // 滚动时高亮左边当前所在的类别
+  const onScroll = () => {
+    const body = bodyRef.current;
+    if (!body || Date.now() < lockUntil.current) return;
+    const top = body.getBoundingClientRect().top + 80;
+    let current = sections[0]?.category ?? '';
+    for (const node of body.querySelectorAll<HTMLElement>('[data-category]')) {
+      if (node.getBoundingClientRect().top <= top) current = node.dataset.category!;
+    }
+    setActive(current);
+  };
+
+  const jump = (category: string) => {
+    const node = bodyRef.current?.querySelector<HTMLElement>(`[data-category="${CSS.escape(category)}"]`);
+    lockUntil.current = Date.now() + 900;
+    node?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setActive(category);
+  };
+
+  const flash = (text: string) => {
+    setNotice(text);
+    window.setTimeout(() => setNotice(null), 1800);
+  };
+
+  const copy = async (code: string) => {
     try {
       await navigator.clipboard.writeText(code);
-      setCopiedCode(code);
-      setCopyError(null);
-      setTimeout(() => setCopiedCode(null), 2000);
+      setCopied(code);
+      window.setTimeout(() => setCopied((value) => (value === code ? null : value)), 1600);
     } catch {
-      setCopyError('复制失败，请检查浏览器剪贴板权限。');
-      setTimeout(() => setCopyError(null), 2600);
+      flash('复制失败，请检查剪贴板权限。');
     }
   };
 
+  const insert = (item: Item) => {
+    onInsert?.(item.code);
+    flash(`已插入「${item.name}」`);
+  };
+
+  let previewIndex = 0;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[radial-gradient(circle_at_top,rgba(16,185,129,0.14),transparent_28%),rgba(15,23,42,0.34)] p-4 backdrop-blur-md animate-in fade-in duration-200">
-      <div data-ui-surface className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-[30px] border border-white/70 bg-[linear-gradient(135deg,rgba(255,255,255,0.98),rgba(248,250,252,0.94))] shadow-[0_34px_90px_rgba(15,23,42,0.20)] animate-in zoom-in-95 duration-200">
-        <div className="relative flex-none border-b border-slate-200/80 px-6 py-5">
-          <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(120deg,rgba(16,185,129,0.10),rgba(14,165,233,0.06),transparent)]" />
-          <div className="relative flex items-center justify-between gap-4">
-            <div>
-              <div className="text-xs font-semibold uppercase tracking-[0.24em] text-emerald-600">
-                Markdown Guide
-              </div>
-              <h2 className="mt-2 text-[15px] font-bold text-slate-900">排版语法速查表</h2>
-              <p className="mt-2 text-[13px] leading-6 text-slate-500">
-                完整收录当前支持的标题、文字、列表、内容块、图片和高级组件。
-              </p>
-            </div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm animate-in fade-in duration-150" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div data-ui-surface role="dialog" aria-modal="true" aria-labelledby="cheatsheet-title" className="flex h-[min(86vh,820px)] w-[min(1040px,100%)] flex-col overflow-hidden rounded-[20px] bg-white shadow-2xl ring-1 ring-black/5 animate-in zoom-in-95 duration-150">
+        {/* 顶栏：标题、搜索、关闭 */}
+        <header className="flex flex-none items-center gap-4 border-b border-gray-100 px-5 py-3">
+          <h2 id="cheatsheet-title" className="shrink-0 text-[15px] font-bold text-gray-900">语法速查</h2>
+          <label className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+            <input
+              ref={searchRef}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="搜索语法，比如 引用、表格、卡片、:::"
+              aria-label="搜索语法"
+              className="h-[30px] w-full max-w-[360px] rounded-lg border border-gray-200 bg-gray-50 pl-8 pr-3 text-[13px] text-gray-800 outline-none placeholder:text-gray-400 focus:border-emerald-500 focus:bg-white"
+            />
+          </label>
+          <span className="hidden shrink-0 text-[12px] text-gray-400 sm:inline">{q ? `找到 ${total} 条` : `共 ${total} 条`}</span>
+          <button type="button" onClick={onClose} aria-label="关闭语法速查" className="grid h-7 w-7 shrink-0 place-items-center rounded-lg p-0 text-gray-500 hover:bg-gray-100">
+            <X className="h-4 w-4" />
+          </button>
+        </header>
 
-            <button
-              onClick={onClose}
-              className="rounded-full bg-white/80 grid h-7 w-7 place-items-center p-0 text-slate-400 transition-colors hover:bg-white hover:text-slate-700"
-              title="关闭"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-        </div>
+        <div className="flex min-h-0 flex-1">
+          {/* 左：类别 */}
+          <nav aria-label="语法类别" className="hidden w-[168px] flex-none overflow-y-auto border-r border-gray-100 p-2 md:block">
+            {sections.map((section) => (
+              <button
+                key={section.category}
+                type="button"
+                onClick={() => jump(section.category)}
+                className={`flex h-[30px] w-full items-center justify-between rounded-lg px-2.5 text-left text-[13px] transition-colors ${active === section.category ? 'bg-emerald-50 font-semibold text-emerald-700' : 'text-gray-600 hover:bg-gray-100'}`}
+              >
+                <span className="truncate">{section.category}</span>
+                <span className="ml-2 text-[11px] font-normal text-gray-400">{section.items.length}</span>
+              </button>
+            ))}
+          </nav>
 
-        <div className="flex-1 overflow-y-auto bg-[linear-gradient(180deg,rgba(248,250,252,0.78),rgba(255,255,255,0.62))] px-6 py-6">
-          {copyError && (
-            <div className="mb-5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-700 shadow-sm">
-              {copyError}
-            </div>
-          )}
-
-          <div className="space-y-8">
-            {SYNTAX_DATA.map((section) => (
-              <section key={section.category}>
-                <div className="mb-4 flex items-center gap-3">
-                  <div className="h-px flex-1 bg-gradient-to-r from-emerald-200 to-transparent" />
-                  <h3 className="text-[13px] font-semibold tracking-[0.18em] text-slate-700">{section.category}</h3>
-                  <div className="h-px flex-1 bg-gradient-to-l from-sky-200 to-transparent" />
-                </div>
-
-                <div className="space-y-4">
-                  {section.items.map((item) => (
-                    <div
-                      key={item.name}
-                      className="rounded-[24px] border border-white/80 bg-white/90 p-5 shadow-[0_16px_40px_rgba(15,23,42,0.06)] transition-transform duration-200 hover:-translate-y-0.5"
-                    >
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="min-w-0">
-                          <h4 className="text-[13px] font-semibold text-emerald-700">{item.name}</h4>
-                          <p className="mt-1 text-[13px] leading-6 text-slate-500">{item.desc}</p>
+          {/* 右：语法 → 效果 */}
+          <div ref={bodyRef} onScroll={onScroll} className="min-w-0 flex-1 overflow-y-auto px-5 pb-6">
+            {!sections.length && (
+              <p className="py-16 text-center text-[13px] text-gray-400">没有找到「{query}」相关的语法，换个词试试。</p>
+            )}
+            {sections.map((section) => (
+              <section key={section.category} data-category={section.category} className="scroll-mt-0">
+                <h3 className="mt-5 border-b border-gray-100 pb-2 text-[12px] font-semibold text-gray-500">
+                  {section.category}
+                </h3>
+                <div>
+                  {section.items.map((item, index) => {
+                    const id = `cheatsheet-preview-${previewIndex++}`;
+                    return (
+                      <article key={item.name} className={`py-4 ${index ? 'border-t border-gray-100' : ''}`}>
+                        <div className="mb-2 flex items-baseline gap-2">
+                          <h4 className="shrink-0 text-[13px] font-semibold text-gray-900">{item.name}</h4>
+                          <p className="min-w-0 text-[12px] leading-5 text-gray-500">{item.desc}</p>
                         </div>
-
-                        <button
-                          onClick={() => handleCopy(item.code)}
-                          className="inline-flex shrink-0 items-center rounded-full border border-slate-200 bg-slate-50 px-3 h-[30px] py-0 text-xs font-medium text-slate-600 transition-colors hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
-                        >
-                          {copiedCode === item.code ? (
-                            <>
-                              <Check className="mr-1.5 h-3.5 w-3.5" />
-                              已复制
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="mr-1.5 h-3.5 w-3.5" />
-                              复制语法
-                            </>
+                        <div className={`grid gap-3 ${renderPreview ? 'lg:grid-cols-2' : ''}`}>
+                          {/* 语法 */}
+                          <div className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
+                            <div className="flex h-7 flex-none items-center justify-between border-b border-gray-200 pl-3 pr-1">
+                              <span className="text-[11px] text-gray-400">Markdown</span>
+                              <div className="flex gap-0.5">
+                                {onInsert && (
+                                  <button type="button" onClick={() => insert(item)} title="插到光标处" aria-label={`插入${item.name}`} className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] text-gray-500 hover:bg-white hover:text-emerald-700">
+                                    <CornerDownLeft className="h-3 w-3" />插入
+                                  </button>
+                                )}
+                                <button type="button" onClick={() => void copy(item.code)} title="复制语法" aria-label={`复制${item.name}的语法`} className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] text-gray-500 hover:bg-white hover:text-emerald-700">
+                                  {copied === item.code ? <><Check className="h-3 w-3 text-emerald-600" />已复制</> : <><Copy className="h-3 w-3" />复制</>}
+                                </button>
+                              </div>
+                            </div>
+                            <pre className="max-h-[260px] flex-1 overflow-auto px-3 py-2.5 font-mono text-[12px] leading-[1.7] text-gray-800"><code>{item.code}</code></pre>
+                          </div>
+                          {/* 效果：文章本来就是白底，这里固定白底，和公众号里一致 */}
+                          {renderPreview && (
+                            <div className="cheatsheet-paper relative min-w-0 overflow-hidden rounded-lg border border-gray-200" style={{ background: '#fff' }}>
+                              <span className="pointer-events-none absolute left-3 top-1.5 z-10 text-[11px]" style={{ color: '#9aa69e', background: '#ffffffd9' }}>效果</span>
+                              <div className="max-h-[260px] overflow-auto px-3 py-2">{renderPreview(item.code, id)}</div>
+                            </div>
                           )}
-                        </button>
-                      </div>
-
-                      <div className="mt-4 overflow-x-auto rounded-2xl bg-[#162033] p-4 shadow-inner">
-                        <code className="whitespace-pre text-xs leading-6 text-slate-100">{item.code}</code>
-                      </div>
-                    </div>
-                  ))}
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
               </section>
             ))}
           </div>
         </div>
 
-        <div className="flex-none border-t border-slate-200/70 bg-white/90 px-6 py-4">
-          <p className="text-center text-[13px] text-slate-500">
-            复制后直接粘贴到左侧编辑器即可。所有语法都支持实时预览，不需要额外保存。
-          </p>
-        </div>
+        <footer className="flex flex-none items-center justify-between gap-3 border-t border-gray-100 px-5 py-2.5 text-[12px] text-gray-500">
+          <span>效果按当前主题实时渲染。{onInsert ? '点「插入」放到光标处，或复制后自己粘贴。' : '复制后粘贴到编辑器即可。'}</span>
+          {notice && <span role="status" className="shrink-0 font-medium text-emerald-700">{notice}</span>}
+        </footer>
       </div>
     </div>
   );
