@@ -30,6 +30,7 @@ import { useStyleSchemes } from './workbench/useStyleSchemes';
 import { DENSITY_KEY, LINE_NUMBERS_KEY, SIDEBAR_KEY, usePersistedChoice } from './workbench/usePersistedChoice';
 import { DEFAULT_DENSITY, DENSITIES, DENSITY_IDS, applyDensity } from '../core/density';
 import { useToasts } from './workbench/useToasts';
+import { usePicgoSync } from '../features/images/usePicgoSync';
 import { ArticleImages } from '../features/images/ArticleImages';
 import { GalleryPanel } from '../features/gallery/GalleryPanel';
 import { ImportArticleModal, type PendingArticleImport } from '../components/ui/ImportArticleModal';
@@ -321,6 +322,10 @@ function TypesetterView() {
   // 停止输入后把正文同步进文章库（并按规则存历史版本）
   const { scheduleSync } = library;
   useEffect(() => { scheduleSync(); }, [markdown, scheduleSync]);
+
+  // PicGo 没开时存到本机 images/ 的配图：PicGo 能用了自动传上去、换成图床链接
+  const applyPicgoSync = useCallback((next: string) => setMarkdown(next), [setMarkdown]);
+  usePicgoSync({ markdown, getLatest: getLatestMarkdown, apply: applyPicgoSync, notify: pushToast });
 
   /** 记录可撤销的整篇替换；同时把替换前的内容存成一个历史版本 */
   const recordUndo = (snapshot: UndoSnapshot) => {

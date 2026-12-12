@@ -11,7 +11,7 @@
 import { findArticleImages } from '../images/imageReferences';
 import { rehostImages } from '../import/importFromUrl';
 import { isWechatCdn } from '../../services/remoteImages';
-import { uploadImageBlob } from '../../services/imageUpload';
+import { storeArticleImage } from '../../services/articleImageStore';
 import { prepareImage } from '../../services/imagePrepare';
 import { getWechatBridge, sniffMime, unwrap } from '../../services/wechatDraft';
 
@@ -60,7 +60,7 @@ export async function rehostAgentImages(before: string, after: string, onProgres
       return new Blob([bytes as BlobPart], { type: sniffMime(bytes) || mime });
     },
     prepare: prepareImage,
-    upload: uploadImageBlob,
+    upload: (blob) => storeArticleImage(blob),
     onProgress,
   });
   return { ...result, found: fresh.size };

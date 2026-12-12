@@ -1,4 +1,4 @@
-import { uploadImageBlob } from './imageUpload';
+import { storeArticleImage } from './articleImageStore';
 import { dataUrlToBlob } from '../features/images/uploadEmbedded';
 import { buildImagePrompt, generateImage, loadImageModel, storeGeneratedImage } from './aiImage';
 import { resolveChatEndpoint } from '../ai/chatCompletion';
@@ -1574,7 +1574,7 @@ async function createLocalIllustrationJob(request: IllustrationJobRequest): Prom
     const dataUrl = await rasterizeSvgToPngDataUrl(svg);
     try {
       // 信息图保留 PNG（文字清晰），不转 JPEG
-      const imageUrl = await uploadImageBlob(dataUrlToBlob(dataUrl));
+      const imageUrl = await storeArticleImage(dataUrlToBlob(dataUrl));
       return { ...item, imageUrl, status: 'completed', source: 'infographic' };
     } catch (error) {
       warnings.push(`「${item.anchorLabel}」的信息图没有传到 PicGo 图床，已跳过：${reason(error)}`);
