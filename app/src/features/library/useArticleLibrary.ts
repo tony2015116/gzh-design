@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as store from './libraryBackend';
 import { getWorkspace, WorkspaceConflict } from '../workspace/workspaceLibrary';
+import { isDraftFresh } from '../../services/draftStorage';
 import {
   countVersionChars,
   createArticle,
@@ -137,7 +138,10 @@ export function useArticleLibrary({ getMarkdown, onExternalChange }: Options) {
           await store.putArticle(article);
           list.unshift(article);
         } else if (article.markdown !== markdown) {
-          if (getWorkspace() && !wasSynced(article.id)) {
+          if (!isDraftFresh()) {
+            // 本机草稿上次写满了、不是最新的：以文章库为准，不拿旧草稿覆盖
+            onExternalRef.current?.(article);
+          } else if (getWorkspace() && !wasSynced(article.id)) {
             // 工作区里的文件在外面被改过：以硬盘为准；编辑器里那份存成一个历史版本，两边都不丢
             if (markdown.trim()) {
               await store.addVersion({ id: newId('v'), articleId: article.id, markdown, label: '上次关闭前编辑器里的内容', savedAt: Date.now(), chars: countVersionChars(markdown) });

@@ -417,6 +417,8 @@ export interface RehostOptions {
   prepare?: (blob: Blob) => Promise<Blob>;
   onProgress?: (done: number, total: number) => void;
   only?: (src: string) => boolean;
+  /** 也处理嵌在正文里的 data:image（Base64）图片；download 要能解开它 */
+  acceptData?: boolean;
 }
 
 export interface RehostResult {
@@ -428,7 +430,7 @@ export interface RehostResult {
 
 /** 正文里的网络图片逐张下载并传到图床，换成图床链接；失败的保留原地址 */
 export async function rehostImages(markdown: string, options: RehostOptions): Promise<RehostResult> {
-  const sources = [...new Set(findArticleImages(markdown).map((image) => image.src).filter((src) => /^https?:\/\//i.test(src) && (options.only?.(src) ?? true)))];
+  const sources = [...new Set(findArticleImages(markdown).map((image) => image.src).filter((src) => (/^https?:\/\//i.test(src) || (options.acceptData && /^data:image\//i.test(src))) && (options.only?.(src) ?? true)))];
   const mapped = new Map<string, string>();
   let failed = 0;
   let firstError: string | undefined;

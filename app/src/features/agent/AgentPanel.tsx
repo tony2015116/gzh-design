@@ -21,7 +21,8 @@ import {
 
 import { getAgentBridge, type AgentInfo, type AgentKind, type AgentModelList, type AgentRawEvent } from './agentBridge';
 import { diagnose, interpret, type Beat, type Diagnosis, type ToolAct } from './agentEvents';
-import { newWebImages, rehostAgentImages } from './agentImages';
+import { newAgentImages, rehostAgentImages } from './agentImages';
+import { findImageRequests, fulfillImageRequests } from './agentImageGen';
 import { buildExtras, buildGuide, skillPrompt, withContext, type AgentSkill, type SkillSource } from './agentGuide';
 import './agent-panel.css';
 
@@ -205,7 +206,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
   const [runId, setRunId] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   /** 正在把这一轮新加的网络图片转存到 PicGo */
-  const [rehosting, setRehosting] = useState<{ done: number; total: number } | null>(null);
+  const [rehosting, setRehosting] = useState<{ done: number; total: number; what: string } | null>(null);
   const [profileOn, setProfileOn] = useState(loadProfileOn);
   /** 每个 CLI 的模型菜单（打开面板 / 切换时读一次） */
   const [modelLists, setModelLists] = useState<Partial<Record<AgentKind, AgentModelList>>>({});
@@ -372,28 +373,51 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
     void bridge.read(articleId).then(async (result) => {
       if (!result.ok) return;
       let next = result.data;
-      if (next === sentRef.current) {
+      if (next === sentRef.current && (stopped || !findImageRequests(next).length)) {
         if (!stopped) push({ role: 'note', text: '正文没有改动' });
         return;
       }
-      // 它新放进来的网络图片先转存到作者的 PicGo 图床，再写回（写回和撤销都只有一步）
-      const total = newWebImages(sentRef.current, next).length;
+      // 「萝卜代画」占位块：用作者设置的生图模型画出来，传到 PicGo 图床（停下来的那一轮不画）
+      const asked = stopped ? 0 : findImageRequests(next).length;
+      if (asked) {
+        setRehosting({ done: 0, total: asked, what: '正在用你设置的生图模型画图' });
+        const drawn = await fulfillImageRequests(next, { onProgress: (done, all) => setRehosting({ done, total: all, what: '正在用你设置的生图模型画图' }) });
+        setRehosting(null);
+        next = drawn.markdown;
+        if (drawn.made) push({ role: 'note', text: `已画好 ${drawn.made} 张图，传到了 PicGo 图床` });
+        if (drawn.failed) {
+          push({
+            role: 'fail',
+            text: '',
+            fail: {
+              title: `${drawn.failed} 张图没画出来`,
+              hint: `正文里先留着占位块，弄好后跟 Agent 说「把图画出来」就会重画。${drawn.firstError ? `\n${drawn.firstError}` : ''}`,
+            },
+          });
+        }
+      }
+      // 它新放进来的网络图片、Base64 图片先转存到作者的 PicGo 图床，再写回（写回和撤销都只有一步）
+      const total = newAgentImages(sentRef.current, next).length;
       if (total) {
-        setRehosting({ done: 0, total });
-        const moved = await rehostAgentImages(sentRef.current, next, (done, all) => setRehosting({ done, total: all }));
+        setRehosting({ done: 0, total, what: '正在把图片转存到 PicGo 图床' });
+        const moved = await rehostAgentImages(sentRef.current, next, (done, all) => setRehosting({ done, total: all, what: '正在把图片转存到 PicGo 图床' }));
         setRehosting(null);
         next = moved.markdown;
-        if (moved.uploaded) push({ role: 'note', text: `已把 ${moved.uploaded} 张网络图片转存到 PicGo 图床` });
+        if (moved.uploaded) push({ role: 'note', text: `已把 ${moved.uploaded} 张图片转存到 PicGo 图床` });
         if (moved.failed) {
           push({
             role: 'fail',
             text: '',
             fail: {
-              title: `${moved.failed} 张网络图片没转存到图床`,
-              hint: `保留了原地址，原图失效或被防盗链时文章里会看不到。看看 PicGo 是否打开、图床设置是否正确（设置 → 图床）。${moved.firstError ? `\n${moved.firstError}` : ''}`,
+              title: `${moved.failed} 张图片没转存到图床`,
+              hint: `保留了原地址（网络图片可能失效或被防盗链；Base64 图片很占地方，公众号也不一定显示）。看看 PicGo 是否打开、图床设置是否正确（设置 → PicGo 图床），之后也可以在「文章图片」里一键上传。${moved.firstError ? `\n${moved.firstError}` : ''}`,
             },
           });
         }
+      }
+      if (next === sentRef.current) {
+        push({ role: 'note', text: '正文没有改动' });
+        return;
       }
       // 停下来的那一轮可能只改了一半，不自动替换
       if (!stopped && getMarkdown() === sentRef.current) {
@@ -571,7 +595,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
         })}
 
         {live && <div className="ag-say is-live">{live}</div>}
-        {rehosting && <div className="ag-note">正在把网络图片转存到 PicGo 图床… {rehosting.done}/{rehosting.total}</div>}
+        {rehosting && <div className="ag-note">{rehosting.what}… {rehosting.done}/{rehosting.total}</div>}
         {running && !rehosting && !live && <div className="ag-working"><span /><span /><span /></div>}
 
         {pending !== null && (

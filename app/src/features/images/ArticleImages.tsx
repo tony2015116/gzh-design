@@ -2,6 +2,7 @@ import {useMemo,useState} from 'react';
 import {CloudUpload,Image,Images,Link,RefreshCw} from 'lucide-react';
 import {addItems,changeGallery,kindOf,loadGallery} from '../gallery/galleryStore';
 import {uploadImageBlob} from '../../services/imageUpload';
+import {removePendingImages} from '../../services/articleImageStore';
 import {isEmbeddedImage,uploadEmbeddedImages,uploadLocalImages} from './uploadEmbedded';
 import {getLocalImagesBridge,isLocalImage,readLocalImage,useLocalImageUrl} from './localImages';
 import {prepareImage} from '../../services/imagePrepare';
@@ -35,7 +36,7 @@ export function ArticleImages({markdown,onReplace}:{markdown:string;onReplace:(e
   const source=markdown;setError('');setNotice('');setUploading('准备上传…');
   try{
    const result=await uploadLocalImages(source,isLocalImage,async src=>{const blob=await readLocalImage(src);return blob.type==='image/gif'?blob:prepareImage(blob);},uploadImageBlob,(done,total)=>setUploading(`正在上传 ${done}/${total}…`));
-   if(result.uploaded)onReplace(source,result.markdown);
+   if(result.uploaded){onReplace(source,result.markdown);removePendingImages(images.map(image=>image.src).filter(src=>isLocalImage(src)&&!result.markdown.includes(src)));}
    setNotice(result.uploaded?`已把 ${result.uploaded} 张本机图片传到 PicGo 并换成链接，images 文件夹里的原图还在。可在“AI 助手”撤销。`:'');
    if(result.failed.length)setError(`${result.failed.length} 张上传失败：${result.failed.join('；')}`);
   }catch(e){setError(e instanceof Error?e.message:'上传失败');}

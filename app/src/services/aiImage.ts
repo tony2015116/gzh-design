@@ -1,7 +1,7 @@
 // AI 生图：调用 OpenAI 兼容的 /images/generations 接口，为场景图、封面图生成插画。
 // 生成的图片和粘贴的截图走同一套处理：压缩；配置了图床就上传换成公开链接，否则嵌成 Base64。
 import type { IllustrationPlanItem } from './illustrationService';
-import { uploadImageBlob } from './imageUpload';
+import { storeArticleImage } from './articleImageStore';
 import { prepareImage } from './imagePrepare';
 
 export const IMAGE_MODEL_KEY = 'openai_image_model';
@@ -87,8 +87,8 @@ export async function generateImage({ apiKey, baseUrl, model, prompt, size = '15
   return await download.blob();
 }
 
-/** 按预算处理后交给 PicGo 上传，返回图片链接；上传失败直接抛错，不再退回 Base64 */
+/** 按预算处理后交给 PicGo 上传，返回图片链接；PicGo 不可用时（桌面版）先存进本机 images/，之后自动同步 */
 export async function storeGeneratedImage(blob: Blob): Promise<string> {
   const prepared = await prepareImage(blob.type ? blob : new Blob([blob], { type: 'image/png' }));
-  return await uploadImageBlob(prepared);
+  return await storeArticleImage(prepared);
 }

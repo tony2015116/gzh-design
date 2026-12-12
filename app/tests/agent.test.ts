@@ -123,13 +123,13 @@ test('Skill 和文风放进工作目录：目录名合法且不重名，参考�
   assert.match(skillPrompt(extras.skills[1], '语气轻松点'), /直接改 article\.md[\s\S]*另外：语气轻松点$/);
 });
 
-test('agent 新加的网络图片才转存：原有的、公众号图床上的、本地的都不动', async () => {
-  const { newWebImages } = await import('../src/features/agent/agentImages');
+test('agent 新加的网络图片和 Base64 图片才转存：原有的、公众号图床上的都不动', async () => {
+  const { newAgentImages } = await import('../src/features/agent/agentImages');
   const { rehostImages } = await import('../src/features/import/importFromUrl');
   const before = '# 标题\n\n![旧图](https://picgo.example/old.png)\n\n![公众号](https://mmbiz.qpic.cn/a.jpg)\n';
   const after = `${before}\n![排字托盘](https://upload.wikimedia.org/x/Metal_typesetting.jpg)\n\n![本地](data:image/png;base64,AAAA)\n\n![新公众号图](https://mmbiz.qpic.cn/b.jpg)\n\n![排字托盘](https://upload.wikimedia.org/x/Metal_typesetting.jpg)\n`;
-  const fresh = newWebImages(before, after);
-  assert.deepEqual(fresh, ['https://upload.wikimedia.org/x/Metal_typesetting.jpg'], '同一张出现两次只转一次');
+  const fresh = newAgentImages(before, after).filter((src) => src.startsWith('http'));
+  assert.deepEqual(newAgentImages(before, after), ['https://upload.wikimedia.org/x/Metal_typesetting.jpg', 'data:image/png;base64,AAAA'], '同一张出现两次只转一次；新的 Base64 图也要转');
 
   const downloaded: string[] = [];
   const result = await rehostImages(after, {
@@ -153,3 +153,116 @@ test('agent 新加的网络图片才转存：原有的、公众号图床上的�
   assert.match(failed.markdown, /wikimedia/, '失败的保留原地址');
 });
 
+
+test('agent 嵌进正文的 Base64 图片：解开、传到图床、换成链接；原来就有的 Base64 不动', async () => {
+  const { dataUrlToBlob, rehostAgentImages } = await import('../src/features/agent/agentImages');
+  const blob = dataUrlToBlob('data:image/png;base64,iVBORw0K');
+  assert.equal(blob.type, 'image/png');
+  assert.deepEqual([...new Uint8Array(await blob.arrayBuffer())], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]);
+  assert.throws(() => dataUrlToBlob('https://x/y.png'), /data:/);
+
+  const uploads: string[] = [];
+  const { rehostImages } = await import('../src/features/import/importFromUrl');
+  const before = '![旧](data:image/png;base64,OLD=)\n';
+  const after = `${before}\n![雨天的猫](data:image/png;base64,iVBORw0K)\n`;
+  const result = await rehostImages(after, {
+    only: (src) => src.includes('iVBOR'),
+    acceptData: true,
+    download: async (src) => dataUrlToBlob(src),
+    upload: async (b) => { uploads.push(b.type); return 'https://picgo.example/cat.png'; },
+  });
+  assert.deepEqual(uploads, ['image/png']);
+  assert.match(result.markdown, /!\[雨天的猫\]\(<?https:\/\/picgo\.example\/cat\.png>?\)/);
+  assert.match(result.markdown, /base64,OLD=/, '原来就有的不动');
+  // 不开 acceptData 时（网页导入）照旧只认网络图片
+  const web = await rehostImages(after, { download: async () => new Blob(['x']), upload: async () => 'u' });
+  assert.equal(web.uploaded, 0);
+  assert.equal(typeof rehostAgentImages, 'function');
+});
+
+test('萝卜代画：认出占位块，画好传图床后换成图片；没配生图模型时说清楚、占位块留着', async () => {
+  const { findImageRequests, fulfillImageRequests } = await import('../src/features/agent/agentImageGen');
+  const md = [
+    '开头',
+    '',
+    '```luobo-image',
+    '说明：雨天屋檐下的[黑猫]',
+    '尺寸：竖图',
+    '雨天里，一只黑猫蹲在屋檐下，看着水洼里的涟漪。',
+    '水彩风格。',
+    '```',
+    '',
+    '中间',
+    '',
+    '~~~luobo-image',
+    '一杯冒热气的咖啡放在窗台上',
+    '~~~',
+    '',
+    '```js',
+    'const a = 1;',
+    '```',
+  ].join('\n');
+  const found = findImageRequests(md);
+  assert.equal(found.length, 2);
+  assert.equal(found[0].size, '1024x1536');
+  assert.equal(found[0].prompt, '雨天里，一只黑猫蹲在屋檐下，看着水洼里的涟漪。\n水彩风格。');
+  assert.equal(found[1].size, '1536x1024', '没写尺寸默认横图');
+  assert.equal(found[1].alt, '一杯冒热气的咖啡放在窗台上', '没写说明就用画面描述');
+
+  const prompts: string[] = [];
+  const done = await fulfillImageRequests(md, {
+    config: { apiKey: 'k', baseUrl: 'https://api.example/v1', model: 'gpt-image-2' },
+    generate: async (options) => {
+      prompts.push(`${options.model}|${options.size}|${options.prompt.slice(0, 4)}`);
+      if (options.prompt.includes('咖啡')) throw new Error('生图失败（HTTP 400）');
+      return new Blob(['png'], { type: 'image/png' });
+    },
+    store: async () => 'https://picgo.example/cat.png',
+  });
+  assert.deepEqual(prompts, ['gpt-image-2|1024x1536|雨天里，', 'gpt-image-2|1536x1024|一杯冒热']);
+  assert.equal(done.made, 1);
+  assert.equal(done.failed, 1);
+  assert.match(done.firstError!, /HTTP 400/);
+  assert.match(done.markdown, /开头\n\n!\[雨天屋檐下的 黑猫\]\(https:\/\/picgo\.example\/cat\.png\)\n\n中间/);
+  assert.match(done.markdown, /~~~luobo-image\n一杯冒热气/, '画失败的占位块留着');
+  assert.match(done.markdown, /```js\nconst a = 1;\n```/, '别的代码块不动');
+
+  const noModel = await fulfillImageRequests(md, { config: { apiKey: 'k', baseUrl: 'x', model: '' } });
+  assert.equal(noModel.markdown, md);
+  assert.match(noModel.firstError!, /生图模型/);
+  const nothing = await fulfillImageRequests('没有占位块', { config: { apiKey: '', baseUrl: '', model: '' } });
+  assert.equal(nothing.found, 0);
+});
+
+test('agent 说明：画图走「萝卜代画」占位块，不写 Base64', async () => {
+  const { AGENT_GUIDE } = await import('../src/features/agent/agentGuide');
+  assert.match(AGENT_GUIDE, /```luobo-image\n {2}说明：/);
+  assert.match(AGENT_GUIDE, /不要把图片转成 Base64/);
+});
+
+test('草稿缓存写满：删掉旧草稿、做记号，下次启动以文章库为准；整篇替换不再因此失败', async () => {
+  const store = new Map<string, string>();
+  let full = false;
+  Object.assign(globalThis, {
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { if (full && value.length > 20) throw new Error('QuotaExceededError'); store.set(key, value); },
+      removeItem: (key: string) => { store.delete(key); },
+    },
+  });
+  const { saveDraft, isDraftFresh, cacheReplace, loadUndoSnapshot } = await import('../src/services/draftStorage');
+  assert.ok(saveDraft('旧正文'));
+  assert.ok(isDraftFresh());
+  full = true;
+  const big = `![猫](data:image/png;base64,${'A'.repeat(100)})`;
+  assert.equal(saveDraft(big), false);
+  assert.equal(store.get('gzh_editor_draft'), undefined, '旧草稿删掉，免得下次启动拿它覆盖工作区里的正文');
+  assert.equal(isDraftFresh(), false);
+  // 替换图片：快照存不下也不抛错，旧快照也删掉
+  store.set('gzh_editor_undo_snapshot', '{"label":"更早","markdown":"x","savedAt":1}');
+  assert.doesNotThrow(() => cacheReplace('![猫](https://p/c.png)', { label: '替换文章图片', markdown: big, savedAt: 2 }));
+  assert.equal(loadUndoSnapshot(), null);
+  full = false;
+  assert.ok(saveDraft('新正文'));
+  assert.ok(isDraftFresh(), '写进去之后又可信了');
+});
