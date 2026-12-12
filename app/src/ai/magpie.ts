@@ -53,3 +53,55 @@ export async function fetchMagpieModels(fetcher: FetchLike = fetch, timeoutMs = 
   if (!models.length) throw new Error('Magpie 里还没有可用的模型：先在 Magpie 里登录或添加一个服务商账号。');
   return models;
 }
+
+/* ---------- 切到 Magpie 前的自己的接口、上次读到的模型列表：都记在本机 ---------- */
+
+/** 作者自己填的接口（切到 Magpie 前那一套），Magpie 关了可以一键改回来 */
+export interface OwnApiSettings {
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+  imageModel: string;
+}
+
+const OWN_API_KEY = 'luobo_own_api_before_magpie';
+const MODELS_CACHE_KEY = 'luobo_magpie_models';
+
+function readJson<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) as T : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeJson(key: string, value: unknown) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 存不下就算了 */ }
+}
+
+/** 切到 Magpie 前记下当前接口；本来就是 Magpie 或什么都没填时不记，免得把好的那份冲掉 */
+export function rememberOwnApi(settings: OwnApiSettings) {
+  if (isMagpieBase(settings.baseUrl) || (!settings.apiKey.trim() && !settings.baseUrl.trim())) return;
+  writeJson(OWN_API_KEY, settings);
+}
+
+export function loadOwnApi(): OwnApiSettings | null {
+  const value = readJson<Partial<OwnApiSettings>>(OWN_API_KEY);
+  if (!value || typeof value.baseUrl !== 'string' || isMagpieBase(value.baseUrl)) return null;
+  return { apiKey: value.apiKey ?? '', baseUrl: value.baseUrl, model: value.model ?? '', imageModel: value.imageModel ?? '' };
+}
+
+/** 记下这次读到的模型列表：Magpie 没开时下拉框照样能用 */
+export function cacheMagpieModels(models: MagpieModel[]) {
+  if (models.length) writeJson(MODELS_CACHE_KEY, models.map((item) => item.id));
+}
+
+export function loadCachedMagpieModels(): MagpieModel[] {
+  return parseMagpieModels(readJson<string[]>(MODELS_CACHE_KEY) ?? []);
+}
+
+/** 接口地址的简短写法，比如 api.deepseek.com */
+export function apiHost(baseUrl: string): string {
+  try { return new URL(baseUrl).host; } catch { return baseUrl; }
+}

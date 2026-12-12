@@ -82,3 +82,19 @@ test('local skills: imported with their folder as origin, and update re-reads th
   const empty: LocalSkillBridge = { ...bridge, scan: async () => ({ ok: true, data: [] }) };
   await assert.rejects(updateLocalSkill(entry, empty), /找不到这个 Skill/);
 });
+
+test('Magpie: remembers your own API before switching and the last model list', async () => {
+  const { rememberOwnApi, loadOwnApi, cacheMagpieModels, loadCachedMagpieModels, apiHost } = await import('../src/ai/magpie');
+  store.clear();
+  rememberOwnApi({ apiKey: 'sk-own', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', imageModel: 'gpt-image-2' });
+  // 已经是 Magpie、或者什么都没填时不覆盖
+  rememberOwnApi({ apiKey: 'magpie', baseUrl: 'http://127.0.0.1:3425/v1', model: 'group/x', imageModel: '' });
+  rememberOwnApi({ apiKey: '', baseUrl: '', model: '', imageModel: '' });
+  assert.deepEqual(loadOwnApi(), { apiKey: 'sk-own', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', imageModel: 'gpt-image-2' });
+  assert.equal(apiHost('https://api.deepseek.com/v1'), 'api.deepseek.com');
+
+  assert.deepEqual(loadCachedMagpieModels(), []);
+  cacheMagpieModels([{ id: 'minimax-cn/MiniMax-M4', group: false }, { id: 'group/fast', group: true }]);
+  cacheMagpieModels([]);
+  assert.deepEqual(loadCachedMagpieModels().map((m) => m.id), ['group/fast', 'minimax-cn/MiniMax-M4']);
+});
