@@ -1,12 +1,15 @@
 //! 从本机文件夹导入 Skill。
 //!
-//! 很多 AI 工具把 Skill 装在同一个地方：~/.agents/skills（Magpie 的 Library、`npx skills add` 都写这里），
-//! 另外还有 ~/.claude/skills、~/.codex/skills。每个 Skill 是一个文件夹，里面一个 SKILL.md。
+//! 很多 AI 工具把 Skill 装在同一个地方：~/.agents/skills（`npx skills add` 写这里），另外还有
+//! ~/.claude/skills、~/.codex/skills。Magpie 的资源库放在 ~/.config/magpie/library/skills，再用链接
+//! （Windows 上是目录联接）放进各个 Agent 的文件夹——所以扫描时要跟着链接走，同一个真实文件夹只算一次。
+//! 每个 Skill 是一个文件夹，里面一个 SKILL.md。
 //!
 //! 萝卜只读文字：SKILL.md 和同文件夹下的 .md / .markdown / .txt 资料。Skill 里附带的脚本不读也不跑，
 //! 只告诉页面「这个 Skill 带了脚本」，导入时提醒作者萝卜里只能用文字部分。
 
 use serde::Serialize;
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
@@ -85,8 +88,9 @@ fn collect(base: &Path, current: &Path, skill_md: &Path, depth: usize, out: &mut
             continue;
         }
         let path = entry.path();
-        let Ok(kind) = entry.file_type() else { continue };
-        if kind.is_dir() {
+        // 跟着链接走：Magpie 用链接 / 目录联接把资源库的 Skill 放进各个 Agent 的文件夹
+        let Ok(meta) = fs::metadata(&path) else { continue };
+        if meta.is_dir() {
             if name == "scripts" || name == "bin" {
                 *has_scripts = true;
             }
@@ -95,7 +99,7 @@ fn collect(base: &Path, current: &Path, skill_md: &Path, depth: usize, out: &mut
                 continue;
             }
             collect(base, &path, skill_md, depth + 1, out, has_scripts);
-        } else if kind.is_file() && path != skill_md {
+        } else if meta.is_file() && path != skill_md {
             let ext = ext_of(&path);
             if SCRIPT_EXTS.contains(&ext.as_str()) {
                 *has_scripts = true;
@@ -109,15 +113,25 @@ fn collect(base: &Path, current: &Path, skill_md: &Path, depth: usize, out: &mut
 }
 
 /// 在 root 下面找所有 Skill（root 自己就是一个 Skill 也算）
-pub fn scan(root: &Path) -> Vec<LocalSkill> {
+#[cfg(test)]
+fn scan(root: &Path) -> Vec<LocalSkill> {
+    scan_with(root, &mut HashSet::new())
+}
+
+/// seen：已经找过的真实文件夹（解开链接后），同一个 Skill 从几个地方链过来只算一次，链接绕成圈也不会死循环
+fn scan_with(root: &Path, seen: &mut HashSet<PathBuf>) -> Vec<LocalSkill> {
     let mut found = Vec::new();
-    walk(root, root, 0, &mut found);
+    walk(root, root, 0, &mut found, seen);
     found.sort_by_key(|skill| skill.dir.to_lowercase());
     found
 }
 
-fn walk(root: &Path, current: &Path, depth: usize, found: &mut Vec<LocalSkill>) {
+fn walk(root: &Path, current: &Path, depth: usize, found: &mut Vec<LocalSkill>, seen: &mut HashSet<PathBuf>) {
     if depth > MAX_DEPTH || found.len() >= MAX_SKILLS {
+        return;
+    }
+    let real = fs::canonicalize(current).unwrap_or_else(|_| current.to_path_buf());
+    if !seen.insert(real) {
         return;
     }
     if let Some(skill) = read_skill(current, root) {
@@ -127,13 +141,13 @@ fn walk(root: &Path, current: &Path, depth: usize, found: &mut Vec<LocalSkill>) 
     let Ok(entries) = fs::read_dir(current) else { return };
     let mut dirs: Vec<PathBuf> = entries
         .flatten()
-        .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+        .filter(|e| e.path().is_dir())
         .filter(|e| !is_hidden(&e.file_name().to_string_lossy()))
         .map(|e| e.path())
         .collect();
     dirs.sort();
     for dir in dirs {
-        walk(root, &dir, depth + 1, found);
+        walk(root, &dir, depth + 1, found, seen);
     }
 }
 
@@ -141,12 +155,27 @@ fn walk(root: &Path, current: &Path, depth: usize, found: &mut Vec<LocalSkill>) 
 #[tauri::command]
 pub fn skills_default_dirs(app: AppHandle) -> Vec<String> {
     let Ok(home) = app.path().home_dir() else { return Vec::new() };
-    [".agents/skills", ".claude/skills", ".codex/skills"]
-        .iter()
-        .map(|rel| home.join(rel))
-        .filter(|dir| dir.is_dir())
-        .map(|dir| dir.to_string_lossy().into_owned())
-        .collect()
+    default_dirs(&home, std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from))
+}
+
+/// Magpie 资源库放最前面：同一个 Skill 也被链进了 ~/.claude/skills 等，以资源库里的原件为准
+fn default_dirs(home: &Path, xdg_config: Option<PathBuf>) -> Vec<String> {
+    let mut dirs = Vec::new();
+    if let Some(xdg) = xdg_config.filter(|p| p.is_absolute()) {
+        dirs.push(xdg.join("magpie/library/skills"));
+    }
+    dirs.push(home.join(".config/magpie/library/skills"));
+    for rel in [".agents/skills", ".claude/skills", ".codex/skills"] {
+        dirs.push(home.join(rel));
+    }
+    let mut out: Vec<String> = Vec::new();
+    for dir in dirs.into_iter().filter(|dir| dir.is_dir()) {
+        let text = dir.to_string_lossy().into_owned();
+        if !out.contains(&text) {
+            out.push(text);
+        }
+    }
+    out
 }
 
 #[tauri::command]
@@ -159,10 +188,11 @@ pub async fn skills_pick_dir(app: AppHandle) -> Result<Option<String>, String> {
 #[tauri::command]
 pub fn skills_scan(dirs: Vec<String>) -> Vec<LocalSkill> {
     let mut all = Vec::new();
+    let mut seen = HashSet::new();
     for dir in dirs.iter().take(8) {
         let root = PathBuf::from(dir);
         if root.is_dir() {
-            all.extend(scan(&root));
+            all.extend(scan_with(&root, &mut seen));
         }
     }
     all
@@ -171,6 +201,38 @@ pub fn skills_scan(dirs: Vec<String>) -> Vec<LocalSkill> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Magpie 的做法：资源库里放原件，Agent 文件夹里放指向它的链接
+    #[cfg(unix)]
+    #[test]
+    fn follows_links_into_magpie_library_and_counts_each_skill_once() {
+        let home = std::env::temp_dir().join(format!("luobo-magpie-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        let library = home.join(".config/magpie/library/skills");
+        let skill = library.join("humanizer-zh");
+        fs::create_dir_all(skill.join("references")).unwrap();
+        fs::write(skill.join("SKILL.md"), "---\nname: humanizer-zh\ndescription: 去 AI 味\n---\n").unwrap();
+        fs::write(skill.join("references/rules.md"), "规则").unwrap();
+        let claude = home.join(".claude/skills");
+        fs::create_dir_all(&claude).unwrap();
+        std::os::unix::fs::symlink(&skill, claude.join("humanizer-zh")).unwrap();
+        // 链接绕成圈也不卡住
+        std::os::unix::fs::symlink(&claude, claude.join("loop")).unwrap();
+
+        // 只扫 Agent 文件夹：跟着链接找到 Skill，资料也读得到
+        let linked = scan(&claude);
+        assert_eq!(linked.len(), 1);
+        assert_eq!(linked[0].references.len(), 1);
+
+        // 默认目录：资源库在最前面；资源库和 Agent 文件夹一起扫，同一个 Skill 只算一次
+        let dirs = default_dirs(&home, None);
+        assert!(dirs[0].ends_with("magpie/library/skills"), "{dirs:?}");
+        assert!(dirs.iter().any(|d| d.ends_with(".claude/skills")));
+        let all = skills_scan(dirs);
+        assert_eq!(all.len(), 1);
+        assert!(all[0].dir.contains("magpie"), "以资源库的原件为准：{}", all[0].dir);
+        let _ = fs::remove_dir_all(&home);
+    }
 
     #[test]
     fn finds_skills_with_text_references_and_flags_scripts() {
