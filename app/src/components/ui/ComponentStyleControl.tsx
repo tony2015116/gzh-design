@@ -50,7 +50,7 @@ function SelectField<T extends string>({ label, value, options, onChange }: Sele
       <select
         value={value}
         onChange={(event) => onChange(event.target.value as T)}
-        className="w-full rounded-lg border border-gray-200 bg-gray-50 px-2 py-2 text-xs text-gray-700 outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200"
+        className="w-full rounded-lg border border-gray-200 bg-gray-50 px-2 h-[30px] py-0 text-xs text-gray-700 outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200"
       >
         {options.map((option) => (
           <option key={option.id} value={option.id}>{option.name}</option>
@@ -128,7 +128,7 @@ export function ComponentStyleSettings({ value, themeColor, onChange, imageStyle
       <div>
         <span className="mb-1.5 block text-xs font-medium text-gray-600">实时缩略效果</span>
         <div
-          className="flex h-[34px] items-center gap-2 bg-white px-2 text-[10px] text-gray-500"
+          className="flex h-[34px] items-center gap-2 bg-white px-2 text-[11px] text-gray-500"
           style={previewStyle}
         >
           <span className="h-4 w-1 rounded-full" style={{ background: themeColor }} />
@@ -188,7 +188,7 @@ export function ComponentStyleControl({ value, themeColor, onChange, imageStyle,
         <div className="wb-control-popover absolute right-0 top-9 z-50 w-[360px] rounded-xl border border-gray-200 bg-white p-4 shadow-2xl shadow-gray-900/15">
           <div className="mb-4 flex items-start justify-between gap-4">
             <div>
-              <div className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
+              <div className="flex items-center gap-1.5 text-[13px] font-semibold text-gray-900">
                 <SlidersHorizontal className="h-4 w-4 text-emerald-600" />
                 组件外观
               </div>
@@ -197,7 +197,7 @@ export function ComponentStyleControl({ value, themeColor, onChange, imageStyle,
             <button
               type="button"
               onClick={() => onChange(DEFAULT_COMPONENT_STYLE_CONFIG)}
-              className="flex items-center gap-1 whitespace-nowrap text-[11px] font-medium text-gray-400 transition-colors hover:text-emerald-600"
+              className="-mr-1.5 flex h-6 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[11px] font-medium text-gray-400 transition-colors hover:bg-gray-50 hover:text-emerald-600"
             >
               <RotateCcw className="h-3 w-3" />
               恢复版式默认

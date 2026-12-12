@@ -126,18 +126,18 @@ export function DraftBoxModal({ onOverwrite, onImport, onOpenSettings, onClose }
               <button type="button" onClick={() => setViewing(null)} aria-label="返回列表" className="rounded-lg p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-800"><ArrowLeft className="h-4.5 w-4.5" /></button>
             ) : <Layers className="h-5 w-5 text-emerald-600" />}
             <div className="min-w-0">
-              <h2 id="draft-box-title" className="truncate text-[13.5px] font-semibold text-gray-900">{viewing ? viewing.title || '无标题' : '公众号草稿箱'}</h2>
-              {!viewing && <p className="text-[11.5px] text-gray-400">{total > 0 ? `共 ${total} 篇 · 最新的在前` : '存在公众号后台「内容与互动 → 草稿箱」里的文章'}</p>}
+              <h2 id="draft-box-title" className="truncate text-[13px] font-semibold text-gray-900">{viewing ? viewing.title || '无标题' : '公众号草稿箱'}</h2>
+              {!viewing && <p className="text-[12px] text-gray-400">{total > 0 ? `共 ${total} 篇 · 最新的在前` : '存在公众号后台「内容与互动 → 草稿箱」里的文章'}</p>}
             </div>
           </div>
           <div className="flex items-center gap-1">
             {viewing?.url && (
-              <a href={viewing.url} target="_blank" rel="noreferrer" title="在浏览器里打开预览链接" className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"><ExternalLink className="h-4 w-4" /></a>
+              <a href={viewing.url} target="_blank" rel="noreferrer" title="在浏览器里打开预览链接" className="rounded-lg grid h-7 w-7 place-items-center p-0 text-gray-400 hover:bg-gray-100 hover:text-gray-700"><ExternalLink className="h-4 w-4" /></a>
             )}
             {!viewing && configured && (
-              <button type="button" onClick={() => void load(offset)} disabled={busy} title="刷新" aria-label="刷新" className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40"><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} /></button>
+              <button type="button" onClick={() => void load(offset)} disabled={busy} title="刷新" aria-label="刷新" className="rounded-lg grid h-7 w-7 place-items-center p-0 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40"><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} /></button>
             )}
-            <button type="button" onClick={onClose} aria-label="关闭" className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"><X className="h-5 w-5" /></button>
+            <button type="button" onClick={onClose} aria-label="关闭" className="rounded-lg grid h-7 w-7 place-items-center p-0 text-gray-400 hover:bg-gray-100 hover:text-gray-700"><X className="h-5 w-5" /></button>
           </div>
         </header>
 
@@ -149,7 +149,7 @@ export function DraftBoxModal({ onOverwrite, onImport, onOpenSettings, onClose }
               <Empty title="草稿箱需要桌面版" line="读取草稿箱要用公众号接口，网页里调不了。请用萝卜排版桌面版。" />
             ) : configured === false ? (
               <Empty title="还没填公众号凭据" line="填好 AppID、AppSecret 并把出口 IP 加进白名单，就能读到草稿箱。">
-                <button type="button" onClick={onOpenSettings} className="mt-3 rounded-lg bg-emerald-600 px-4 py-2 text-[12.5px] font-medium text-white hover:bg-emerald-700">去填写</button>
+                <button type="button" onClick={onOpenSettings} className="mt-3 rounded-lg bg-emerald-600 px-4 h-[30px] py-0 text-[13px] font-medium text-white hover:bg-emerald-700">去填写</button>
               </Empty>
             ) : rows === null ? (
               <div className="space-y-2.5" aria-hidden="true">
@@ -174,13 +174,13 @@ export function DraftBoxModal({ onOverwrite, onImport, onOpenSettings, onClose }
                       ) : <div className="h-14 w-14 shrink-0 rounded-lg bg-gray-100" aria-hidden="true" />}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          {row.count > 1 && <span className="shrink-0 rounded bg-gray-100 px-1 text-[10.5px] text-gray-500">第 {row.index + 1} 篇</span>}
-                          <span className="truncate text-[12.5px] font-semibold text-gray-900">{row.article.title || '无标题'}</span>
+                          {row.count > 1 && <span className="shrink-0 rounded bg-gray-100 px-1 text-[11px] text-gray-500">第 {row.index + 1} 篇</span>}
+                          <span className="truncate text-[13px] font-semibold text-gray-900">{row.article.title || '无标题'}</span>
                         </div>
-                        <div className="mt-0.5 text-[11.5px] text-gray-400">{[row.article.author, formatTime(row.updateTime)].filter(Boolean).join(' · ')}</div>
-                        {row.article.digest && <div className="mt-1 line-clamp-1 text-[11.5px] text-gray-500">{row.article.digest}</div>}
+                        <div className="mt-0.5 text-[12px] text-gray-400">{[row.article.author, formatTime(row.updateTime)].filter(Boolean).join(' · ')}</div>
+                        {row.article.digest && <div className="mt-1 line-clamp-1 text-[12px] text-gray-500">{row.article.digest}</div>}
                         {confirming === key ? (
-                          <div className="mt-2 flex items-center gap-2 text-[11.5px] text-amber-700">
+                          <div className="mt-2 flex items-center gap-2 text-[12px] text-amber-700">
                             用当前文章覆盖这篇草稿？
                             <button type="button" onClick={() => { setConfirming(null); onOverwrite(row.mediaId, appId); }} className="rounded-md bg-amber-600 px-2 py-0.5 font-medium text-white hover:bg-amber-700">覆盖</button>
                             <button type="button" onClick={() => setConfirming(null)} className="rounded-md px-2 py-0.5 text-gray-500 hover:bg-gray-100">取消</button>
@@ -210,7 +210,7 @@ export function DraftBoxModal({ onOverwrite, onImport, onOpenSettings, onClose }
         )}
 
         {!viewing && (error || (rows && total > PAGE_SIZE)) && (
-          <footer className="flex items-center justify-between gap-3 border-t border-gray-100 px-5 py-2.5 text-[11.5px]">
+          <footer className="flex items-center justify-between gap-3 border-t border-gray-100 px-5 py-2.5 text-[12px]">
             <span className="min-w-0 truncate text-red-600" role={error ? 'alert' : undefined}>{error}</span>
             {rows && total > PAGE_SIZE && (
               <div className="flex shrink-0 items-center gap-2 text-gray-500">
@@ -226,14 +226,14 @@ export function DraftBoxModal({ onOverwrite, onImport, onOpenSettings, onClose }
   );
 }
 
-const chip = 'inline-flex items-center gap-1 rounded-md border border-gray-200 px-2 py-1 text-[11.5px] text-gray-600 transition-colors hover:border-gray-300 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
+const chip = 'inline-flex items-center gap-1 rounded-md border border-gray-200 px-2 py-1 text-[12px] text-gray-600 transition-colors hover:border-gray-300 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
 
 function Empty({ title, line, children }: { title: string; line: string; children?: React.ReactNode }) {
   return (
     <div className="flex h-full flex-col items-center justify-center px-6 text-center">
       <Layers className="h-8 w-8 text-gray-300" />
-      <p className="mt-3 text-[13.5px] font-semibold text-gray-700">{title}</p>
-      <p className="mt-1 max-w-sm text-[11.5px] leading-5 text-gray-400">{line}</p>
+      <p className="mt-3 text-[13px] font-semibold text-gray-700">{title}</p>
+      <p className="mt-1 max-w-sm text-[12px] leading-5 text-gray-400">{line}</p>
       {children}
     </div>
   );

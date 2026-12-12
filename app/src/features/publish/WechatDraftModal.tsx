@@ -145,32 +145,32 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
     }
   };
 
-  const input = 'w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30';
+  const input = 'h-[30px] w-full min-w-0 rounded-lg border border-gray-300 px-3 py-0 text-[13px] outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30';
   const ghost = 'inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40';
   const sectionLabel = 'mb-2.5 text-xs font-semibold tracking-wide text-gray-500';
   const row = 'grid grid-cols-[64px_minmax(0,1fr)] items-center gap-3';
-  const rowLabel = 'text-sm text-gray-600';
+  const rowLabel = 'text-[13px] text-gray-600';
   const ipBlocked = /40164|白名单/.test(error) || Boolean(ipFromError(error));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm" role="presentation">
       <div data-ui-surface role="dialog" aria-modal="true" aria-labelledby="wechat-draft-title" className="flex max-h-[calc(100dvh-2rem)] w-[560px] max-w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5">
         <header className="flex items-center justify-between gap-3 border-b border-gray-100 px-5 py-3.5">
-          <h2 id="wechat-draft-title" className="text-base font-semibold text-gray-900">{updating ? '更新草稿' : '推送到草稿箱'}</h2>
-          <button type="button" disabled={pushing} onClick={onClose} aria-label="关闭" className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40"><X className="h-5 w-5" /></button>
+          <h2 id="wechat-draft-title" className="text-[13px] font-semibold text-gray-900">{updating ? '更新草稿' : '推送到草稿箱'}</h2>
+          <button type="button" disabled={pushing} onClick={onClose} aria-label="关闭" className="rounded-lg grid h-7 w-7 place-items-center p-0 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40"><X className="h-5 w-5" /></button>
         </header>
 
         {result ? (
           <div className="space-y-4 px-6 py-8 text-center">
             <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
             <div>
-              <p className="text-lg font-semibold text-gray-900">{result.updated ? '已更新草稿箱里的这篇' : '已存进草稿箱'}</p>
-              <p className="mt-1 text-sm text-gray-500">上传了 {result.images} 张图片。打开公众号后台「内容与互动 → 草稿箱」就能看到。</p>
+              <p className="text-[15px] font-semibold text-gray-900">{result.updated ? '已更新草稿箱里的这篇' : '已存进草稿箱'}</p>
+              <p className="mt-1 text-[13px] text-gray-500">上传了 {result.images} 张图片。打开公众号后台「内容与互动 → 草稿箱」就能看到。</p>
             </div>
             {result.notes.length > 0 && <ul className="mx-auto max-w-md space-y-1 text-left text-xs leading-5 text-gray-500">{result.notes.map((note) => <li key={note}>· {note}</li>)}</ul>}
             <div className="flex justify-center gap-2">
-              <a href="https://mp.weixin.qq.com/" target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"><ExternalLink className="h-4 w-4" />打开公众号后台</a>
-              <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm text-gray-600 hover:bg-gray-100">完成</button>
+              <a href="https://mp.weixin.qq.com/" target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 h-[30px] py-0 text-[13px] font-medium text-white hover:bg-emerald-700"><ExternalLink className="h-4 w-4" />打开公众号后台</a>
+              <button type="button" onClick={onClose} className="rounded-lg px-4 h-[30px] py-0 text-[13px] text-gray-600 hover:bg-gray-100">完成</button>
             </div>
           </div>
         ) : !bridge ? (
@@ -187,12 +187,12 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
                   {updating ? (
                     <>
                       <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700">覆盖</span>
-                      <span className="min-w-0 flex-1 truncate text-sm text-gray-700">上次推送的那篇{meta.draftPushedAt ? `（${new Date(meta.draftPushedAt).toLocaleString()}）` : ''}</span>
+                      <span className="min-w-0 flex-1 truncate text-[13px] text-gray-700">上次推送的那篇{meta.draftPushedAt ? `（${new Date(meta.draftPushedAt).toLocaleString()}）` : ''}</span>
                       <button type="button" className={ghost} disabled={pushing} onClick={() => setMode('new')}><RotateCcw className="h-3.5 w-3.5" />改为新建</button>
                     </>
                   ) : (
                     <>
-                      <span className="min-w-0 flex-1 text-sm text-gray-500">在草稿箱里新建一篇</span>
+                      <span className="min-w-0 flex-1 text-[13px] text-gray-500">在草稿箱里新建一篇</span>
                       {previousDraft
                         ? <button type="button" className={ghost} disabled={pushing} onClick={() => setMode('update')}><Layers className="h-3.5 w-3.5" />改为覆盖上次那篇</button>
                         : onOpenDraftBox && <button type="button" className={ghost} disabled={pushing || !connected} onClick={onOpenDraftBox}><Layers className="h-3.5 w-3.5" />改为更新已有草稿</button>}
@@ -245,7 +245,7 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
                   <span className={`h-2 w-2 shrink-0 rounded-full ${connected ? 'bg-emerald-500' : 'bg-gray-300'}`} aria-hidden="true" />
                   {connected
                     ? <><code className="rounded bg-gray-50 px-1.5 py-0.5 font-mono text-xs text-gray-700">{appId}</code><span className="min-w-0 flex-1 text-xs text-gray-400">凭据已配置</span></>
-                    : <span className="min-w-0 flex-1 text-sm text-gray-500">{checking ? '正在读取凭据…' : '还没填公众号凭据，推不上去'}</span>}
+                    : <span className="min-w-0 flex-1 text-[13px] text-gray-500">{checking ? '正在读取凭据…' : '还没填公众号凭据，推不上去'}</span>}
                   {onOpenSettings && <button type="button" className={ghost} disabled={pushing} onClick={onOpenSettings}><Settings className="h-3.5 w-3.5" />{connected ? '改凭据' : '去填'}</button>}
                 </div>
               </section>
@@ -263,7 +263,7 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
                   <label htmlFor="draft-source" className={rowLabel}>原文链接</label>
                   <input id="draft-source" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} placeholder="可空，显示为「阅读原文」" className={input} />
                 </div>
-                <label className="flex items-center gap-2 text-sm text-gray-700">
+                <label className="flex items-center gap-2 text-[13px] text-gray-700">
                   <input type="checkbox" checked={openComment} onChange={(event) => setOpenComment(event.target.checked)} className="h-4 w-4 accent-emerald-600" />
                   打开留言
                 </label>
@@ -294,8 +294,8 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
                   : `正文 ${report.stats.chars.toLocaleString()} 字、${report.stats.images} 张图，图片会自动上传到公众号。`}
               </p>
               <div className="flex shrink-0 gap-2">
-                <button type="button" disabled={pushing} onClick={onClose} className="rounded-lg px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 disabled:opacity-40">取消</button>
-                <button type="button" disabled={!canPush} onClick={() => void push()} className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-40">
+                <button type="button" disabled={pushing} onClick={onClose} className="rounded-lg px-4 h-[34px] py-0 text-[13px] text-gray-600 hover:bg-gray-100 disabled:opacity-40">取消</button>
+                <button type="button" disabled={!canPush} onClick={() => void push()} className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 h-[34px] py-0 text-[13px] font-medium text-white hover:bg-emerald-700 disabled:opacity-40">
                   {pushing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}{pushing ? '推送中…' : updating ? '更新这篇草稿' : '推到草稿箱'}
                 </button>
               </div>

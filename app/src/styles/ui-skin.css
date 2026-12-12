@@ -19,7 +19,7 @@
 /* Preview paper, inline article styles, and exported DOM are deliberately untouched. */
 [data-app-skin="dark"] :is(#wechat-article-preview, #ai-result-preview) { color-scheme: light; }
 .wb-skin-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.wb-skin-options button { display: flex; align-items: center; justify-content: center; gap: 9px; padding: 13px; border: 1px solid #dde7e0; border-radius: 9px; background: #f8fbf9; color: #6d8375; font-size: 13px; }
+.wb-skin-options button { display: flex; align-items: center; justify-content: center; gap: 9px; height: var(--h-ctl); padding: 0 13px; border: 1px solid #dde7e0; border-radius: 9px; background: #f8fbf9; color: #6d8375; font-size:var(--fs-md); }
 .wb-skin-options button[aria-pressed="true"] { background: #eaf7ee; border-color: #399e75; color: #087750; box-shadow: 0 0 0 1px #399e75; }
 [data-app-skin="dark"] .wb-skin-options button { background: #1c3023; color: #adc8b6; border-color: #3d5946; }
 [data-app-skin="dark"] .wb-skin-options button[aria-pressed="true"] { background: #234c34; border-color: #71c79c; color: #d0f5df; box-shadow: 0 0 0 1px #71c79c; }

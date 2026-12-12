@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { CheckCircle2, Loader2, PlugZap, XCircle } from 'lucide-react';
 import { checkPicgoConfig, type PicgoConfig } from '../../services/imageUpload';
 
-const inputClass = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500';
+const inputClass = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-[13px] outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500';
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div>
       <label className="block">
-        <span className="mb-1 block text-sm font-medium text-gray-700">{label}</span>
+        <span className="mb-1 block text-[13px] font-medium text-gray-700">{label}</span>
         {children}
       </label>
       {hint && <p className="mt-1 text-[11px] leading-5 text-gray-400">{hint}</p>}
@@ -31,7 +31,7 @@ function CheckButton({ run }: { run: () => Promise<string> }) {
           }
         }}
         disabled={state.status === 'running'}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 h-[30px] py-0 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
       >
         {state.status === 'running' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlugZap className="h-3.5 w-3.5" />}
         测试连接（不会上传图片）

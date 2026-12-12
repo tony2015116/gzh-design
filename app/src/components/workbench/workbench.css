@@ -10,13 +10,13 @@
 .wb-appbar{flex:none;height:52px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 14px 0 18px;background:var(--wb-surface);border-bottom:1px solid var(--wb-line);position:relative;z-index:40}
 .wb-brand{display:flex;align-items:center;gap:10px;min-width:0}
 .wb-brand-mark{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--wb-green);color:#fff;flex:none}
-.wb-brand strong{font-size:14px;font-weight:650;letter-spacing:.2px;white-space:nowrap}
-.wb-draft-state{display:inline-flex;align-items:center;gap:6px;margin-left:4px;padding:3px 9px;border-radius:99px;background:var(--wb-field);font-size:12px;color:var(--wb-muted);white-space:nowrap}
+.wb-brand strong{font-size:var(--fs-md);font-weight:650;letter-spacing:.2px;white-space:nowrap}
+.wb-draft-state{display:inline-flex;align-items:center;gap:6px;margin-left:4px;padding:3px 9px;border-radius:99px;background:var(--wb-field);font-size:var(--fs-sm);color:var(--wb-muted);white-space:nowrap}
 .wb-status-dot{width:6px;height:6px;border-radius:50%;background:#45b386}
 .wb-draft-state.is-saving .wb-status-dot{background:#e0a640}
 .wb-draft-state.is-error{color:#b95748;background:#fbecea}.wb-draft-state.is-error .wb-status-dot{background:#d0533f}
 .wb-actions{display:flex;align-items:center;gap:8px}
-.wb-button{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border:1px solid var(--wb-line);border-radius:8px;background:var(--wb-surface);color:var(--wb-text);font-size:13px;font-weight:500;white-space:nowrap;transition:background-color .15s,border-color .15s}
+.wb-button{display:inline-flex;align-items:center;gap:6px;height:var(--h-ctl);padding:0 12px;border:1px solid var(--wb-line);border-radius:8px;background:var(--wb-surface);color:var(--wb-text);font-size:var(--fs-md);font-weight:500;white-space:nowrap;transition:background-color .15s,border-color .15s}
 .wb-button:hover{background:var(--wb-hover)}
 .wb-button[aria-expanded="true"]{background:var(--wb-hover);border-color:#c9dbcf}
 .wb-ai-button .wb-ai-icon{color:#d0891c}
@@ -25,7 +25,7 @@
 .wb-primary-button{background:var(--wb-green);border-color:var(--wb-green);color:#fff;font-weight:600;padding:0 15px}
 .wb-primary-button:hover{background:var(--wb-green-hover);border-color:var(--wb-green-hover)}
 .wb-appbar-divider{width:1px;height:20px;background:var(--wb-line);margin:0 2px}
-.wb-icon-button{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;color:var(--wb-muted);transition:background-color .15s,color .15s}
+.wb-icon-button{display:grid;place-items:center;width:var(--h-icon);height:var(--h-icon);border-radius:8px;color:var(--wb-muted);transition:background-color .15s,color .15s}
 .wb-icon-button:hover{background:var(--wb-hover);color:var(--wb-green)}
 .wb-icon-button[aria-pressed="true"]{background:var(--wb-green-soft);color:var(--wb-green)}
 .wb-icon-button:disabled{opacity:.6;cursor:wait}
@@ -45,26 +45,26 @@
 /* 每栏的工具条 */
 .wb-pane-bar{flex:none;height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 12px;border-bottom:1px solid var(--wb-line);background:var(--wb-surface);position:relative;z-index:30}
 .wb-bar-group{display:flex;align-items:center;gap:4px;min-width:0}
-.wb-bar-meta{font-size:12px;color:var(--wb-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.wb-bar-meta{font-size:var(--fs-sm);color:var(--wb-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .wb-bar-divider{width:1px;height:18px;background:var(--wb-line);margin:0 6px}
 /* 工具条里的按钮统一成“幽灵按钮”，包括方案 / 排版 / 组件 / 文章图片这些自带样式的控件 */
 .wb-bar-button,
 .wb-pane-bar .relative>button[aria-expanded],
-.workbench-shell .wb-pane-bar .article-images-trigger{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 9px;border:0;border-radius:6px;background:transparent;box-shadow:none;color:var(--wb-text);font-size:13px;font-weight:500;white-space:nowrap;transition:background-color .15s,color .15s}
+.workbench-shell .wb-pane-bar .article-images-trigger{display:inline-flex;align-items:center;gap:5px;height:var(--h-icon);padding:0 9px;border:0;border-radius:6px;background:transparent;box-shadow:none;color:var(--wb-text);font-size:var(--fs-md);font-weight:500;white-space:nowrap;transition:background-color .15s,color .15s}
 .wb-bar-button:hover,
 .wb-pane-bar .relative>button[aria-expanded]:hover,
 .workbench-shell .wb-pane-bar .article-images-trigger:hover,
 .wb-pane-bar .relative>button[aria-expanded="true"]{background:var(--wb-hover);color:var(--wb-green)}
 .workbench-shell .wb-pane-bar .article-images-trigger svg{width:14px;height:14px}
-.wb-bar-select{height:30px;max-width:120px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--wb-text);font-size:13px;font-weight:500;cursor:pointer;outline:none}
+.wb-bar-select{height:var(--h-icon);max-width:120px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--wb-text);font-size:var(--fs-md);font-weight:500;cursor:pointer;outline:none}
 .wb-bar-select:hover{background:var(--wb-hover)}
 .wb-bar-select:focus-visible{box-shadow:0 0 0 2px #9fd3bb}
-.wb-theme-dots{display:flex;align-items:center;gap:7px;padding:0 4px}
-.wb-theme-dot{width:16px;height:16px;border-radius:50%;opacity:.75;transition:transform .15s,opacity .15s,box-shadow .15s}
+.wb-theme-dots{display:flex;align-items:center;gap:0;padding:0 2px}
+.wb-theme-dot{width:var(--hit-min);height:var(--hit-min);border-radius:50%;opacity:.75;transition:transform .15s,opacity .15s,box-shadow .15s;padding:4px;background-clip:content-box !important}
 .wb-theme-dot:hover{opacity:1;transform:scale(1.12)}
-.wb-theme-dot[aria-pressed="true"]{opacity:1;box-shadow:0 0 0 2px var(--wb-surface),0 0 0 3.5px currentColor;color:#9fb3a6}
+.wb-theme-dot[aria-pressed="true"]{opacity:1;box-shadow:inset 0 0 0 1.5px currentColor;color:#9fb3a6}
 .wb-segmented{display:flex;flex:none;padding:2px;border-radius:7px;background:var(--wb-field)}
-.wb-segmented button{display:grid;place-items:center;width:30px;height:26px;border-radius:5px;color:var(--wb-muted)}
+.wb-segmented button{display:grid;place-items:center;width:30px;height:var(--h-icon);border-radius:5px;color:var(--wb-muted)}
 .wb-segmented button[aria-pressed="true"]{background:var(--wb-surface);color:var(--wb-green);box-shadow:0 1px 2px #1d33281a}
 
 /* 编辑区与预览区 */
@@ -75,7 +75,7 @@
 .wb-preview-frame{margin:0 auto;min-height:700px;flex:none;overflow:hidden;background:#fff;border-radius:10px;box-shadow:0 1px 2px #1d33280d,0 8px 28px #1d33280f}
 
 /* 窄屏：先收起次要文字，再上下堆叠 */
-@media(max-width:1180px){.wb-actions .wb-button:not(.wb-primary-button)>span{display:none}.wb-draft-state{display:none}.wb-theme-dots{gap:5px}.wb-theme-dot{width:14px;height:14px}}
+@media(max-width:1180px){.wb-actions .wb-button:not(.wb-primary-button)>span{display:none}.wb-draft-state{display:none}.wb-theme-dot{padding:5px}}
 @media(max-width:900px){
   .workbench-shell{height:auto;min-height:100dvh}
   .wb-appbar{position:sticky;top:0;padding:0 10px}
@@ -96,7 +96,7 @@
 @media(max-width:900px){.is-focus-mode .wb-editor-grid{overflow:auto;overscroll-behavior:contain}.is-focus-mode .wb-control-popover{top:16px;max-height:calc(100dvh - 32px)}}
 
 /* 编辑区右上角的发布检查 */
-.wb-check-chip{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 4px 0 9px;border-radius:7px;font-size:12px;color:var(--wb-muted);white-space:nowrap;transition:background-color .15s}
+.wb-check-chip{display:inline-flex;align-items:center;gap:8px;height:var(--h-icon);padding:0 4px 0 9px;border-radius:7px;font-size:var(--fs-sm);color:var(--wb-muted);white-space:nowrap;transition:background-color .15s}
 .wb-check-chip:hover,.wb-check-chip[aria-expanded="true"]{background:var(--wb-hover)}
 .wb-check-stats{font-variant-numeric:tabular-nums}
 .wb-check-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:99px;font-weight:500}
@@ -109,7 +109,7 @@
 @media(max-width:1180px){.wb-check-stats{display:none}}
 
 /* 顶栏里的文章标题 */
-.wb-title-button{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:min(360px,32vw);height:32px;padding:0 8px;border-radius:7px;font-size:14px;font-weight:650;color:var(--wb-ink)}
+.wb-title-button{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:min(360px,32vw);height:var(--h-icon);padding:0 8px;border-radius:7px;font-size:var(--fs-md);font-weight:650;color:var(--wb-ink)}
 .wb-title-button:hover{background:var(--wb-hover)}
 .wb-title-button>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wb-title-button svg{flex:none;color:var(--wb-muted)}
@@ -150,11 +150,11 @@
 
 
 /* 编辑方案时预览区顶部的提示条 */
-.wb-scheme-editing{flex:none;display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid #f1dfb4;background:#fdf6e4;color:#8a5a0b;font-size:12px}
+.wb-scheme-editing{flex:none;display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid #f1dfb4;background:#fdf6e4;color:#8a5a0b;font-size:var(--fs-sm)}
 .wb-scheme-editing-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wb-scheme-editing-state{color:#b07d27}
 .wb-scheme-editing-actions{display:flex;gap:6px;margin-left:auto}
-.wb-scheme-editing-actions button{height:26px;padding:0 10px;border:1px solid #ecd49d;border-radius:6px;background:#fff;color:#8a5a0b;font-weight:500}
+.wb-scheme-editing-actions button{height:var(--h-icon);padding:0 10px;border:1px solid #ecd49d;border-radius:6px;background:#fff;color:#8a5a0b;font-weight:500}
 .wb-scheme-editing-actions button:hover:not(:disabled){background:#fbeccb}
 .wb-scheme-editing-actions button.is-primary{background:var(--wb-green);border-color:var(--wb-green);color:#fff}
 .wb-scheme-editing-actions button:disabled{opacity:.45;cursor:not-allowed}
@@ -162,7 +162,7 @@
 [data-app-skin="dark"] .wb-scheme-editing-actions button{background:#2a2312;border-color:#5a4720;color:#f2cf8a}
 
 /* 工具条里的分组名（主题 / 版式 / 预览），窄了就收起 */
-.wb-bar-label{flex:none;margin:0 6px 0 4px;font-size:12px;color:var(--wb-muted);white-space:nowrap}
+.wb-bar-label{flex:none;margin:0 6px 0 4px;font-size:var(--fs-sm);color:var(--wb-muted);white-space:nowrap}
 .wb-bar-label-end{margin-left:auto}
 .wb-style-bar .wb-bar-select{background:var(--wb-field);padding:0 4px 0 9px}
 .wb-style-bar .wb-bar-select:hover{background:var(--wb-hover)}
@@ -174,8 +174,7 @@
 
 /* 更窄时：方案 / 排版 / 组件只留图标（文字收成 0 号字，图标尺寸不受影响），再窄就折成两行 */
 .wb-style-bar.is-tight .relative>button[aria-expanded]{font-size:0;gap:0;padding:0 8px}
-.wb-style-bar.is-tight .wb-theme-dots{gap:5px}
-.wb-style-bar.is-tight .wb-theme-dot{width:14px;height:14px}
+.wb-style-bar.is-tight .wb-theme-dot{padding:5px}
 .wb-style-bar.is-wrap{height:auto;min-height:44px;flex-wrap:wrap;row-gap:4px;padding:6px 12px}
 .wb-style-bar.is-wrap>.wb-bar-group{display:contents}
 .wb-style-bar.is-wrap .wb-bar-divider{display:none}
@@ -192,23 +191,23 @@
 .md-toolbar-divider{flex:none;width:1px;height:16px;margin:0 6px;background:var(--wb-line)}
 .md-toolbar-menu-root{position:relative;flex:none}
 .md-toolbar-menu{position:fixed;margin-top:4px;min-width:190px;max-height:min(420px,70vh);overflow:auto;padding:5px;border:1px solid var(--wb-line);border-radius:10px;background:var(--wb-surface);box-shadow:0 14px 38px #1d33281f;z-index:60}
-.md-toolbar-menu-item{display:flex;align-items:center;gap:8px;width:100%;padding:7px 9px;border:0;border-radius:7px;background:transparent;color:var(--wb-text);font-size:13px;text-align:left;cursor:pointer;white-space:nowrap}
+.md-toolbar-menu-item{display:flex;align-items:center;gap:8px;width:100%;padding:5px 9px;border:0;border-radius:7px;background:transparent;color:var(--wb-text);font-size:var(--fs-md);text-align:left;cursor:pointer;white-space:nowrap;min-height:var(--h-ctl)}
 .md-toolbar-menu-item:hover{background:var(--wb-hover);color:var(--wb-ink)}
-.md-toolbar-menu-tag{display:inline-block;min-width:24px;font-size:11px;font-weight:700;color:var(--wb-green)}
-.md-toolbar-menu-group{padding:8px 9px 3px;font-size:11px;color:var(--wb-muted);letter-spacing:1px}
+.md-toolbar-menu-tag{display:inline-block;min-width:24px;font-size:var(--fs-xs);font-weight:700;color:var(--wb-green)}
+.md-toolbar-menu-group{padding:8px 9px 3px;font-size:var(--fs-xs);color:var(--wb-muted);letter-spacing:1px}
 [data-editor][data-gutter=off] .cm-content{padding-left:24px!important}
 .md-toolbar-spacer{flex:1 1 auto;min-width:8px}
-.md-toolbar-toggle{flex:none;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--wb-muted);font-size:12px;cursor:pointer;white-space:nowrap}
+.md-toolbar-toggle{flex:none;display:inline-flex;align-items:center;gap:5px;height:var(--h-icon);padding:0 9px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--wb-muted);font-size:var(--fs-sm);cursor:pointer;white-space:nowrap}
 .md-toolbar-toggle:hover{background:var(--wb-hover);color:var(--wb-ink)}
 .md-toolbar-toggle[aria-pressed=true]{color:var(--wb-ink);border-color:var(--wb-line);background:var(--wb-hover)}
 .md-toolbar-toggle:focus-visible{outline:2px solid var(--wb-green);outline-offset:1px}
 .wb-seg{display:grid;gap:2px;padding:3px;border-radius:11px;background:#f1f2f0}
-.wb-seg-btn{height:30px;border:0;border-radius:8px;background:transparent;color:#8a8f8c;font-size:12.5px;font-weight:500;cursor:pointer;transition:background .15s,color .15s,box-shadow .15s}
+.wb-seg-btn{height:var(--h-ctl);border:0;border-radius:8px;background:transparent;color:#8a8f8c;font-size:var(--fs-md);font-weight:500;cursor:pointer;transition:background .15s,color .15s,box-shadow .15s}
 .wb-seg-btn:hover{color:#3f4542}
 .wb-seg-btn[aria-checked=true]{background:#fff;color:#1f2421;font-weight:700;box-shadow:0 1px 2px #0000001a,0 0 0 1px #0000000a}
 .wb-seg-btn:focus-visible{outline:2px solid var(--wb-green);outline-offset:1px}
-.wb-eyebrow{display:block;margin-bottom:7px;font-size:11.5px;font-weight:700;letter-spacing:.06em;color:#8a8f8c}
-.wb-sidebar-toggle{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:8px;color:var(--wb-muted);transition:background-color .15s,color .15s}
+.wb-eyebrow{display:block;margin-bottom:7px;font-size:var(--fs-xs);font-weight:700;letter-spacing:.06em;color:#8a8f8c}
+.wb-sidebar-toggle{display:grid;place-items:center;width:var(--h-icon);height:var(--h-icon);flex:none;border-radius:8px;color:var(--wb-muted);transition:background-color .15s,color .15s}
 .wb-sidebar-toggle:hover{background:var(--wb-hover);color:var(--wb-ink)}
 .wb-sidebar-toggle[aria-pressed=true]{color:var(--wb-green)}
 
@@ -221,11 +220,11 @@
 @container (max-width:400px){.wb-check-stats{display:none}}
 
 /* 工作区冲突提示：文件在外面被改过，编辑器里也有没写进去的改动 */
-.wb-conflict-bar{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 12px;border-bottom:1px solid #f3d9a4;background:#fff8e6;color:#7a4b00;font-size:12px;line-height:1.5}
+.wb-conflict-bar{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 12px;border-bottom:1px solid #f3d9a4;background:#fff8e6;color:#7a4b00;font-size:var(--fs-sm);line-height:1.5}
 .wb-conflict-bar>span{flex:1 1 240px;min-width:0}
-.wb-conflict-bar button{height:26px;padding:0 10px;border:1px solid #e8c77d;border-radius:7px;background:#fff;color:#6b4100;font-size:12px;font-weight:600;cursor:pointer}
+.wb-conflict-bar button{height:var(--h-icon);padding:0 10px;border:1px solid #e8c77d;border-radius:7px;background:#fff;color:#6b4100;font-size:var(--fs-sm);font-weight:600;cursor:pointer}
 .wb-conflict-bar button:hover{background:#fff3d6}
-.wb-conflict-bar small{color:#9a6a1a;font-size:11px}
+.wb-conflict-bar small{color:#9a6a1a;font-size:var(--fs-xs)}
 [data-app-skin="dark"] .wb-conflict-bar{background:#3a2f17;border-color:#5c4a22;color:#f5d995}
 [data-app-skin="dark"] .wb-conflict-bar button{background:#2a2312;border-color:#6b5628;color:#f5d995}
 [data-app-skin="dark"] .wb-conflict-bar small{color:#c9a861}

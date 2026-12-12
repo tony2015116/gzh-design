@@ -77,7 +77,7 @@ export function WechatCredentialsForm({ onReady, compact }: Props) {
   return (
     <div className={compact ? '' : 'space-y-3'}>
       {info?.configured && !editing ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5 text-sm">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5 text-[13px]">
           <KeyRound className="h-4 w-4 text-emerald-600" />
           <span className="text-gray-700">公众号 <span className="font-mono">{info.appId}</span></span>
           <span className="text-xs text-gray-400">AppSecret {info.secretHint}{info.encrypted ? '（已加密保存）' : '（这台电脑不支持系统加密，以明文保存在本机）'}</span>
@@ -99,17 +99,17 @@ export function WechatCredentialsForm({ onReady, compact }: Props) {
           </div>
           <label className="block">
             <span className="mb-1 block text-xs font-medium text-gray-600">AppID</span>
-            <input value={appId} onChange={(event) => setAppId(event.target.value)} placeholder="wx 开头的 18 位" autoComplete="off" className="w-full rounded-lg border border-gray-300 px-3 py-2 font-mono text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30" />
+            <input value={appId} onChange={(event) => setAppId(event.target.value)} placeholder="wx 开头的 18 位" autoComplete="off" className="w-full rounded-lg border border-gray-300 px-3 h-[30px] py-0 font-mono text-[13px] outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30" />
           </label>
           <label className="block">
             <span className="mb-1 block text-xs font-medium text-gray-600">AppSecret{info?.configured && <span className="font-normal text-gray-400">（留空则沿用已保存的 {info.secretHint}）</span>}</span>
-            <input type="password" value={secret} onChange={(event) => setSecret(event.target.value)} placeholder="32 位字母和数字" autoComplete="off" className="w-full rounded-lg border border-gray-300 px-3 py-2 font-mono text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30" />
+            <input type="password" value={secret} onChange={(event) => setSecret(event.target.value)} placeholder="32 位字母和数字" autoComplete="off" className="w-full rounded-lg border border-gray-300 px-3 h-[30px] py-0 font-mono text-[13px] outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30" />
           </label>
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] leading-4 text-gray-400">AppSecret 用 Windows 系统加密保存在本机，只用来调用公众号接口。</p>
             <div className="flex shrink-0 gap-2">
-              {info?.configured && <button type="button" onClick={() => { setEditing(false); setMessage(null); }} className="rounded-lg px-3 py-1.5 text-sm text-gray-500 hover:bg-gray-100">取消</button>}
-              <button type="button" disabled={busy || !appId.trim() || (!secret.trim() && !info?.configured)} onClick={() => void saveAndTest()} className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-40">
+              {info?.configured && <button type="button" onClick={() => { setEditing(false); setMessage(null); }} className="rounded-lg px-3 h-[30px] py-0 text-[13px] text-gray-500 hover:bg-gray-100">取消</button>}
+              <button type="button" disabled={busy || !appId.trim() || (!secret.trim() && !info?.configured)} onClick={() => void saveAndTest()} className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 h-[30px] py-0 text-[13px] font-medium text-white hover:bg-emerald-700 disabled:opacity-40">
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />}保存并测试
               </button>
             </div>

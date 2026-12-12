@@ -33,15 +33,15 @@ export const CheatsheetModal: React.FC<CheatsheetModalProps> = ({ onClose }) => 
               <div className="text-xs font-semibold uppercase tracking-[0.24em] text-emerald-600">
                 Markdown Guide
               </div>
-              <h2 className="mt-2 text-xl font-bold text-slate-900">排版语法速查表</h2>
-              <p className="mt-2 text-sm leading-6 text-slate-500">
+              <h2 className="mt-2 text-[15px] font-bold text-slate-900">排版语法速查表</h2>
+              <p className="mt-2 text-[13px] leading-6 text-slate-500">
                 完整收录当前支持的标题、文字、列表、内容块、图片和高级组件。
               </p>
             </div>
 
             <button
               onClick={onClose}
-              className="rounded-full bg-white/80 p-2 text-slate-400 transition-colors hover:bg-white hover:text-slate-700"
+              className="rounded-full bg-white/80 grid h-7 w-7 place-items-center p-0 text-slate-400 transition-colors hover:bg-white hover:text-slate-700"
               title="关闭"
             >
               <X className="h-5 w-5" />
@@ -51,7 +51,7 @@ export const CheatsheetModal: React.FC<CheatsheetModalProps> = ({ onClose }) => 
 
         <div className="flex-1 overflow-y-auto bg-[linear-gradient(180deg,rgba(248,250,252,0.78),rgba(255,255,255,0.62))] px-6 py-6">
           {copyError && (
-            <div className="mb-5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 shadow-sm">
+            <div className="mb-5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-700 shadow-sm">
               {copyError}
             </div>
           )}
@@ -61,7 +61,7 @@ export const CheatsheetModal: React.FC<CheatsheetModalProps> = ({ onClose }) => 
               <section key={section.category}>
                 <div className="mb-4 flex items-center gap-3">
                   <div className="h-px flex-1 bg-gradient-to-r from-emerald-200 to-transparent" />
-                  <h3 className="text-sm font-semibold tracking-[0.18em] text-slate-700">{section.category}</h3>
+                  <h3 className="text-[13px] font-semibold tracking-[0.18em] text-slate-700">{section.category}</h3>
                   <div className="h-px flex-1 bg-gradient-to-l from-sky-200 to-transparent" />
                 </div>
 
@@ -73,13 +73,13 @@ export const CheatsheetModal: React.FC<CheatsheetModalProps> = ({ onClose }) => 
                     >
                       <div className="flex items-start justify-between gap-4">
                         <div className="min-w-0">
-                          <h4 className="text-sm font-semibold text-emerald-700">{item.name}</h4>
-                          <p className="mt-1 text-sm leading-6 text-slate-500">{item.desc}</p>
+                          <h4 className="text-[13px] font-semibold text-emerald-700">{item.name}</h4>
+                          <p className="mt-1 text-[13px] leading-6 text-slate-500">{item.desc}</p>
                         </div>
 
                         <button
                           onClick={() => handleCopy(item.code)}
-                          className="inline-flex shrink-0 items-center rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
+                          className="inline-flex shrink-0 items-center rounded-full border border-slate-200 bg-slate-50 px-3 h-[30px] py-0 text-xs font-medium text-slate-600 transition-colors hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
                         >
                           {copiedCode === item.code ? (
                             <>
@@ -107,7 +107,7 @@ export const CheatsheetModal: React.FC<CheatsheetModalProps> = ({ onClose }) => 
         </div>
 
         <div className="flex-none border-t border-slate-200/70 bg-white/90 px-6 py-4">
-          <p className="text-center text-sm text-slate-500">
+          <p className="text-center text-[13px] text-slate-500">
             复制后直接粘贴到左侧编辑器即可。所有语法都支持实时预览，不需要额外保存。
           </p>
         </div>

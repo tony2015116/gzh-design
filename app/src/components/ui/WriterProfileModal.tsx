@@ -75,13 +75,13 @@ export function WriterProfileModal({ profile, learning, onRemember, onChanged, o
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-600 text-white"><BookUser className="h-5 w-5" /></div>
             <div>
-              <h2 id="writer-profile-title" className="text-lg font-semibold text-slate-900">我的文风</h2>
+              <h2 id="writer-profile-title" className="text-[15px] font-semibold text-slate-900">我的文风</h2>
               <p className="mt-1 text-xs leading-5 text-slate-500">
                 所有 AI 功能和 Skill 运行前都会先读这份档案。目前记录了 {rules} 条偏好{profile.updatedAt ? `，最近更新于 ${formatTime(profile.updatedAt)}` : ''}{learning ? '，正在学习中…' : '。'}
               </p>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="关闭">
+          <button type="button" onClick={onClose} className="rounded-full grid h-7 w-7 place-items-center p-0 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="关闭">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -92,7 +92,7 @@ export function WriterProfileModal({ profile, learning, onRemember, onChanged, o
           <label className="flex items-start gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-600">
             <input
               type="checkbox"
-              className="mt-0.5"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600"
               checked={profile.autoLearn}
               onChange={(event) => { setAutoLearn(event.target.checked); onChanged(); }}
             />
@@ -132,21 +132,21 @@ export function WriterProfileModal({ profile, learning, onRemember, onChanged, o
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-6 py-4">
           <div className="flex flex-wrap gap-1.5">
-            <button type="button" onClick={() => setShowHistory((value) => !value)} className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:border-slate-300">
+            <button type="button" onClick={() => setShowHistory((value) => !value)} className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-3 h-[30px] py-0 text-xs text-slate-600 hover:border-slate-300">
               <History className="h-3.5 w-3.5" />历史版本（{profile.history.length}）
             </button>
-            <button type="button" onClick={exportFile} className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:border-slate-300">
+            <button type="button" onClick={exportFile} className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-3 h-[30px] py-0 text-xs text-slate-600 hover:border-slate-300">
               <Download className="h-3.5 w-3.5" />导出 writer-profile.md
             </button>
-            <button type="button" onClick={() => fileInput.current?.click()} className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:border-slate-300">
+            <button type="button" onClick={() => fileInput.current?.click()} className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-3 h-[30px] py-0 text-xs text-slate-600 hover:border-slate-300">
               <Upload className="h-3.5 w-3.5" />导入
             </button>
             <input ref={fileInput} type="file" accept=".md,.markdown,.txt" className="hidden" onChange={(event) => void importFile(event.target.files?.[0])} />
           </div>
           <div className="flex gap-2">
-            {dirty && <button type="button" onClick={() => setDraft(profile.content)} className="rounded-full px-3 py-1.5 text-xs text-slate-500 hover:text-slate-800">撤销修改</button>}
-            <button type="button" onClick={() => { if (window.confirm('清空文风？清空前的版本会保留在历史里。')) { saveProfileContent(DEFAULT_PROFILE, '清空'); onChanged(); setDraft(DEFAULT_PROFILE); } }} className="rounded-full px-3 py-1.5 text-xs text-slate-500 hover:text-rose-600">清空</button>
-            <button type="button" disabled={!dirty} onClick={save} className="rounded-full bg-slate-900 px-4 py-1.5 text-xs font-medium text-white hover:bg-slate-700 disabled:bg-slate-300">保存</button>
+            {dirty && <button type="button" onClick={() => setDraft(profile.content)} className="rounded-full px-3 h-[30px] py-0 text-xs text-slate-500 hover:text-slate-800">撤销修改</button>}
+            <button type="button" onClick={() => { if (window.confirm('清空文风？清空前的版本会保留在历史里。')) { saveProfileContent(DEFAULT_PROFILE, '清空'); onChanged(); setDraft(DEFAULT_PROFILE); } }} className="rounded-full px-3 h-[30px] py-0 text-xs text-slate-500 hover:text-rose-600">清空</button>
+            <button type="button" disabled={!dirty} onClick={save} className="rounded-full bg-slate-900 px-4 h-[30px] py-0 text-xs font-medium text-white hover:bg-slate-700 disabled:bg-slate-300">保存</button>
           </div>
         </div>
       </div>

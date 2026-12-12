@@ -140,7 +140,7 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-slate-900">{entry.skill.displayName}</span>
+              <span className="text-[13px] font-semibold text-slate-900">{entry.skill.displayName}</span>
               <label className="flex items-center" title="Skill 类型">
                 <span className="sr-only">{entry.skill.displayName} 的类型</span>
                 <select
@@ -161,19 +161,19 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
           <div className="flex shrink-0 items-center gap-1">
             {removing ? (
               <>
-                <button type="button" onClick={() => { setConfirmRemove(null); onRemove(entry); }} className="rounded-full bg-rose-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-600">确认删除</button>
+                <button type="button" onClick={() => { setConfirmRemove(null); onRemove(entry); }} className="rounded-full bg-rose-500 px-3 h-[30px] py-0 text-xs font-medium text-white hover:bg-rose-600">确认删除</button>
                 <button type="button" onClick={() => setConfirmRemove(null)} className="rounded-full px-2.5 py-1.5 text-xs text-slate-500 hover:bg-slate-100">取消</button>
               </>
             ) : (
               <>
                 {entry.origin && (
-                  <button type="button" onClick={() => void updateGithub(entry)} disabled={running || updatingId !== null} className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40" aria-label={`从 GitHub 更新 ${entry.skill.displayName}`} title="从 GitHub 更新">
+                  <button type="button" onClick={() => void updateGithub(entry)} disabled={running || updatingId !== null} className="rounded-full grid h-7 w-7 place-items-center p-0 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40" aria-label={`从 GitHub 更新 ${entry.skill.displayName}`} title="从 GitHub 更新">
                     <RefreshCw className={`h-4 w-4 ${updatingId === entry.id ? 'animate-spin' : ''}`} />
                   </button>
                 )}
-                <button type="button" onClick={() => startEdit(entry)} disabled={running} className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40" aria-label={`编辑 ${entry.skill.displayName}`} title="编辑"><Pencil className="h-4 w-4" /></button>
-                <button type="button" onClick={() => onExport(entry)} className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label={`导出 ${entry.skill.displayName}`} title="导出为 SKILL.md"><Download className="h-4 w-4" /></button>
-                <button type="button" onClick={() => setConfirmRemove(entry.id)} disabled={running} className="rounded-full p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40" aria-label={`删除 ${entry.skill.displayName}`} title="删除"><Trash2 className="h-4 w-4" /></button>
+                <button type="button" onClick={() => startEdit(entry)} disabled={running} className="rounded-full grid h-7 w-7 place-items-center p-0 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40" aria-label={`编辑 ${entry.skill.displayName}`} title="编辑"><Pencil className="h-4 w-4" /></button>
+                <button type="button" onClick={() => onExport(entry)} className="rounded-full grid h-7 w-7 place-items-center p-0 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label={`导出 ${entry.skill.displayName}`} title="导出为 SKILL.md"><Download className="h-4 w-4" /></button>
+                <button type="button" onClick={() => setConfirmRemove(entry.id)} disabled={running} className="rounded-full grid h-7 w-7 place-items-center p-0 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40" aria-label={`删除 ${entry.skill.displayName}`} title="删除"><Trash2 className="h-4 w-4" /></button>
                 <button
                   type="button"
                   onClick={() => onRun(entry)}
@@ -191,7 +191,7 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
     );
   };
 
-  const field = 'w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/25';
+  const field = 'w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-[13px] text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/25';
 
   const form = (
     <div className="space-y-4">
@@ -211,7 +211,7 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
         <div className="grid grid-cols-2 gap-2.5">
           {TYPES.map((type) => (
             <label key={type.id} className={`cursor-pointer rounded-xl border p-3 transition-colors ${draft.output === type.id ? 'border-emerald-500 bg-emerald-50/60' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
-              <span className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+              <span className="flex items-center gap-2 text-[13px] font-semibold text-slate-800">
                 <input type="radio" name="skill-type" checked={draft.output === type.id} onChange={() => setDraft({ ...draft, output: type.id })} className="accent-emerald-600" />
                 {type.name}
               </span>
@@ -237,11 +237,11 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-900 text-white"><Puzzle className="h-5 w-5" /></div>
             <div>
-              <h2 id="skill-center-title" className="text-lg font-semibold text-slate-900">{editing === 'new' ? '新建 Skill' : editing === 'github' ? '从 GitHub 导入' : editing ? '编辑 Skill' : 'Skill 中心'}</h2>
+              <h2 id="skill-center-title" className="text-[15px] font-semibold text-slate-900">{editing === 'new' ? '新建 Skill' : editing === 'github' ? '从 GitHub 导入' : editing ? '编辑 Skill' : 'Skill 中心'}</h2>
               <p className="mt-1 text-xs leading-5 text-slate-500">用你的个人 API 处理当前文章。自己写指令新建，或导入别人做好的 SKILL.md。</p>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="关闭">
+          <button type="button" onClick={onClose} className="rounded-full grid h-7 w-7 place-items-center p-0 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="关闭">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -256,9 +256,9 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
             <ul className="space-y-2.5">{skills.map(renderSkill)}</ul>
           ) : (
             <div className="rounded-2xl border border-dashed border-slate-300 px-6 py-8 text-center">
-              <p className="text-sm text-slate-600">还没有 Skill</p>
+              <p className="text-[13px] text-slate-600">还没有 Skill</p>
               <p className="mt-1 text-xs leading-5 text-slate-400">把你常让 AI 做的事写成 Skill，比如写标题、写摘要、按你的口吻润色，以后一点就能用。</p>
-              <button type="button" onClick={startCreate} className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700"><FilePlus2 className="h-3.5 w-3.5" />新建第一个 Skill</button>
+              <button type="button" onClick={startCreate} className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 h-[30px] py-0 text-xs font-medium text-white hover:bg-emerald-700"><FilePlus2 className="h-3.5 w-3.5" />新建第一个 Skill</button>
             </div>
           )}
           <p className="mt-4 text-[11px] leading-5 text-slate-400">AI 一键排版和智能配图是软件自带的功能，在命令面板（Ctrl/⌘ K）里搜索就能用，不需要在这里添加。</p>
@@ -268,28 +268,28 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
           {message && <p role={message.tone === 'error' ? 'alert' : 'status'} className={`mb-2 text-xs ${message.tone === 'error' ? 'text-rose-600' : 'text-emerald-600'}`}>{message.text}</p>}
           {editing === 'github' ? (
             <div className="flex items-center justify-end gap-2">
-              <button type="button" onClick={() => setEditing(null)} className="rounded-full px-4 py-2 text-xs text-slate-600 hover:bg-slate-100">取消</button>
-              <button type="button" onClick={() => void importGithub()} disabled={!githubPicked.length || importing} className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-5 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:bg-slate-300">
+              <button type="button" onClick={() => setEditing(null)} className="rounded-full px-4 h-[30px] py-0 text-xs text-slate-600 hover:bg-slate-100">取消</button>
+              <button type="button" onClick={() => void importGithub()} disabled={!githubPicked.length || importing} className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-5 h-[30px] py-0 text-xs font-medium text-white hover:bg-emerald-700 disabled:bg-slate-300">
                 {importing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}导入{githubPicked.length > 1 ? ` ${githubPicked.length} 个` : ''}
               </button>
             </div>
           ) : editing ? (
             <div className="flex items-center justify-end gap-2">
-              <button type="button" onClick={() => setEditing(null)} className="rounded-full px-4 py-2 text-xs text-slate-600 hover:bg-slate-100">取消</button>
-              <button type="button" onClick={save} className="rounded-full bg-emerald-600 px-5 py-2 text-xs font-medium text-white hover:bg-emerald-700">保存</button>
+              <button type="button" onClick={() => setEditing(null)} className="rounded-full px-4 h-[30px] py-0 text-xs text-slate-600 hover:bg-slate-100">取消</button>
+              <button type="button" onClick={save} className="rounded-full bg-emerald-600 px-5 h-[30px] py-0 text-xs font-medium text-white hover:bg-emerald-700">保存</button>
             </div>
           ) : (
             <div className="flex items-center justify-between gap-4">
               <p className="text-[11px] leading-5 text-slate-400">支持 SKILL.md、.zip / .skill 和 GitHub 仓库。只用文字说明和参考资料，脚本步骤会跳过。</p>
               <input ref={fileInput} type="file" accept=".md,.markdown,.txt,.zip,.skill" className="hidden" onChange={(event) => void handleFile(event.target.files?.[0])} />
               <div className="flex shrink-0 gap-2">
-                <button type="button" onClick={() => fileInput.current?.click()} disabled={importing} className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:border-slate-400 disabled:opacity-50">
+                <button type="button" onClick={() => fileInput.current?.click()} disabled={importing} className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 h-[30px] py-0 text-xs font-medium text-slate-700 hover:border-slate-400 disabled:opacity-50">
                   {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileUp className="h-3.5 w-3.5" />}导入
                 </button>
-                <button type="button" onClick={startGithub} disabled={importing} className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:border-slate-400 disabled:opacity-50">
+                <button type="button" onClick={startGithub} disabled={importing} className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 h-[30px] py-0 text-xs font-medium text-slate-700 hover:border-slate-400 disabled:opacity-50">
                   <Github className="h-3.5 w-3.5" />从 GitHub
                 </button>
-                <button type="button" onClick={startCreate} className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700">
+                <button type="button" onClick={startCreate} className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 h-[30px] py-0 text-xs font-medium text-white hover:bg-emerald-700">
                   <FilePlus2 className="h-3.5 w-3.5" />新建 Skill
                 </button>
               </div>

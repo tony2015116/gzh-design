@@ -55,7 +55,7 @@ export function DataBackupPanel() {
   });
 
   return (
-    <div className="mb-4 space-y-4 text-sm">
+    <div className="mb-4 space-y-4 text-[13px]">
       <p className="leading-6 text-gray-500">
         把文章（含历史版本）、风格方案、设置、文风和 Skill 导出成一个文件。可以用来备份、换电脑，或者以后升级到新版桌面端时把数据带过去。
       </p>
@@ -63,10 +63,10 @@ export function DataBackupPanel() {
       <section className="space-y-2.5 rounded-xl border border-gray-200 p-3.5">
         <h4 className="text-xs font-semibold text-gray-700">导出全部数据</h4>
         <label className="flex items-start gap-2 text-xs leading-5 text-gray-600">
-          <input type="checkbox" checked={includeSecrets} onChange={(event) => setIncludeSecrets(event.target.checked)} className="mt-1 accent-emerald-600" />
+          <input type="checkbox" checked={includeSecrets} onChange={(event) => setIncludeSecrets(event.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600" />
           <span>同时导出 AI 接口密钥和 PicGo 密钥<br /><span className="text-gray-400">默认不带：备份文件可能被转发或放进网盘。只在自己的两台电脑之间搬家时再勾选。</span></span>
         </label>
-        <button type="button" disabled={busy !== null} onClick={exportNow} className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-40">
+        <button type="button" disabled={busy !== null} onClick={exportNow} className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 h-[30px] py-0 text-[13px] font-medium text-white hover:bg-emerald-700 disabled:opacity-40">
           {busy === 'export' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}导出备份文件
         </button>
         <p className="text-[11px] leading-4 text-gray-400">公众号 AppSecret 加密保存在这台电脑上，不会进入备份文件；恢复后需要重新填一次。</p>
@@ -75,7 +75,7 @@ export function DataBackupPanel() {
       <section className="space-y-2.5 rounded-xl border border-gray-200 p-3.5">
         <h4 className="text-xs font-semibold text-gray-700">从备份导入</h4>
         <input ref={fileInput} type="file" accept=".json,application/json" className="hidden" onChange={(event) => { choose(event.target.files?.[0]); event.target.value = ''; }} />
-        <button type="button" disabled={busy !== null} onClick={() => fileInput.current?.click()} className="flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-40">
+        <button type="button" disabled={busy !== null} onClick={() => fileInput.current?.click()} className="flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 h-[30px] py-0 text-[13px] text-gray-700 hover:bg-gray-50 disabled:opacity-40">
           {busy === 'read' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}选择备份文件
         </button>
         {backup && plan && (
@@ -94,7 +94,7 @@ export function DataBackupPanel() {
             </p>
             {mode === 'replace' && <p className="text-red-600">替换会删除本机现有的全部文章和历史版本，建议先导出一份备份。</p>}
             <div className="flex justify-end gap-2">
-              <button type="button" disabled={busy !== null} onClick={() => { setBackup(null); setPlan(null); }} className="rounded-lg px-3 py-1.5 text-gray-500 hover:bg-gray-100">取消</button>
+              <button type="button" disabled={busy !== null} onClick={() => { setBackup(null); setPlan(null); }} className="rounded-lg px-3 h-[30px] py-0 text-gray-500 hover:bg-gray-100">取消</button>
               <button type="button" disabled={busy !== null} onClick={importNow} className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium text-white disabled:opacity-40 ${mode === 'replace' ? 'bg-red-600 hover:bg-red-700' : 'bg-emerald-600 hover:bg-emerald-700'}`}>
                 {busy === 'import' && <Loader2 className="h-4 w-4 animate-spin" />}{mode === 'replace' ? '清空并导入' : '导入'}
               </button>
