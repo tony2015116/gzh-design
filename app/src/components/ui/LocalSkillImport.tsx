@@ -12,9 +12,19 @@ interface LocalSkillImportProps {
 
 /**
  * Skill 中心里的「从本机导入」：打开就扫描常见的 Skill 文件夹
- * （~/.agents/skills —— Magpie 的 Library 和 `npx skills add` 都装在这里；还有 ~/.claude/skills、~/.codex/skills），
+ * （Magpie 资源库 ~/.config/magpie/library/skills；~/.agents/skills —— `npx skills add` 装在这里；还有 ~/.claude/skills、~/.codex/skills），
  * 也可以再选别的文件夹。列出来勾选导入。
  */
+/** 认得出的文件夹给个名字 */
+function dirLabel(dir: string): string {
+  const path = dir.replace(/\\/g, '/').toLowerCase();
+  if (path.endsWith('/magpie/library/skills')) return 'Magpie 资源库';
+  if (path.endsWith('/.claude/skills')) return 'Claude Code';
+  if (path.endsWith('/.codex/skills')) return 'Codex';
+  if (path.endsWith('/.agents/skills')) return '通用';
+  return '';
+}
+
 export function LocalSkillImport({ existingNames, importing, selected, onSelect }: LocalSkillImportProps) {
   const [dirs, setDirs] = useState<string[] | null>(null);
   const [found, setFound] = useState<LocalSkill[] | null>(null);
@@ -62,8 +72,13 @@ export function LocalSkillImport({ existingNames, importing, selected, onSelect 
       <div>
         <p className="text-xs font-medium text-slate-700">扫描的文件夹</p>
         <ul className="mt-1.5 space-y-1">
-          {(dirs ?? []).map((dir) => <li key={dir} className="truncate rounded-lg bg-slate-50 px-2.5 py-1 font-mono text-[11px] text-slate-600" title={dir}>{dir}</li>)}
-          {dirs && !dirs.length && <li className="text-[12px] text-slate-500">没找到常见的 Skill 文件夹（~/.agents/skills、~/.claude/skills、~/.codex/skills）。</li>}
+          {(dirs ?? []).map((dir) => (
+            <li key={dir} className="flex items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-1" title={dir}>
+              {dirLabel(dir) && <span className="shrink-0 rounded bg-emerald-50 px-1.5 text-[11px] font-medium text-emerald-700">{dirLabel(dir)}</span>}
+              <span className="min-w-0 truncate font-mono text-[11px] text-slate-600">{dir}</span>
+            </li>
+          ))}
+          {dirs && !dirs.length && <li className="text-[12px] text-slate-500">没找到常见的 Skill 文件夹（Magpie 资源库、~/.agents/skills、~/.claude/skills、~/.codex/skills）。</li>}
         </ul>
         <div className="mt-2 flex gap-2">
           <button type="button" onClick={() => void addFolder()} disabled={importing || scanning} className="inline-flex h-[30px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
@@ -74,7 +89,7 @@ export function LocalSkillImport({ existingNames, importing, selected, onSelect 
           </button>
         </div>
         <p className="mt-1.5 text-[11px] leading-5 text-slate-400">
-          Magpie 的 Library、<code>npx skills add</code> 装的 Skill 都在 ~/.agents/skills。萝卜只读 SKILL.md 和同文件夹的 .md / .txt 资料，不运行 Skill 带的脚本。
+          Magpie 资源库里的 Skill 会一起列出来（它放进各个 Agent 文件夹的链接也能认出，同一个只列一次）；<code>npx skills add</code> 装的在 ~/.agents/skills。萝卜只读 SKILL.md 和同文件夹的 .md / .txt 资料，不运行 Skill 带的脚本。
         </p>
       </div>
 

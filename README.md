@@ -287,7 +287,7 @@ Skill 就是一段写好的指令，告诉 AI 拿当前文章做什么。软件�
 
 - 单个 `SKILL.md` 文件；
 - 打包好的 `.zip` 或 `.skill` 文件。软件会找到里面的 `SKILL.md`，同目录下的 `.md` / `.txt` 文件作为参考资料一起交给模型；
-- **从本机导入**：点「从本机」，萝卜会扫描 `~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills`，列出里面的 Skill 勾选导入，也可以「选择其他文件夹…」。[Magpie](https://github.com/yetone/magpie) 的 Library 和 `npx skills add` 装的 Skill 都在 `~/.agents/skills`，所以在 Magpie 里装好的 Skill 可以直接拿来用。本机导入的 Skill 点 ↻ 会从原文件夹重新读取。仅桌面版。
+- **从本机导入**：点「从本机」，萝卜会扫描 [Magpie](https://github.com/yetone/magpie) 的资源库（`~/.config/magpie/library/skills`）、`~/.agents/skills`（`npx skills add` 装在这里）、`~/.claude/skills`、`~/.codex/skills`，列出里面的 Skill 勾选导入，也可以「选择其他文件夹…」。Magpie 资源库里的 Skill 可以直接拿来用；它用链接（Windows 上是目录联接）放进各个 Agent 文件夹的 Skill 也认得出，同一个只列一次。本机导入的 Skill 点 ↻ 会从原文件夹重新读取。仅桌面版。
 - **从 GitHub 导入**：点「从 GitHub」，填 `owner/repo`，或者仓库、某个 Skill 文件夹、`SKILL.md` 的链接。仓库里有多个 Skill 时会全部列出来，勾选要的导入，同目录的参考资料一起带上。从 GitHub 导入的 Skill 可以点 ↻「从 GitHub 更新」拉取最新版，你选过的类型会保留。只支持公开仓库；GitHub 匿名访问每小时 60 次（按网络出口算，同一网络里别的程序也会占用），一次导入用 1～3 次，次数用完时会自动改走 jsDelivr 镜像，一般不用等。
 
 导入的 Skill 用你的个人 API 处理当前文章。说明几点：
