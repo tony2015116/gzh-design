@@ -73,8 +73,9 @@
 [data-app-skin="dark"] .lib-menu-divider{background:#2a3d31}
 [data-app-skin="dark"] .lib-error{background:#3f2521;color:#f4a493}
 /* 工作区：底部显示文件夹名，点开资源管理器 */
-.lib-foot-workspace{display:flex;align-items:center;gap:6px;padding:6px 8px 8px}
+.lib-foot-workspace{display:flex;align-items:center;gap:6px;padding:6px 10px 8px 8px}
 .lib-foot-folder{flex:1;min-width:0;display:flex;align-items:center;gap:6px;height:26px;padding:0 6px;border:0;border-radius:7px;background:transparent;color:var(--wb-text);font-size:var(--fs-sm);cursor:pointer;text-align:left}
 .lib-foot-folder span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lib-foot-folder:hover,.lib-foot-switch:hover{background:var(--wb-hover)}
-.lib-foot-switch{flex:none;height:26px;padding:0 8px;border:0;border-radius:7px;background:transparent;color:var(--wb-muted);font-size:var(--fs-sm);cursor:pointer}
+.lib-foot-switch{flex:none;display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 9px;border:1px solid var(--wb-line);border-radius:7px;background:transparent;color:var(--wb-muted);font-size:var(--fs-sm);white-space:nowrap;cursor:pointer}
+.lib-foot-switch:hover{color:var(--wb-text)}

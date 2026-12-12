@@ -1197,7 +1197,25 @@ function TypesetterView() {
           onClose={() => setShowHistory(false)}
         />
       )}
-      {showCheatsheet && <CheatsheetModal onClose={() => setShowCheatsheet(false)} />}
+      {showCheatsheet && (
+        <CheatsheetModal
+          onClose={() => setShowCheatsheet(false)}
+          onInsert={(code) => editorRef.current?.insertBlock(code)}
+          renderPreview={(code, elementId) => (
+            <Preview
+              markdown={code}
+              elementId={elementId}
+              theme={activeTheme}
+              layoutStyle={activeLayoutStyle}
+              imageStyle={activeImageStyle}
+              emphasis={activeEmphasis}
+              typography={renderTypography}
+              componentStyle={activeComponentStyle}
+              elementStyle={activeElementStyle}
+            />
+          )}
+        />
+      )}
       {showFormatPreferences && (
         <FormatPreferenceModal
           value={formatPreferences}

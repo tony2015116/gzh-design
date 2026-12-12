@@ -24,8 +24,7 @@ import {
   Plus,
   Search,
   Trash2,
-  X,
-} from 'lucide-react';
+  X, ArrowLeftRight } from 'lucide-react';
 import { formatTime, type Article } from './libraryModel';
 import { buildTree, canMoveFolder, folderAndDescendants, formatCount, type Folder, type TreeNode } from './folders';
 import { shortcutHint } from '../commands/shortcuts';
@@ -458,7 +457,7 @@ export function LibrarySidebar(props: Props) {
           <button type="button" className="lib-foot-folder" title={`打开工作区文件夹：${props.workspace.path}`} onClick={props.workspace.onOpenFolder}>
             <FolderOpen size={13} /><span>{props.workspace.name}</span>
           </button>
-          <button type="button" className="lib-foot-switch" title="换一个工作区文件夹" onClick={props.workspace.onSwitch}>换…</button>
+          <button type="button" className="lib-foot-switch" title="换一个工作区文件夹" aria-label="换一个工作区文件夹" onClick={props.workspace.onSwitch}><ArrowLeftRight size={12} /><span>切换</span></button>
         </footer>
       ) : (
         <footer className="lib-foot">都保存在这台电脑上 · 拖动可以放进文件夹</footer>
