@@ -2,6 +2,7 @@
 import { ApiConnectionTest } from '../../components/ui/ApiConnectionTest';
 import { UiSkinControl } from '../../components/workbench/UiSkinControl';
 import { PicgoSettings } from '../../components/ui/ImageHostSettings';
+import { MagpieConnect } from '../../components/ui/MagpieConnect';
 import { ImagesFolderSettings } from '../../features/images/ImagesFolderSettings';
 import { WechatCredentialsForm } from '../../features/publish/WechatCredentialsForm';
 import type { WorkbenchSettings } from './useWorkbenchSettings';
@@ -75,6 +76,12 @@ export function SettingsDialog({ settings }: { settings: WorkbenchSettings }) {
         {settingsTab === 'ai' && (
           <div className="mb-4 space-y-4">
             <p className="text-[13px] leading-6 text-gray-500">配置保存在本机，请求直接发送到你填写的服务商；调用费用由你的 API 账户承担。</p>
+            <MagpieConnect
+              baseUrl={apiBaseUrl}
+              model={apiModel}
+              onUse={({ apiKey: key, baseUrl }) => { setApiKey(key); setApiBaseUrl(baseUrl); }}
+              onModel={setApiModel}
+            />
             <div>
               <label htmlFor="personal-ai-key" className="mb-1 block text-[13px] font-medium text-gray-700">OpenAI 兼容 API Key</label>
               <input

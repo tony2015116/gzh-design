@@ -41,7 +41,7 @@ export function GithubSkillImport({ existingNames, importing, selected, onSelect
     onSelect(picked.has(keyOf(item)) ? selected.filter((other) => keyOf(other) !== keyOf(item)) : [...selected, item]);
   };
 
-  const field = 'min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-[13px] text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/25';
+  const field = 'h-[30px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-0 text-[13px] text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/25';
 
   return (
     <div className="space-y-4">
@@ -58,7 +58,7 @@ export function GithubSkillImport({ existingNames, importing, selected, onSelect
             className={field}
             disabled={importing}
           />
-          <button type="button" onClick={() => void search()} disabled={!input.trim() || searching || importing} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-medium text-white hover:bg-slate-700 disabled:bg-slate-300">
+          <button type="button" onClick={() => void search()} disabled={!input.trim() || searching || importing} className="inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-medium text-white hover:bg-slate-700 disabled:bg-slate-300">
             {searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}查找
           </button>
         </div>

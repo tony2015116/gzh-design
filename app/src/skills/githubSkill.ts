@@ -70,9 +70,23 @@ const encodePath = (path: string) => path.split('/').map(encodeURIComponent).joi
 export const rawUrl = (owner: string, repo: string, ref: string, path: string) =>
   `https://raw.githubusercontent.com/${owner}/${repo}/${encodePath(ref)}/${encodePath(path)}`;
 
+/** GitHub 匿名额度用完：按出口 IP 算，每小时 60 次，同一网络里别的程序也在用 */
+export class GithubRateLimited extends Error {
+  constructor() {
+    super('GitHub 匿名访问的次数用完了（每小时 60 次），过一会儿再试。');
+    this.name = 'GithubRateLimited';
+  }
+}
+
+/* jsDelivr：GitHub 限流时的备用路线。它镜像公开仓库，列文件、读文件都不占 GitHub 的额度 */
+export const jsdelivrListUrl = (owner: string, repo: string, ref: string) =>
+  `https://data.jsdelivr.com/v1/packages/gh/${owner}/${repo}@${encodeURIComponent(ref)}?structure=flat`;
+export const jsdelivrFileUrl = (owner: string, repo: string, ref: string, path: string) =>
+  `https://cdn.jsdelivr.net/gh/${owner}/${repo}@${encodePath(ref)}/${encodePath(path)}`;
+
 async function githubError(response: Response, what: string): Promise<Error> {
   if ((response.status === 403 || response.status === 429) && response.headers.get('x-ratelimit-remaining') === '0') {
-    return new Error('GitHub 匿名访问的次数用完了（每小时 60 次），过一会儿再试。');
+    return new GithubRateLimited();
   }
   if (response.status === 404) return new Error(`${what}没找到。只支持公开仓库，检查一下链接是否正确。`);
   return new Error(`${what}读取失败（GitHub 返回 ${response.status}）。`);
@@ -100,8 +114,47 @@ async function getText(fetcher: FetchLike, url: string, what: string): Promise<s
   return response.text();
 }
 
+type Resolved = { ref: string; path: string; tree: TreeEntry[]; truncated: boolean };
+
+/** 分支名可能带 /：从短到长试；没写分支时试 main、master */
+function refCandidates(target: GithubTarget, defaults: string[]): Array<{ ref: string; path: string }> {
+  if (!target.rest) return defaults.map((ref) => ({ ref, path: '' }));
+  const segments = target.rest.split('/');
+  const out: Array<{ ref: string; path: string }> = [];
+  for (let i = 1; i <= Math.min(segments.length, 4); i += 1) out.push({ ref: segments.slice(0, i).join('/'), path: segments.slice(i).join('/') });
+  return out;
+}
+
+/** GitHub 限流时从 jsDelivr 拿文件列表 */
+async function resolveTreeViaJsdelivr(fetcher: FetchLike, target: GithubTarget): Promise<Resolved> {
+  for (const candidate of refCandidates(target, ['main', 'master'])) {
+    let response: Response;
+    try {
+      response = await fetcher(jsdelivrListUrl(target.owner, target.repo, candidate.ref));
+    } catch {
+      continue;
+    }
+    if (!response.ok) continue;
+    const data = await response.json().catch(() => null) as { files?: Array<{ name?: string; size?: number }> } | null;
+    const files = (data?.files ?? []).filter((file) => typeof file.name === 'string');
+    if (!files.length) continue;
+    return { ...candidate, tree: files.map((file) => ({ path: file.name!.replace(/^\/+/, ''), type: 'blob', size: file.size })), truncated: false };
+  }
+  throw new Error('GitHub 匿名访问的次数用完了（每小时 60 次，按网络出口算，同一网络里别的程序也在用），备用的 jsDelivr 也没找到这个仓库或分支。过一会儿再试，或者把链接写到具体分支，比如 owner/repo/tree/main/skills/xxx。');
+}
+
+/** 文件清单：先问 GitHub；匿名额度用完了就改从 jsDelivr 拿 */
+async function resolveTree(fetcher: FetchLike, target: GithubTarget): Promise<Resolved> {
+  try {
+    return await resolveTreeViaGithub(fetcher, target);
+  } catch (error) {
+    if (error instanceof GithubRateLimited) return resolveTreeViaJsdelivr(fetcher, target);
+    throw error;
+  }
+}
+
 /** 分支名可能带 /：从短到长试，第一个能拿到文件列表的就是分支 */
-async function resolveTree(fetcher: FetchLike, target: GithubTarget): Promise<{ ref: string; path: string; tree: TreeEntry[]; truncated: boolean }> {
+async function resolveTreeViaGithub(fetcher: FetchLike, target: GithubTarget): Promise<Resolved> {
   const repo = `${target.owner}/${target.repo}`;
   const candidates: Array<{ ref: string; path: string }> = [];
   if (target.rest) {
@@ -138,6 +191,19 @@ const under = (path: string, dir: string) => !dir || path === dir || path.starts
 export const MAX_GITHUB_SKILLS = 50;
 const MAX_REFERENCE_FILES = 30;
 
+/** 读仓库里的一个文件：先走 raw.githubusercontent.com，读不到再走 jsDelivr 的 CDN */
+async function readRepoFile(fetcher: FetchLike, owner: string, repo: string, ref: string, path: string): Promise<string> {
+  try {
+    return await getText(fetcher, rawUrl(owner, repo, ref, path), `${path} `);
+  } catch (error) {
+    try {
+      return await getText(fetcher, jsdelivrFileUrl(owner, repo, ref, path), `${path} `);
+    } catch {
+      throw error;
+    }
+  }
+}
+
 /** 找出链接指向位置下的全部 Skill，读好每个 SKILL.md（参考资料等真正导入时再下载） */
 export async function findGithubSkills(input: string, fetcher: FetchLike = fetch): Promise<GithubSkill[]> {
   const target = parseGithubInput(input);
@@ -153,7 +219,7 @@ export async function findGithubSkills(input: string, fetcher: FetchLike = fetch
   const skillDirs = skillFiles.map((entry) => dirOf(entry.path));
   const results = await Promise.all(skillFiles.map(async (entry) => {
     const dir = dirOf(entry.path);
-    const source = await getText(fetcher, rawUrl(target.owner, target.repo, ref, entry.path), `${entry.path} `);
+    const source = await readRepoFile(fetcher, target.owner, target.repo, ref, entry.path);
     let skill: ParsedSkill;
     try {
       skill = parseSkillMarkdown(source);
@@ -178,7 +244,7 @@ export async function fetchGithubReferences(item: GithubSkill, fetcher: FetchLik
   const prefix = item.dir ? `${item.dir}/` : '';
   const references = await Promise.all(item.files.map(async (file) => ({
     path: file.path.slice(prefix.length),
-    text: await getText(fetcher, rawUrl(item.owner, item.repo, item.ref, file.path), `${file.path} `),
+    text: await readRepoFile(fetcher, item.owner, item.repo, item.ref, file.path),
   })));
   return references.sort((a, b) => a.path.localeCompare(b.path));
 }
