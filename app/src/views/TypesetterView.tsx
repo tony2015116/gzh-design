@@ -40,7 +40,6 @@ import { CommandPalette } from '../features/commands/CommandPalette';
 import type { Command } from '../features/commands/commands';
 import { shortcutHint, useShortcuts } from '../features/commands/shortcuts';
 import { STYLE_SCHEMES } from '../core/styleScheme';
-import { atomicDraftWrite, draftKeys } from '../services/draftScope';
 import { analyzeAiTypesetOutput } from '../ai/aiOutputCheck';
 import type { AiOutputAnalysis } from '../ai/aiOutputCheck';
 import { AiResultReviewModal } from '../components/ui/AiResultReviewModal';
@@ -52,6 +51,7 @@ import {
   loadUndoSnapshot,
   saveDraft,
   saveUndoSnapshot,
+  cacheReplace,
   type UndoSnapshot,
 } from '../services/draftStorage';
 import { Preview } from '../components/preview/Preview';
@@ -300,10 +300,13 @@ function TypesetterView() {
     return()=>{window.removeEventListener('beforeunload',beforeUnload);window.removeEventListener('pagehide',flush);flush();};
   },[]);
   const draftSaveFailedRef = useRef(false);
+  const hasLibraryRef = useRef(false);
+  hasLibraryRef.current = Boolean(library.current);
   useEffect(() => {
     setDraftSaveState('saving');
     const timer = window.setTimeout(() => {
-      const ok = saveDraft(markdown);
+      // 草稿只是缓存，正文以文章库（工作区的 .md / 本机数据库）为准：缓存写满了但有文章库接着存，就不算失败
+      const ok = saveDraft(markdown) || hasLibraryRef.current;
       setDraftSaveState(ok ? 'saved' : 'error');
       if (!ok && !draftSaveFailedRef.current) {
         draftSaveFailedRef.current = true;
@@ -456,9 +459,7 @@ function TypesetterView() {
     clearLearningBaseline();
     // 撤销本身也可以再撤销回来
     const reverse: UndoSnapshot = { label: `撤销「${undoSnapshot.label}」`, markdown:latestMarkdown.current, savedAt: Date.now() };
-    const keys=draftKeys();
-    const writes=new Map([[keys.draft,undoSnapshot.markdown],[keys.undo,JSON.stringify(reverse)]] as Array<[string,string|null]>);
-    try{atomicDraftWrite(localStorage,writes);}catch{pushToast('error','撤销失败','本机保存失败，当前正文保持原样。');return;}
+    cacheReplace(undoSnapshot.markdown, reverse);
     setMarkdown(undoSnapshot.markdown);
     recordUndo(reverse);
     pushToast('success', '已恢复', `已回到「${undoSnapshot.label}」之前的内容。`);
@@ -481,9 +482,7 @@ function TypesetterView() {
     const current = latestMarkdown.current;
     const next = mode === 'append' && current.trim() ? current + '\n\n' + importedMarkdown : importedMarkdown;
     const snapshot = { label: mode === 'append' ? '导入追加' : '导入覆盖', markdown: current, savedAt: Date.now() };
-    const keys = draftKeys();
-    try { atomicDraftWrite(localStorage, new Map([[keys.undo, JSON.stringify(snapshot)], [keys.draft, next]])); }
-    catch { setImportError('本机保存失败，未导入。请先导出当前正文，再重试。'); return; }
+    cacheReplace(next, snapshot);
     recordUndo(snapshot);
     setMarkdown(next);
     setPendingImport(null);
@@ -866,9 +865,7 @@ function TypesetterView() {
               <ArticleImages markdown={markdown} onReplace={(expected,next)=>{
                 if(latestMarkdown.current!==expected)throw Error('正文已变化，请重新选择图片');
                 const snapshot={label:'替换文章图片',markdown:expected,savedAt:Date.now()};
-                const keys=draftKeys();
-                try{atomicDraftWrite(localStorage,new Map([[keys.undo,JSON.stringify(snapshot)],[keys.draft,next]]));}
-                catch{throw Error('本机保存失败，正文中的图片未替换，请先导出文章。');}
+                cacheReplace(next,snapshot);
                 recordUndo(snapshot);setMarkdown(next);
               }}/>
             </div>
