@@ -121,10 +121,11 @@ const LINK_FOOTNOTES_KEY = 'gzh_link_footnotes';
 const toolbarDensity = (width: number) => {
   if (!width) return '';
   return [
+    // 门槛按预览区工具条实测（主题、版式、方案、排版、组件、图库 + 预览切换）：再窄就会挤到一起
     width < 760 && ' is-narrow',
-    width < 640 && ' is-compact',
-    width < 580 && ' is-tight',
-    width < 470 && ' is-wrap',
+    width < 730 && ' is-compact',
+    width < 660 && ' is-tight',
+    width < 520 && ' is-wrap',
   ].filter(Boolean).join('');
 };
 const FORMAT_CUSTOM_NOTE_STORAGE_KEY = 'ai_format_custom_note';
@@ -1002,9 +1003,6 @@ function TypesetterView() {
               <button className="wb-bar-button" onClick={() => setShowUrlImport(true)} title="从网页链接导入文章（公众号文章、博客等）">
                 <Globe className="h-3.5 w-3.5" />链接
               </button>
-              <button className="wb-bar-button" onClick={toggleGallery} aria-pressed={showGallery} title="图库：常用的图片和动图，点一下插进正文">
-                <Images className="h-3.5 w-3.5" />图库
-              </button>
               <ArticleImages markdown={markdown} onReplace={(expected,next)=>{
                 if(latestMarkdown.current!==expected)throw Error('正文已变化，请重新选择图片');
                 const snapshot={label:'替换文章图片',markdown:expected,savedAt:Date.now()};
@@ -1145,6 +1143,20 @@ function TypesetterView() {
                 }}
                 linkFootnotes={{ value: linkFootnotes, onChange: setLinkFootnotes }}
               />
+              {/* 图库：和「排版」「组件」同一种按钮（样式由 .wb-pane-bar .relative>button[aria-expanded] 统一，窄时只留图标） */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={toggleGallery}
+                  aria-expanded={showGallery}
+                  aria-label="图库"
+                  title="图库：常用的图片和动图，点一下插进正文"
+                  className="flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-600 shadow-sm transition-colors hover:border-gray-300 hover:bg-gray-50"
+                >
+                  <Images className="h-3.5 w-3.5" />
+                  图库
+                </button>
+              </div>
             </div>
             <span className="wb-bar-label wb-bar-label-end" aria-hidden="true">预览</span>
             <div className="wb-segmented" role="group" aria-label="预览宽度">
