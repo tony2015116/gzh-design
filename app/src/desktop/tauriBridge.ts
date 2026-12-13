@@ -120,6 +120,7 @@ function createBridges(fetchImpl: typeof window.fetch, apiBase: string) {
       return client.saveDraft(await credentials(), article, mediaId || undefined);
     }),
     listDrafts: (offset, count) => settle(async () => client.listDrafts(await credentials(), offset, count)),
+    draftInfo: (mediaId) => settle(async () => client.draftInfo(await credentials(), mediaId)),
     getDraft: (mediaId) => settle(async () => {
       if (!mediaId) throw new Error('缺少草稿 id。');
       return client.getDraft(await credentials(), mediaId);

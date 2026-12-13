@@ -31,6 +31,22 @@ export interface WechatBridge {
   listDrafts(offset: number, count: number): Promise<Result<DraftPage>>;
   /** 一篇草稿的全部图文（带正文） */
   getDraft(mediaId: string): Promise<Result<DraftNewsItem[]>>;
+  /** 覆盖前看一眼：还在不在、标题、公众号里最后修改时间（秒，找不到为 null） */
+  draftInfo?(mediaId: string): Promise<Result<DraftInfo>>;
+}
+export interface DraftInfo {
+  exists: boolean;
+  title: string;
+  updateTime: number | null;
+}
+
+/**
+ * 公众号后台在萝卜上次推送之后又改过这篇草稿吗？
+ * 萝卜自己覆盖时草稿的修改时间和推送时间差不了几秒，留 60 秒余量。
+ */
+export function editedInWechat(info: Pick<DraftInfo, 'updateTime'> | null, pushedAt?: number): boolean {
+  if (!info?.updateTime || !pushedAt) return false;
+  return info.updateTime * 1000 > pushedAt + 60_000;
 }
 export type { DraftItem, DraftNewsItem, DraftPage } from '../../desktop/wechat-core.mjs';
 import type { DraftNewsItem, DraftPage } from '../../desktop/wechat-core.mjs';
