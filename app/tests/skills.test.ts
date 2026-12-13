@@ -133,6 +133,9 @@ test('zip import finds the shallowest SKILL.md and its text references', async (
   ]));
   assert.match(zipped.skillMarkdown, /name: tone-check/);
   assert.deepEqual(zipped.references.map((reference) => reference.path), ['examples/nested/SKILL.md', 'references/rules.md']);
+  // 全部文件（含脚本）也读出来，给 Agent 用；__MACOSX 不算
+  assert.deepEqual(zipped.files.map((file) => file.path).sort(), ['SKILL.md', 'examples/nested/SKILL.md', 'references/rules.md', 'scripts/run.py']);
+  assert.equal(new TextDecoder().decode(zipped.files.find((file) => file.path === 'scripts/run.py')!.data), 'print(1)');
   await assert.rejects(readSkillZip(makeZip([{ name: 'readme.md', text: 'x' }])), /SKILL\.md/);
 });
 

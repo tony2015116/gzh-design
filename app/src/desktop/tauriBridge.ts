@@ -137,6 +137,9 @@ function createSkillsBridge(): LocalSkillBridge {
     defaultDirs: () => settle(() => invoke<string[]>('skills_default_dirs')),
     pickDir: () => settle(() => invoke<string | null>('skills_pick_dir')),
     scan: (dirs) => settle(() => invoke<RawLocalSkill[]>('skills_scan', { dirs })),
+    filesFromDir: (id, src) => settle(() => invoke<void>('skill_files_from_dir', { id, src })),
+    putFiles: (id, files) => settle(() => invoke<void>('skill_files_put', { id, files })),
+    removeFiles: (id) => settle(() => invoke<void>('skill_files_remove', { id })),
   };
 }
 

@@ -12,6 +12,8 @@
 import { parseSkillMarkdown, type ParsedSkill, type SkillReference } from './skillFormat';
 import { MAX_ENTRY_BYTES, TEXT_EXTENSIONS } from './skillZip';
 import { saveImportedSkill, type SkillEntry } from './registry';
+import { storeSkillFiles, type SkillFileBytes } from './skillFiles';
+import { getLocalSkillBridge } from './localSkill';
 
 export interface GithubTarget {
   owner: string;
@@ -31,6 +33,8 @@ export interface GithubSkill {
   source: string;
   /** 同文件夹下可以带上的文字资料（还没下载） */
   files: Array<{ path: string; size: number }>;
+  /** Skill 文件夹里的全部文件（含脚本、模板），桌面版导入时下载给 Agent 用 */
+  allFiles: Array<{ path: string; size: number }>;
 }
 
 const NAME = /^[A-Za-z0-9_.-]+$/;
@@ -190,6 +194,9 @@ const under = (path: string, dir: string) => !dir || path === dir || path.starts
 
 export const MAX_GITHUB_SKILLS = 50;
 const MAX_REFERENCE_FILES = 30;
+/** 完整文件夹：最多这么多个文件、单个不超过这么大 */
+const MAX_FOLDER_FILES = 300;
+const MAX_FOLDER_FILE_BYTES = 16 * 1024 * 1024;
 
 /** 读仓库里的一个文件：先走 raw.githubusercontent.com，读不到再走 jsDelivr 的 CDN */
 async function readRepoFile(fetcher: FetchLike, owner: string, repo: string, ref: string, path: string): Promise<string> {
@@ -232,7 +239,13 @@ export async function findGithubSkills(input: string, fetcher: FetchLike = fetch
       .filter((file) => !skillDirs.some((other) => other !== dir && other.length > dir.length && under(file.path, other)))
       .slice(0, MAX_REFERENCE_FILES)
       .map((file) => ({ path: file.path, size: file.size ?? 0 }));
-    return { owner: target.owner, repo: target.repo, ref, dir, skill, source, files } satisfies GithubSkill;
+    const allFiles = blobs
+      .filter((file) => under(file.path, dir) && (file.size ?? 0) <= MAX_FOLDER_FILE_BYTES)
+      .filter((file) => !file.path.slice(dir ? dir.length + 1 : 0).split('/').some((part) => part.startsWith('.') || part === 'node_modules' || part === '__pycache__'))
+      .filter((file) => !skillDirs.some((other) => other !== dir && other.length > dir.length && under(file.path, other)))
+      .slice(0, MAX_FOLDER_FILES)
+      .map((file) => ({ path: file.path, size: file.size ?? 0 }));
+    return { owner: target.owner, repo: target.repo, ref, dir, skill, source, files, allFiles } satisfies GithubSkill;
   }));
   const found = results.filter((item): item is GithubSkill => item !== null);
   if (!found.length) throw new Error('找到了 SKILL.md，但格式不对（开头要有 name 和 description）。');
@@ -249,30 +262,68 @@ export async function fetchGithubReferences(item: GithubSkill, fetcher: FetchLik
   return references.sort((a, b) => a.path.localeCompare(b.path));
 }
 
+async function getBytes(fetcher: FetchLike, url: string, what: string): Promise<Uint8Array> {
+  let response: Response;
+  try {
+    response = await fetcher(url);
+  } catch {
+    throw new Error('连不上 GitHub，检查一下网络。');
+  }
+  if (!response.ok) throw await githubError(response, what);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+/** 下载 Skill 文件夹里的全部文件（脚本、模板、图片……）；先 raw，读不到再走 jsDelivr */
+export async function fetchGithubFolder(item: GithubSkill, fetcher: FetchLike = fetch): Promise<SkillFileBytes[]> {
+  const prefix = item.dir ? `${item.dir}/` : '';
+  const out: SkillFileBytes[] = [];
+  for (const file of item.allFiles) {
+    let data: Uint8Array;
+    try {
+      data = await getBytes(fetcher, rawUrl(item.owner, item.repo, item.ref, file.path), `${file.path} `);
+    } catch {
+      try { data = await getBytes(fetcher, jsdelivrFileUrl(item.owner, item.repo, item.ref, file.path), `${file.path} `); } catch { continue; }
+    }
+    out.push({ path: file.path.slice(prefix.length), data });
+  }
+  return out;
+}
+
 /** 记下来源，以后可以「从 GitHub 更新」 */
 export function githubOrigin(item: Pick<GithubSkill, 'owner' | 'repo' | 'ref' | 'dir'>): string {
   return `https://github.com/${item.owner}/${item.repo}/tree/${item.ref}${item.dir ? `/${item.dir}` : ''}`;
 }
 
 /** 导入选中的几个（带上参考资料），返回导入后的条目 */
-export async function importGithubSkills(items: GithubSkill[], fetcher: FetchLike = fetch): Promise<SkillEntry[]> {
+export async function importGithubSkills(
+  items: GithubSkill[],
+  fetcher: FetchLike = fetch,
+  store: ((id: string, files: SkillFileBytes[]) => Promise<unknown>) | null = getLocalSkillBridge()?.putFiles ? storeSkillFiles : null,
+): Promise<SkillEntry[]> {
   const entries: SkillEntry[] = [];
   for (const item of items) {
     const references = await fetchGithubReferences(item, fetcher);
     const label = `${item.owner}/${item.repo}${item.dir ? `/${item.dir}` : ''}`;
-    entries.push(saveImportedSkill(item.source, references, label, githubOrigin(item)));
+    const entry = saveImportedSkill(item.source, references, label, githubOrigin(item));
+    // 桌面版：整个文件夹（含脚本）另存一份，Agent 运行时用；下载失败不影响文字部分
+    if (store) await store(entry.id, await fetchGithubFolder(item, fetcher));
+    entries.push(entry);
   }
   return entries;
 }
 
 /** 按记下的来源重新拉一遍 */
-export async function updateGithubSkill(entry: Pick<SkillEntry, 'origin' | 'skill'>, fetcher: FetchLike = fetch): Promise<SkillEntry> {
+export async function updateGithubSkill(
+  entry: Pick<SkillEntry, 'origin' | 'skill'>,
+  fetcher: FetchLike = fetch,
+  store: ((id: string, files: SkillFileBytes[]) => Promise<unknown>) | null = getLocalSkillBridge()?.putFiles ? storeSkillFiles : null,
+): Promise<SkillEntry> {
   if (!entry.origin) throw new Error('这个 Skill 不是从 GitHub 导入的。');
   const found = await findGithubSkills(entry.origin, fetcher);
   const match = found.find((item) => githubOrigin(item) === entry.origin)
     ?? found.find((item) => item.skill.name === entry.skill.name)
     ?? (found.length === 1 ? found[0] : undefined);
   if (!match) throw new Error('原来的位置找不到这个 Skill 了，可能被移走或改名。');
-  const [updated] = await importGithubSkills([match], fetcher);
+  const [updated] = await importGithubSkills([match], fetcher, store);
   return updated;
 }

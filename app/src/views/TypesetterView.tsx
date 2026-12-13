@@ -41,7 +41,7 @@ import { CommandPalette } from '../features/commands/CommandPalette';
 import type { Command } from '../features/commands/commands';
 import { shortcutHint, useShortcuts } from '../features/commands/shortcuts';
 import { STYLE_SCHEMES } from '../core/styleScheme';
-import { analyzeAiTypesetOutput } from '../ai/aiOutputCheck';
+import { analyzeAgentEdit, analyzeAiTypesetOutput } from '../ai/aiOutputCheck';
 import type { AiOutputAnalysis } from '../ai/aiOutputCheck';
 import { AiResultReviewModal } from '../components/ui/AiResultReviewModal';
 import { FormatPreferenceModal } from '../components/ui/FormatPreferenceModal';
@@ -90,7 +90,8 @@ import { SkillCenterModal } from '../components/ui/SkillCenterModal';
 import { SkillResultModal } from '../components/ui/SkillResultModal';
 import { importGithubSkills, updateGithubSkill } from '../skills/githubSkill';
 import { importLocalSkills, isLocalOrigin, updateLocalSkill } from '../skills/localSkill';
-import { getSkillSource, importSkillFile, removeImportedSkill, saveSkillDraft, setImportedSkillOutput } from '../skills/registry';
+import { getSkillSource, importSkillFile, removeImportedSkill, saveSkillDraft } from '../skills/registry';
+import { removeSkillFiles } from '../skills/skillFiles';
 import { markdownFileName } from '../features/library/libraryModel';
 import { ImageExportPanel } from '../components/ui/ImageExportPanel';
 import { ToastStack } from '../components/ui/ToastStack';
@@ -176,6 +177,8 @@ function TypesetterView() {
     analysis: AiOutputAnalysis;
     /** 结果来源，用于标题、撤销记录和提示；缺省为 AI 排版 */
     label?: string;
+    /** 采用 / 放弃之后告诉发起方（Agent 面板） */
+    done?: (accepted: boolean) => void;
   } | null>(null);
   const [showSkillCenter, setShowSkillCenter] = useState<false | 'list' | 'create'>(false);
   const [showWriterProfile, setShowWriterProfile] = useState(false);
@@ -427,10 +430,11 @@ function TypesetterView() {
     body: entry.skill.body,
     output: entry.output,
     references: entry.references,
+    origin: entry.origin,
   }));
-  /** 桌面版没配 API 时，Skill 交给 Agent（本机的 Claude Code / Codex）去跑 */
+  /** 桌面版的 Skill 一律交给 Agent（本机的 Claude Code / Codex）去跑：脚本、资料都能用，改文章也先看对比；网页版没有 Agent，才用个人 API */
   const runSkillEntry = (entry: (typeof skillRunner.skills)[number]) => {
-    if (!apiKey.trim() && getAgentBridge()) {
+    if (getAgentBridge()) {
       if (!showAgent && studio) closeStudio();
       setShowAgent(true);
       setAgentSkillRequest({ id: entry.id, nonce: Date.now() });
@@ -442,8 +446,8 @@ function TypesetterView() {
     ? skillRunner.skills.map((entry) => ({
       key: `skill-${entry.id}`,
       label: skillRunner.runningId === entry.id ? `${entry.skill.displayName}（运行中…）` : entry.skill.displayName,
-      hint: `${entry.output === 'rewrite' ? '改写全文' : '生成内容'}${entry.skill.description && entry.skill.description !== entry.skill.displayName ? ` · ${entry.skill.description}` : ''}`,
-      icon: <Puzzle className={`mr-2.5 h-4 w-4 ${entry.output === 'rewrite' ? 'text-amber-500' : 'text-sky-500'} ${skillRunner.runningId === entry.id ? 'animate-pulse' : ''}`} />,
+      hint: entry.skill.description && entry.skill.description !== entry.skill.displayName ? entry.skill.description : '',
+      icon: <Puzzle className={`mr-2.5 h-4 w-4 text-emerald-600 ${skillRunner.runningId === entry.id ? 'animate-pulse' : ''}`} />,
       disabled: skillRunner.runningId !== null,
       onSelect: () => runSkillEntry(entry),
     }))
@@ -637,6 +641,7 @@ function TypesetterView() {
     replaceMarkdownWithUndo(pendingAiResult.analysis.cleaned, label);
     // 记下 AI 给出的版本；发布前作者若再改动，就从这些改动里学习偏好
     setLearningBaseline(pendingAiResult.analysis.cleaned, label);
+    pendingAiResult.done?.(true);
     setPendingAiResult(null);
     pushToast('success', `${label}结果已采用`, '如需恢复原文，按 Ctrl+K 搜「撤销」可以恢复。');
   };
@@ -1086,10 +1091,9 @@ function TypesetterView() {
           articleId={library.current.id}
           title={library.title}
           getMarkdown={() => latestMarkdown.current}
-          onApply={(next) => {
-            replaceMarkdownWithUndo(next, 'Agent 改写');
-            // 和采用 AI 结果一样：发布前作者再改的地方，会被文风学走
-            setLearningBaseline(next, 'Agent 改写');
+          onReview={(before, after, done) => {
+            // 和 AI 排版一样先看改前 / 改后；采用时记撤销、文风学习基线（handleAcceptAiResult）
+            setPendingAiResult({ original: before, analysis: analyzeAgentEdit(before, after), label: 'Agent 改写', done });
           }}
           onClose={() => setShowAgent(false)}
           skills={agentSkills}
@@ -1259,7 +1263,7 @@ function TypesetterView() {
             return entries.length;
           }}
           onImportLocal={async (items) => {
-            const entries = importLocalSkills(items);
+            const entries = await importLocalSkills(items);
             skillRunner.refresh();
             pushToast('success', `已从本机导入 ${entries.length} 个 Skill`, entries.map((entry) => `「${entry.skill.displayName}」`).join(''));
             return entries.length;
@@ -1271,10 +1275,7 @@ function TypesetterView() {
           }}
           onRemove={(entry) => {
             removeImportedSkill(entry.id);
-            skillRunner.refresh();
-          }}
-          onSetOutput={(entry, output) => {
-            setImportedSkillOutput(entry.id, output);
+            void removeSkillFiles(entry.id);
             skillRunner.refresh();
           }}
           onClose={() => setShowSkillCenter(false)}
@@ -1314,8 +1315,9 @@ function TypesetterView() {
           )}
           onAccept={handleAcceptAiResult}
           onDiscard={() => {
+            pendingAiResult.done?.(false);
             setPendingAiResult(null);
-            pushToast('info', '已放弃 AI 排版结果', '正文保持不变。');
+            pushToast('info', `已放弃${pendingAiResult.label === 'Agent 改写' ? ' Agent 的改动' : ' AI 排版结果'}`, '正文保持不变。');
           }}
         />
       )}

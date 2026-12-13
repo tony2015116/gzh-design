@@ -5,7 +5,6 @@ import { LocalSkillImport } from './LocalSkillImport';
 import { folderName, getLocalSkillBridge, isLocalOrigin, LOCAL_ORIGIN, type LocalSkill } from '../../skills/localSkill';
 import type { GithubSkill } from '../../skills/githubSkill';
 import type { SkillDraft, SkillEntry } from '../../skills/registry';
-import type { SkillOutputMode } from '../../skills/skillFormat';
 
 interface SkillCenterModalProps {
   skills: SkillEntry[];
@@ -23,14 +22,9 @@ interface SkillCenterModalProps {
   onSave: (draft: SkillDraft, id?: string) => SkillEntry;
   onExport: (entry: SkillEntry) => void;
   onRemove: (entry: SkillEntry) => void;
-  onSetOutput: (entry: SkillEntry, output: SkillOutputMode) => void;
   onClose: () => void;
 }
 
-const TYPES: Array<{ id: SkillOutputMode; name: string; hint: string }> = [
-  { id: 'rewrite', name: '改写全文', hint: 'AI 改完整篇文章，先给你看改动对比，确认后才替换正文。适合润色、改风格、精简。' },
-  { id: 'panel', name: '生成内容', hint: 'AI 根据文章生成新内容，在面板里查看，可以复制或插到正文开头 / 末尾。适合标题、摘要、金句、转发语。' },
-];
 
 const EMPTY_DRAFT: SkillDraft = { displayName: '', description: '', output: 'panel', instructions: '' };
 
@@ -42,7 +36,7 @@ const PLACEHOLDER = `写清楚要 AI 做什么、输出什么。例如：
 - 至少一个用数字，至少一个用提问
 最后推荐一个，说明理由。`;
 
-export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, onImport, onImportGithub, onImportLocal, onUpdateGithub, onSave, onExport, onRemove, onSetOutput, onClose }: SkillCenterModalProps) {
+export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, onImport, onImportGithub, onImportLocal, onUpdateGithub, onSave, onExport, onRemove, onClose }: SkillCenterModalProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState<{ tone: 'error' | 'ok'; text: string } | null>(null);
@@ -168,16 +162,6 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[13px] font-semibold text-slate-900">{entry.skill.displayName}</span>
-              <label className="flex items-center" title="Skill 类型">
-                <span className="sr-only">{entry.skill.displayName} 的类型</span>
-                <select
-                  value={entry.output}
-                  onChange={(event) => onSetOutput(entry, event.target.value as SkillOutputMode)}
-                  className={`cursor-pointer rounded-full border-0 py-0.5 pl-2 pr-1 text-[11px] font-medium outline-none ${entry.output === 'rewrite' ? 'bg-amber-50 text-amber-700' : 'bg-sky-50 text-sky-700'}`}
-                >
-                  {TYPES.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
-                </select>
-              </label>
             </div>
             <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-slate-500" title={entry.skill.description}>{entry.skill.description || '没有简介'}</p>
             <p className="mt-1.5 text-[11px] text-slate-400">
@@ -233,20 +217,6 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
           <input value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} placeholder="一句话说明它做什么" className={field} />
         </label>
       </div>
-      <fieldset>
-        <legend className="mb-1.5 text-xs font-medium text-slate-600">类型</legend>
-        <div className="grid grid-cols-2 gap-2.5">
-          {TYPES.map((type) => (
-            <label key={type.id} className={`cursor-pointer rounded-xl border p-3 transition-colors ${draft.output === type.id ? 'border-emerald-500 bg-emerald-50/60' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
-              <span className="flex items-center gap-2 text-[13px] font-semibold text-slate-800">
-                <input type="radio" name="skill-type" checked={draft.output === type.id} onChange={() => setDraft({ ...draft, output: type.id })} className="accent-emerald-600" />
-                {type.name}
-              </span>
-              <span className="mt-1 block text-[11px] leading-5 text-slate-500">{type.hint}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
       <label className="block">
         <span className="mb-1 flex items-center justify-between text-xs font-medium text-slate-600">
           指令
@@ -265,7 +235,7 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-900 text-white"><Puzzle className="h-5 w-5" /></div>
             <div>
               <h2 id="skill-center-title" className="text-[15px] font-semibold text-slate-900">{editing === 'new' ? '新建 Skill' : editing === 'github' ? '从 GitHub 导入' : editing === 'local' ? '从本机导入' : editing ? '编辑 Skill' : 'Skill 中心'}</h2>
-              <p className="mt-1 text-xs leading-5 text-slate-500">用你的个人 API 处理当前文章。自己写指令新建，或导入别人做好的 SKILL.md。</p>
+              <p className="mt-1 text-xs leading-5 text-slate-500">交给 Agent（Claude Code / Codex）按 Skill 的说明处理当前文章，脚本和资料都能用。自己写指令新建，或导入别人做好的 Skill。</p>
             </div>
           </div>
           <button type="button" onClick={onClose} className="rounded-full grid h-7 w-7 place-items-center p-0 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="关闭">
@@ -319,7 +289,7 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
             </div>
           ) : (
             <div className="flex items-center justify-between gap-4">
-              <p className="text-[11px] leading-5 text-slate-400">支持 SKILL.md、.zip / .skill、本机文件夹和 GitHub 仓库。只用文字说明和参考资料，脚本步骤会跳过。</p>
+              <p className="text-[11px] leading-5 text-slate-400">支持 SKILL.md、.zip / .skill、本机文件夹和 GitHub 仓库。导入时整个文件夹（含脚本）都会保存，由 Agent 运行。</p>
               <input ref={fileInput} type="file" accept=".md,.markdown,.txt,.zip,.skill" className="hidden" onChange={(event) => void handleFile(event.target.files?.[0])} />
               <div className="flex shrink-0 gap-2">
                 <button type="button" onClick={() => fileInput.current?.click()} disabled={importing} className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 h-[30px] py-0 text-xs font-medium text-slate-700 hover:border-slate-400 disabled:opacity-50">

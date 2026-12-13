@@ -1,6 +1,7 @@
 // Skill 注册表：Skill 都由用户自己添加——在 Skill 中心手动新建，或导入 SKILL.md / .zip / .skill。
 // 存在本机 localStorage。排版和智能配图是软件自带的功能，不在这里。
 import { parseSkillMarkdown, type ParsedSkill, type SkillOutputMode, type SkillReference } from './skillFormat';
+import { storeSkillFiles } from './skillFiles';
 import { readSkillZip } from './skillZip';
 
 export interface SkillEntry {
@@ -75,17 +76,22 @@ export async function importSkillFile(file: File): Promise<SkillEntry> {
   const lower = file.name.toLowerCase();
   let source: string;
   let references: SkillReference[] = [];
+  let files: Array<{ path: string; data: Uint8Array }> = [];
   if (lower.endsWith('.zip') || lower.endsWith('.skill')) {
     const zipped = await readSkillZip(await file.arrayBuffer());
     source = zipped.skillMarkdown;
     references = zipped.references;
+    files = zipped.files;
   } else if (lower.endsWith('.md') || lower.endsWith('.markdown') || lower.endsWith('.txt')) {
     source = await file.text();
   } else {
     throw new Error('请选择 SKILL.md，或打包好的 .zip / .skill 文件。');
   }
 
-  return saveImportedSkill(source, references, file.name);
+  const entry = saveImportedSkill(source, references, file.name);
+  // 压缩包里的全部文件（含脚本）另存一份，Agent 运行时用（桌面版）
+  await storeSkillFiles(entry.id, files);
+  return entry;
 }
 
 /**

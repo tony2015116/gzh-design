@@ -110,8 +110,8 @@ test('Skill 和文风放进工作目录：目录名合法且不重名，参考�
   assert.match(skillMd, /^---\nname: skill\ndescription: "「标题生成器」拟 5 个标题"\n---\n\n按下面规则拟标题/);
 
   const guide = buildGuide(extras);
-  assert.match(guide, /「标题生成器」—— `\.claude\/skills\/skill\/SKILL\.md`.*写在回复里/);
-  assert.match(guide, /「润色」.*直接改 article\.md/);
+  assert.match(guide, /「标题生成器」—— `\.claude\/skills\/skill\/SKILL\.md`/);
+  assert.match(guide, /参考资料和脚本都可以用/);
   assert.match(guide, /writer-profile\.md` 是作者长期的写作偏好/);
   assert.match(guide, /只改 `article\.md`（以及下面说的 `writer-profile\.md`）/);
 
@@ -119,8 +119,10 @@ test('Skill 和文风放进工作目录：目录名合法且不重名，参考�
   assert.equal(off.files.length, 0);
   assert.doesNotMatch(buildGuide(off), /writer-profile|作者的 Skill/, '没 Skill、档案关掉时不提');
 
-  assert.match(skillPrompt(extras.skills[0], ''), /不要改 article\.md/);
-  assert.match(skillPrompt(extras.skills[1], '语气轻松点'), /直接改 article\.md[\s\S]*另外：语气轻松点$/);
+  // 不再按「改写全文 / 生成内容」区分：由 Agent 按 Skill 的目的决定改文章还是写在回复里
+  assert.equal(skillPrompt(extras.skills[0], '').includes('直接改 article.md'), true);
+  assert.match(skillPrompt(extras.skills[0], ''), /写在回复里，不要动 article\.md/);
+  assert.match(skillPrompt(extras.skills[1], '语气轻松点'), /另外：语气轻松点$/);
 });
 
 test('agent 新加的网络图片和 Base64 图片才转存：原有的、公众号图床上的都不动', async () => {

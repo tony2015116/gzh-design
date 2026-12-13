@@ -16,8 +16,7 @@ import {
   SquareTerminal,
   Wand2,
   Wrench,
-  X,
-} from 'lucide-react';
+  X, TerminalSquare } from 'lucide-react';
 
 import { getAgentBridge, type AgentInfo, type AgentKind, type AgentModelList, type AgentRawEvent } from './agentBridge';
 import { diagnose, interpret, type Beat, type Diagnosis, type ToolAct } from './agentEvents';
@@ -139,6 +138,11 @@ function ChoiceMenu({ title, chip, inherited, value, choices, disabled, onPick }
 function loadProfileOn(): boolean {
   try { return localStorage.getItem(PROFILE_ON_KEY) !== '0'; } catch { return true; }
 }
+const COMMANDS_KEY = 'gzh_agent_allow_commands';
+/** 允许 Agent 运行命令（Skill 里的脚本要用），默认允许 */
+function loadAllowCommands(): boolean {
+  try { return localStorage.getItem(COMMANDS_KEY) !== '0'; } catch { return true; }
+}
 function loadKind(): AgentKind {
   try { return localStorage.getItem(KIND_KEY) === 'codex' ? 'codex' : 'claude'; } catch { return 'claude'; }
 }
@@ -154,7 +158,8 @@ interface Props {
   /** 最新正文（发出去时读一次，结束时再读一次判断作者有没有动过） */
   getMarkdown: () => string;
   /** 用 agent 改好的正文替换编辑器内容（会先留撤销快照） */
-  onApply: (markdown: string) => void;
+  /** 改好了：交给编辑器显示改前 / 改后对比，作者点「采用」才写回 */
+  onReview: (before: string, after: string, done: (accepted: boolean) => void) => void;
   onClose: () => void;
   /** 「AI 助手」里的 Skill：每轮放进工作目录，也能在面板里点名用 */
   skills: SkillSource[];
@@ -195,7 +200,7 @@ function CopyCommand({ command }: { command: string }) {
   );
 }
 
-export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, skills, getProfile, onProfileChange, skillRequest }: Props) {
+export function AgentPanel({ articleId, title, getMarkdown, onReview, onClose, skills, getProfile, onProfileChange, skillRequest }: Props) {
   const bridge = getAgentBridge();
   const [infos, setInfos] = useState<AgentInfo[] | null>(null);
   const [probing, setProbing] = useState(false);
@@ -217,6 +222,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
   const [skillId, setSkillId] = useState<string | null>(skillRequest?.id ?? null);
   const [seenNonce, setSeenNonce] = useState(skillRequest?.nonce ?? 0);
   const [skillMenu, setSkillMenu] = useState(false);
+  const [allowCommands, setAllowCommands] = useState(loadAllowCommands);
   // 面板已经开着时又从菜单点了 Skill：渲染时同步选中（不在 effect 里 setState）
   if (skillRequest && skillRequest.nonce !== seenNonce) {
     setSeenNonce(skillRequest.nonce);
@@ -229,6 +235,11 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
   const seq = useRef(1);
   const runRef = useRef<string | null>(null);
   const sentRef = useRef('');
+  // 作者在对比窗口里采用或放弃之后
+  const reviewDone = (accepted: boolean) => {
+    setPending(null);
+    push({ role: 'note', text: accepted ? '已采用它的改动（Ctrl+K 搜「撤销」可以恢复）' : '没有采用这次改动，正文保持原样' });
+  };
   const evidenceRef = useRef<string[]>([]);
   const failedRef = useRef(false);
   const liveRef = useRef('');
@@ -419,13 +430,10 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
         push({ role: 'note', text: '正文没有改动' });
         return;
       }
-      // 停下来的那一轮可能只改了一半，不自动替换
-      if (!stopped && getMarkdown() === sentRef.current) {
-        onApply(next);
-        push({ role: 'note', text: '已把改动写回编辑器（Ctrl+K 搜「撤销」可以恢复）' });
-      } else {
-        setPending(next);
-      }
+      // 先给作者看改前 / 改后，点「采用」才写回（停下来的那一轮可能只改了一半，对比里会看出来）
+      setPending(next);
+      onReview(sentRef.current, next, reviewDone);
+      push({ role: 'note', text: stopped ? '这轮中途停下了，改了一半的内容在对比里，确认后再采用' : '改好了，在对比里看看改了哪些，点「采用」才写回' });
     });
   };
   });
@@ -459,6 +467,8 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
       model: model || undefined,
       effort: effort || undefined,
       files: extras.files,
+      allowCommands,
+      skillFolders: extras.skills.map((item) => ({ id: item.id, dir: item.dir, ...(item.sourceDir ? { source: item.sourceDir } : {}) })),
     });
     if (!result.ok) {
       setRunId(null);
@@ -600,10 +610,10 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
 
         {pending !== null && (
           <div className="ag-pending">
-            <strong>它改好了，但还没写回编辑器</strong>
-            <span>这期间你自己也改过正文，或者这轮是中途停下的。采用会用它的版本替换整篇（可以撤销）。</span>
+            <strong>它的改动还没写回编辑器</strong>
+            <span>对比窗口关掉了也没关系，可以再打开看。</span>
             <div className="ag-pending-acts">
-              <button type="button" className="ag-btn is-primary" onClick={() => { onApply(pending); setPending(null); push({ role: 'note', text: '已采用它的版本（可以撤销）' }); }}>采用</button>
+              <button type="button" className="ag-btn is-primary" onClick={() => onReview(sentRef.current, pending, reviewDone)}>查看改动</button>
               <button type="button" className="ag-btn" onClick={() => setPending(null)}>不要</button>
             </div>
           </div>
@@ -623,7 +633,6 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
             <div className="ag-chosen">
               <Wand2 size={12} />
               <span>用 Skill「{chosenSkill.displayName}」</span>
-              <em>{chosenSkill.output === 'rewrite' ? '直接改文章' : '结果写在回复里'}</em>
               <button type="button" onClick={() => setSkillId(null)} aria-label="不用这个 Skill"><X size={12} /></button>
             </div>
           )}
@@ -681,6 +690,21 @@ export function AgentPanel({ articleId, title, getMarkdown, onApply, onClose, sk
               title={profileOn ? '按你的文风来写；你说「以后…」时它会记进「我的文风」。点一下关掉' : '这几轮不参考文风'}
             >
               <BookUser size={11} />文风
+            </button>
+            <button
+              type="button"
+              className={`ag-chip${allowCommands ? ' is-on' : ''}`}
+              aria-pressed={allowCommands}
+              onClick={() => {
+                const next = !allowCommands;
+                setAllowCommands(next);
+                try { localStorage.setItem(COMMANDS_KEY, next ? '1' : '0'); } catch { /* 只在本次生效 */ }
+              }}
+              title={allowCommands
+                ? '允许它运行命令：Skill 里的脚本（比如抓文章、检查、推送）能用，只在萝卜的临时工作目录里运行。点一下关掉'
+                : '不让它运行命令：Skill 只用说明和资料部分，脚本不会运行。点一下打开'}
+            >
+              <TerminalSquare size={11} />脚本
             </button>
             {session && <span className="ag-context" title="会接着这篇之前的对话">接着聊</span>}
             {running ? (

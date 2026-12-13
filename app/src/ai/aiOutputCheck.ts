@@ -170,3 +170,28 @@ export function diffLines(before: string, after: string): DiffLine[] | null {
   while (j < b.length) result.push({ kind: 'added', text: b[j++] });
   return result;
 }
+
+/**
+ * Agent 直接改了 article.md：结果就是文件本身，不去外层代码块；作者让它删减时少了内容是正常的，
+ * 所以只提醒、不标红。
+ */
+export function analyzeAgentEdit(original: string, edited: string): AiOutputAnalysis {
+  const originalChars = toContentChars(original).length;
+  const outputChars = toContentChars(edited).length;
+  const ratio = originalChars > 0 ? outputChars / originalChars : 1;
+  const warnings: AiOutputWarning[] = [];
+  if (!edited.trim()) {
+    warnings.push({ level: 'danger', message: '它把文章清空了。' });
+    return { cleaned: edited, originalChars, outputChars, ratio: 0, warnings };
+  }
+  const before = countStructure(original);
+  const after = countStructure(edited);
+  const lost = [
+    after.headings < before.headings ? `小标题 ${before.headings} → ${after.headings}` : '',
+    after.components < before.components ? `排版组件 ${before.components} → ${after.components}` : '',
+    after.images < before.images ? `图片 ${before.images} → ${after.images}` : '',
+  ].filter(Boolean);
+  if (lost.length) warnings.push({ level: 'warning', message: `比原文少了：${lost.join('，')}。不是你要它删的话，在对比里确认一下。` });
+  if (ratio < 0.6) warnings.push({ level: 'warning', message: `正文字数只有原文的 ${Math.round(ratio * 100)}%，删减较多。` });
+  return { cleaned: edited, originalChars, outputChars, ratio, warnings };
+}
