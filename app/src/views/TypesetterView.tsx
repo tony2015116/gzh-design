@@ -5,6 +5,7 @@ import {
   BookUser,
   ChevronDown,
   ChevronUp,
+  Bot,
   FolderOpen,
   Images,
   Globe,
@@ -19,7 +20,6 @@ import {
   Send,
   Smartphone,
   Sparkles,
-  Bot,
   Wand2,
   ImagePlus,
 } from 'lucide-react';
@@ -186,6 +186,7 @@ function TypesetterView() {
   } | null>(null);
   const [showSkillCenter, setShowSkillCenter] = useState<false | 'list' | 'create'>(false);
   /** 在编辑器里逐处审阅 Agent 的改动：original 是改之前的正文 */
+  const hasAgent = Boolean(getAgentBridge());
   const [agentReview, setAgentReview] = useState<{ original: string; warnings: string[]; done: (accepted: boolean) => void } | null>(null);
   const [reviewLeft, setReviewLeft] = useState(0);
   const [showWriterProfile, setShowWriterProfile] = useState(false);
@@ -757,7 +758,7 @@ function TypesetterView() {
     { id: 'gallery', group: '操作', label: showGallery ? '收起图库' : '打开图库（常用图片、动图）', keywords: 'tuku tupian dongtu gif gallery', run: toggleGallery },
     { id: 'export', group: '操作', label: '导出图片（长图、切片、封面、小红书）', hint: shortcutHint('exportImage'), keywords: 'daochu export changtu', run: () => setShowImageExportPanel(true) },
     { id: 'ai-typeset', group: '操作', label: 'AI 一键排版', hint: shortcutHint('aiTypeset'), keywords: 'ai paiban', disabled: isTypesetting, run: () => void handleAITypeset() },
-    { id: 'agent', group: 'AI 助手', label: showAgent ? '收起 Agent 面板' : '打开 Agent（Claude Code / Codex）', keywords: 'agent claude codex daili', run: toggleAgent },
+    { id: 'agent', group: 'AI 助手', label: showAgent ? '收起 AI 写作面板' : '打开 AI 写作（Claude Code / Codex）', keywords: 'agent claude codex daili ai xiezuo', run: toggleAgent },
     { id: 'illustrate', group: '操作', label: '智能配图', keywords: 'peitu illustration', disabled: illustration.isPlanning, run: () => void illustration.requestPlan() },
     ...(undoSnapshot ? [{ id: 'undo-replace', group: '操作', label: `撤销：${undoSnapshot.label}`, keywords: 'chexiao undo', run: handleUndoReplace }] : []),
     { id: 'new', group: '文章', label: '新建文章', hint: shortcutHint('newArticle'), keywords: 'xinjian new', run: () => void createArticle() },
@@ -807,22 +808,37 @@ function TypesetterView() {
         onCommand={() => setShowPalette(true)}
         onHelp={() => setShowCheatsheet(true)}
         actions={(<>
-          <button
-            type="button"
-            onClick={toggleAgent}
-            className={`wb-button wb-agent-button${showAgent ? ' is-on' : ''}`}
-            aria-pressed={showAgent}
-            title="让本机的 Claude Code 或 Codex 直接改这篇（桌面版）"
-          >
-            <Bot className="h-4 w-4" />
-            Agent
-          </button>
+          {/* 一个 AI 入口：桌面版点主按钮开关 Agent，旁边的箭头是排版、配图、Skill、文风；网页版没有 Agent，整个是菜单 */}
+          <div className={hasAgent ? 'wb-split-button wb-ai-split' : 'contents'}>
+          {hasAgent && (
+            <button
+              type="button"
+              onClick={toggleAgent}
+              className={`wb-button wb-agent-button${showAgent ? ' is-on' : ''}`}
+              aria-pressed={showAgent}
+              title="AI 写作：让本机的 Claude Code / Codex 改这篇，写作任务和改文流程一点就开始"
+            >
+              <Sparkles className="h-4 w-4 wb-ai-icon" />
+              AI 写作
+            </button>
+          )}
           <HeaderMenu
-            label="AI 助手"
-            icon={<Sparkles className="mr-1.5 h-4 w-4 wb-ai-icon" />}
-            buttonClassName="wb-button wb-ai-button"
+            label={hasAgent ? '' : 'AI 助手'}
+            ariaLabel="AI 助手：排版、配图、Skill、文风"
+            icon={hasAgent ? undefined : <Sparkles className="mr-1.5 h-4 w-4 wb-ai-icon" />}
+            buttonClassName={hasAgent ? `wb-button wb-agent-button wb-split-toggle${showAgent ? ' is-on' : ''}` : 'wb-button wb-ai-button'}
             menuClassName="w-64"
             items={[
+              ...(hasAgent ? [
+                { key: 'sec-agent', section: 'AI 写作' },
+                {
+                  key: 'agent',
+                  label: showAgent ? '收起 AI 写作面板' : '打开 AI 写作面板',
+                  hint: '润色、去 AI 味、优化标题、改文流程……（本机的 Claude Code / Codex）',
+                  icon: <Bot className="mr-2.5 h-4 w-4 text-emerald-600" />,
+                  onSelect: toggleAgent,
+                },
+              ] : []),
               { key: 'sec-builtin', section: '排版与配图' },
               {
                 key: 'ai-typeset',
@@ -865,6 +881,7 @@ function TypesetterView() {
               },
             ]}
           />
+          </div>
           <HeaderMenu
             label="导出"
             icon={<Share className="mr-1.5 h-4 w-4" />}
@@ -1216,6 +1233,8 @@ function TypesetterView() {
           title={library.title}
           getMarkdown={() => latestMarkdown.current}
           onReview={(_before, after, done) => startAgentReview(after, done)}
+          onTypeset={() => void handleAITypeset()}
+          onIllustrate={() => void illustration.requestPlan()}
           onClose={() => setShowAgent(false)}
           skills={agentSkills}
           getProfile={() => loadProfile().content}
