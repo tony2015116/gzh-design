@@ -25,6 +25,16 @@ export interface ArticleMeta {
   draftPushedAt?: number;
 }
 
+/**
+ * 复制一篇文章时带过去的信息：作者、摘要、封面、原文链接这些照搬；
+ * 「上次推送到哪篇草稿」不带——否则副本一推就覆盖了原文在草稿箱里的那篇。
+ */
+export function metaForCopy(meta: ArticleMeta): ArticleMeta {
+  const { draftMediaId: _id, draftAppId: _app, draftPushedAt: _at, ...rest } = meta;
+  void _id; void _app; void _at;
+  return rest;
+}
+
 export interface Article {
   id: string;
   title: string;

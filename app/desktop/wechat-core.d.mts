@@ -29,6 +29,7 @@ export interface WechatClient {
   saveDraft(credentials: WechatCredentials, article: WechatArticle, mediaId?: string): Promise<{ mediaId: string; updated: boolean }>;
   listDrafts(credentials: WechatCredentials, offset?: number, count?: number): Promise<DraftPage>;
   getDraft(credentials: WechatCredentials, mediaId: string): Promise<DraftNewsItem[]>;
+  draftInfo(credentials: WechatCredentials, mediaId: string): Promise<{ exists: boolean; title: string; updateTime: number | null }>;
 }
 
 /** 草稿里的一篇图文 */

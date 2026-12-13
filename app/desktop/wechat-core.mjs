@@ -180,6 +180,27 @@ function createWechatClient({ fetch, FormData, Blob, apiBase = 'https://api.weix
       }));
       return { total: Number(body.total_count ?? items.length), items };
     },
+    /**
+     * 覆盖之前看一眼那篇草稿：还在不在、现在叫什么、公众号里最后改的时间（秒）。
+     * draft/get 不给时间，只能在草稿箱列表里找（最近 100 篇里找不到就是 null）。
+     */
+    async draftInfo(credentials, mediaId) {
+      let items;
+      try {
+        items = await this.getDraft(credentials, mediaId);
+      } catch (error) {
+        if (error instanceof WechatError) return { exists: false, title: '', updateTime: null };
+        throw error;
+      }
+      let updateTime = null;
+      for (let offset = 0; offset < 100 && updateTime === null; offset += 20) {
+        const page = await this.listDrafts(credentials, offset, 20);
+        const hit = page.items.find((item) => item.mediaId === mediaId);
+        if (hit) updateTime = hit.updateTime || null;
+        if (page.items.length < 20) break;
+      }
+      return { exists: true, title: (items[0] && items[0].title) || '', updateTime };
+    },
     /** 一篇草稿的全部图文，带正文 */
     async getDraft(credentials, mediaId) {
       const body = await call(credentials, '/cgi-bin/draft/get', () => jsonInit({ media_id: mediaId }));

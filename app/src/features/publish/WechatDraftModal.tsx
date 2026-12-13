@@ -3,7 +3,7 @@ import { AlertCircle, CheckCircle2, ExternalLink, ImagePlus, Layers, Loader2, Ro
 import { ipFromError } from './wechatConsole';
 import { WECHAT_LIMITS, type PublishReport } from './publishChecks';
 import type { ArticleMeta } from '../library/libraryModel';
-import { getWechatBridge, pushToDraftBox, unwrap, type PushProgress, type PushResult } from '../../services/wechatDraft';
+import { editedInWechat, getWechatBridge, pushToDraftBox, unwrap, type DraftInfo, type PushProgress, type PushResult } from '../../services/wechatDraft';
 import { hostCover, needsHosting, readAsDataUrl } from './coverImage';
 import { useLocalImageUrl } from '../images/localImages';
 
@@ -70,7 +70,25 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
   // 上次推送的草稿属于当前公众号，才能覆盖
   const previousDraft = meta.draftMediaId && meta.draftAppId && meta.draftAppId === appId ? meta.draftMediaId : '';
   const [mode, setMode] = useState<'update' | 'new'>('update');
-  const updating = Boolean(previousDraft) && mode === 'update';
+  /** 要覆盖的那篇草稿现在的样子：标题、公众号里最后修改时间 */
+  const [target, setTarget] = useState<DraftInfo | null>(null);
+  const editedRemotely = editedInWechat(target, meta.draftPushedAt);
+  const targetGone = target !== null && !target.exists;
+  const updating = Boolean(previousDraft) && mode === 'update' && !targetGone;
+
+  // 覆盖前先看一眼那篇草稿：已经不在了就新建；公众号后台改过就默认新建，免得丢掉后台的修改
+  useEffect(() => {
+    if (!previousDraft || !connected || !bridge?.draftInfo) return;
+    let alive = true;
+    void bridge.draftInfo(previousDraft).then((result) => {
+      if (!alive || !result.ok) return;
+      setTarget(result.data);
+      if (!result.data.exists || editedInWechat(result.data, meta.draftPushedAt)) setMode('new');
+    });
+    return () => { alive = false; };
+    // 只在连上公众号后查一次
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previousDraft, connected]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && !pushing) onClose(); };
@@ -187,19 +205,29 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
                   {updating ? (
                     <>
                       <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700">覆盖</span>
-                      <span className="min-w-0 flex-1 truncate text-[13px] text-gray-700">上次推送的那篇{meta.draftPushedAt ? `（${new Date(meta.draftPushedAt).toLocaleString()}）` : ''}</span>
+                      <span className="min-w-0 flex-1 truncate text-[13px] text-gray-700" title={target?.title || undefined}>
+                        {target?.title ? `「${target.title}」` : '上次推送的那篇'}
+                        {target?.updateTime ? <span className="text-gray-400">（公众号里最后修改 {new Date(target.updateTime * 1000).toLocaleString()}）</span> : meta.draftPushedAt ? <span className="text-gray-400">（{new Date(meta.draftPushedAt).toLocaleString()} 推送）</span> : null}
+                      </span>
                       <button type="button" className={ghost} disabled={pushing} onClick={() => setMode('new')}><RotateCcw className="h-3.5 w-3.5" />改为新建</button>
                     </>
                   ) : (
                     <>
                       <span className="min-w-0 flex-1 text-[13px] text-gray-500">在草稿箱里新建一篇</span>
-                      {previousDraft
-                        ? <button type="button" className={ghost} disabled={pushing} onClick={() => setMode('update')}><Layers className="h-3.5 w-3.5" />改为覆盖上次那篇</button>
+                      {previousDraft && !targetGone
+                        ? <button type="button" className={ghost} disabled={pushing} onClick={() => setMode('update')}><Layers className="h-3.5 w-3.5" />{editedRemotely ? '仍然覆盖' : '改为覆盖上次那篇'}</button>
                         : onOpenDraftBox && <button type="button" className={ghost} disabled={pushing || !connected} onClick={onOpenDraftBox}><Layers className="h-3.5 w-3.5" />改为更新已有草稿</button>}
                     </>
                   )}
                 </div>
-                {updating && <p className="mt-1.5 text-[11px] text-gray-400">那篇已删除或已发表时，会自动新建一篇。</p>}
+                {editedRemotely && target?.updateTime && (
+                  <p className={`mt-1.5 text-[12px] leading-5 ${updating ? 'text-red-600' : 'text-amber-700'}`} role={updating ? 'alert' : undefined}>
+                    公众号后台在 {new Date(target.updateTime * 1000).toLocaleString()} 改过上次那篇（萝卜上次推送是 {new Date(meta.draftPushedAt!).toLocaleString()}）。
+                    {updating ? '覆盖会丢掉后台的那些修改。' : '为免丢掉后台的修改，这次默认新建一篇。'}
+                  </p>
+                )}
+                {targetGone && <p className="mt-1.5 text-[11px] text-gray-400">上次推送的那篇已经不在草稿箱里了（删除或已发表），这次新建一篇。</p>}
+                {updating && !editedRemotely && <p className="mt-1.5 text-[11px] text-gray-400">那篇已删除或已发表时，会自动新建一篇。</p>}
               </section>
 
               <section className="space-y-3 border-t border-gray-100 py-4">

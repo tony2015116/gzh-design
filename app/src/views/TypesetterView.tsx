@@ -20,6 +20,8 @@ import {
   Smartphone,
   Sparkles,
   Bot,
+  Wand2,
+  ImagePlus,
 } from 'lucide-react';
 
 import { getAITypesetMarkdown } from '../ai/formatter';
@@ -505,8 +507,8 @@ function TypesetterView() {
     } else {
       pushToast(
         'info',
-        '纯文本已导入,建议先用 AI 排版',
-        `${title}，可通过“AI 助手”补充标题层级与重点。`,
+        "纯文本已导入，建议先用 AI 排版",
+        `${title}：点顶部「AI 助手 → AI 一键排版」补上标题层级和重点。`,
       );
     }
   };
@@ -787,6 +789,23 @@ function TypesetterView() {
             buttonClassName="wb-button wb-ai-button"
             menuClassName="w-64"
             items={[
+              { key: 'sec-builtin', section: '排版与配图' },
+              {
+                key: 'ai-typeset',
+                label: isTypesetting ? 'AI 排版中…' : 'AI 一键排版',
+                hint: '给纯文本加上标题层级、重点和组件，先看对比再采用',
+                icon: <Wand2 className={`mr-2.5 h-4 w-4 text-amber-500 ${isTypesetting ? 'animate-pulse' : ''}`} />,
+                disabled: isTypesetting,
+                onSelect: () => void handleAITypeset(),
+              },
+              {
+                key: 'illustrate',
+                label: illustration.isPlanning ? '正在规划配图…' : '智能配图',
+                hint: '按段落挑出适合配图的位置，生成场景图或信息图',
+                icon: <ImagePlus className={`mr-2.5 h-4 w-4 text-sky-500 ${illustration.isPlanning ? 'animate-pulse' : ''}`} />,
+                disabled: illustration.isPlanning,
+                onSelect: () => void illustration.requestPlan(),
+              },
               { key: 'sec-write', section: '我的 Skill' },
               ...skillMenuItems,
               {

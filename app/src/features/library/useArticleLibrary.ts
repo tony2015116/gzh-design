@@ -6,6 +6,7 @@ import {
   countVersionChars,
   createArticle,
   deriveTitle,
+  metaForCopy,
   newId,
   shouldAutoVersion,
   UNTITLED,
@@ -263,7 +264,7 @@ export function useArticleLibrary({ getMarkdown, onExternalChange }: Options) {
     await flush();
     const source = await store.getArticle(id);
     if (!source) return;
-    const copy: Article = { ...createArticle(source.markdown), title: `${source.title}（副本）`, titleLocked: true, meta: { ...source.meta }, ...(source.folderId ? { folderId: source.folderId } : {}) };
+    const copy: Article = { ...createArticle(source.markdown), title: `${source.title}（副本）`, titleLocked: true, meta: metaForCopy(source.meta), ...(source.folderId ? { folderId: source.folderId } : {}) };
     await store.putArticle(copy);
     await refresh();
   }, [flush, refresh]);

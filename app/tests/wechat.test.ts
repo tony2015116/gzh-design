@@ -160,3 +160,28 @@ test('草稿箱：列表不带正文、封面换 https；单篇按 media_id 取�
   assert.match(calls[2].url, /\/cgi-bin\/draft\/get\?access_token=T1$/);
   assert.deepEqual(JSON.parse(String(calls[2].init.body)), { media_id: 'M1' });
 });
+
+test('覆盖前看一眼目标草稿：标题、公众号里最后修改时间；不在了就说不在', async () => {
+  const { client } = fakeWechat([
+    token('T1'),
+    () => ({ news_item: [{ title: '原来那篇', content: '<p>x</p>' }] }),
+    () => ({ total_count: 2, item: [{ media_id: 'OTHER', update_time: 1, content: { news_item: [] } }, { media_id: 'M1', update_time: 1765000000, content: { news_item: [] } }] }),
+  ]);
+  assert.deepEqual(await client.draftInfo(credentials, 'M1'), { exists: true, title: '原来那篇', updateTime: 1765000000 });
+
+  const gone = fakeWechat([token('T1'), () => ({ errcode: 40007, errmsg: 'invalid media_id' })]);
+  assert.deepEqual(await gone.client.draftInfo(credentials, 'M9'), { exists: false, title: '', updateTime: null });
+
+  const { editedInWechat } = await import('../src/services/wechatDraft');
+  const pushedAt = 1765000000 * 1000;
+  assert.equal(editedInWechat({ updateTime: 1765000010 }, pushedAt), false, '萝卜自己推送的那几秒不算');
+  assert.equal(editedInWechat({ updateTime: 1765000000 + 3600 }, pushedAt), true, '一小时后后台又改过');
+  assert.equal(editedInWechat({ updateTime: null }, pushedAt), false);
+  assert.equal(editedInWechat({ updateTime: 1765009999 }, undefined), false);
+});
+
+test('复制文章：作者、封面这些带过去，上次推送的草稿不带（免得副本覆盖原文的草稿）', async () => {
+  const { metaForCopy } = await import('../src/features/library/libraryModel');
+  const copy = metaForCopy({ author: '萝卜', cover: 'https://c/x.png', coverMediaId: 'C1', draftMediaId: 'D1', draftAppId: 'wx1', draftPushedAt: 5 });
+  assert.deepEqual(copy, { author: '萝卜', cover: 'https://c/x.png', coverMediaId: 'C1' });
+});
