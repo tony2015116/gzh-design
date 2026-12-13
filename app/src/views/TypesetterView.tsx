@@ -4,6 +4,7 @@ import type { ChangeEvent } from 'react';
 import {
   BookUser,
   ChevronDown,
+  ChevronUp,
   FolderOpen,
   Images,
   Globe,
@@ -181,6 +182,9 @@ function TypesetterView() {
     done?: (accepted: boolean) => void;
   } | null>(null);
   const [showSkillCenter, setShowSkillCenter] = useState<false | 'list' | 'create'>(false);
+  /** 在编辑器里逐处审阅 Agent 的改动：original 是改之前的正文 */
+  const [agentReview, setAgentReview] = useState<{ original: string; warnings: string[]; done: (accepted: boolean) => void } | null>(null);
+  const [reviewLeft, setReviewLeft] = useState(0);
   const [showWriterProfile, setShowWriterProfile] = useState(false);
   const [isTypesetting, setIsTypesetting] = useState(false);
   const [showFormatPreferences, setShowFormatPreferences] = useState(false);
@@ -635,6 +639,49 @@ function TypesetterView() {
     }
   };
 
+  /**
+   * Agent 改好了：编辑器里直接显示改动（删的标红、加的标绿），逐处「采用 / 撤回」，或者全部采用 / 全部放弃。
+   * 一开始就存好撤销快照（改之前的正文），预览显示改后的效果。
+   */
+  const finishAgentReview = (how: 'keep' | 'discard') => {
+    const current = agentReview;
+    if (!current) return;
+    setAgentReview(null);
+    if (how === 'discard') {
+      setMarkdown(current.original);
+      current.done(false);
+      return;
+    }
+    const final = latestMarkdown.current;
+    if (final === current.original) {
+      current.done(false);
+      return;
+    }
+    // 和采用 AI 结果一样：发布前作者再改的地方，会被文风学走
+    setLearningBaseline(final, 'Agent 改写');
+    current.done(true);
+  };
+  // 换了文章：审阅中的改动按现在的样子留在原文章里（文章库已经存好了），审阅收起
+  const reviewArticleId = library.current?.id;
+  const reviewRef = useRef(agentReview);
+  reviewRef.current = agentReview;
+  useEffect(() => {
+    const open = reviewRef.current;
+    if (!open) return;
+    setAgentReview(null);
+    open.done(true);
+  }, [reviewArticleId]);
+  const startAgentReview = (after: string, done: (accepted: boolean) => void) => {
+    // 上一轮还没审完：按现在的样子收下
+    if (agentReview) finishAgentReview('keep');
+    const original = latestMarkdown.current;
+    if (original === after) { done(false); return; }
+    if (studio) closeStudio();
+    replaceMarkdownWithUndo(after, 'Agent 改写');
+    setReviewLeft(0);
+    setAgentReview({ original, warnings: analyzeAgentEdit(original, after).warnings.map((warning) => warning.message), done });
+  };
+
   const handleAcceptAiResult = () => {
     if (!pendingAiResult) return;
     const label = pendingAiResult.label || 'AI 排版';
@@ -896,11 +943,35 @@ function TypesetterView() {
             onLineNumbersChange={(value) => setLineNumberPref(value ? 'on' : 'off')}
           />
           <div className="wb-editor-body">
+            {agentReview && (
+              <div className="wb-review" role="region" aria-label="审阅 Agent 的改动">
+                <div className="wb-review-main">
+                  <span className="wb-review-dot" aria-hidden="true" />
+                  <span className="wb-review-text">
+                    <strong>Agent 改了 {reviewLeft > 0 ? <b>{reviewLeft}</b> : ''} 处，逐处「采用 / 撤回」</strong>
+                    <span className="wb-review-hint">红色删掉、绿色新加；预览是改后的样子</span>
+                  </span>
+                  <span className="wb-review-acts">
+                    <button type="button" className="wb-review-nav" onClick={() => editorRef.current?.prevChange()} title="上一处" aria-label="上一处改动"><ChevronUp size={14} /></button>
+                    <button type="button" className="wb-review-nav" onClick={() => editorRef.current?.nextChange()} title="下一处" aria-label="下一处改动"><ChevronDown size={14} /></button>
+                    <button type="button" className="wb-review-btn" onClick={() => finishAgentReview('discard')}>全部放弃</button>
+                    <button type="button" className="wb-review-btn is-primary" onClick={() => finishAgentReview('keep')}>全部采用</button>
+                  </span>
+                </div>
+                {agentReview.warnings.length > 0 && <p className="wb-review-warn">{agentReview.warnings.join(' ')}</p>}
+              </div>
+            )}
             <Editor
               value={markdown}
               onChange={setMarkdown}
               ref={editorRef}
               showLineNumbers={showLineNumbers}
+              reviewOriginal={agentReview?.original ?? null}
+              onReviewLeft={(left) => {
+                setReviewLeft(left);
+                // 每一处都决定了：审阅结束
+                if (left === 0 && agentReview) finishAgentReview('keep');
+              }}
               onScroll={handleEditorScroll}
               onUploadError={(name, reason) => pushToast('error', `「${name}」没有传到 PicGo 图床`, reason)}
             />
@@ -1091,10 +1162,7 @@ function TypesetterView() {
           articleId={library.current.id}
           title={library.title}
           getMarkdown={() => latestMarkdown.current}
-          onReview={(before, after, done) => {
-            // 和 AI 排版一样先看改前 / 改后；采用时记撤销、文风学习基线（handleAcceptAiResult）
-            setPendingAiResult({ original: before, analysis: analyzeAgentEdit(before, after), label: 'Agent 改写', done });
-          }}
+          onReview={(_before, after, done) => startAgentReview(after, done)}
           onClose={() => setShowAgent(false)}
           skills={agentSkills}
           getProfile={() => loadProfile().content}

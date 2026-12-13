@@ -9,6 +9,7 @@
  */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Annotation, Compartment, EditorState, RangeSetBuilder, Transaction } from '@codemirror/state';
+import { getChunks, goToNextChunk, goToPreviousChunk, unifiedMergeView } from '@codemirror/merge';
 import {
   Decoration,
   EditorView,
@@ -45,6 +46,9 @@ export interface EditorHandle extends SyncEditor {
   format(action: FormatAction): void;
   /** 在光标处插入一段（单独成段，比如图库里的图片） */
   insertBlock(text: string): void;
+  /** 审阅改动时跳到下一处 / 上一处 */
+  nextChange(): void;
+  prevChange(): void;
 }
 
 interface EditorProps {
@@ -55,6 +59,13 @@ interface EditorProps {
   onUploadError?: (name: string, reason: string) => void;
   /** 显示行号（默认显示）；只影响编辑器自己 */
   showLineNumbers?: boolean;
+  /**
+   * 审阅改动：给出改之前的正文，编辑器里把删掉的标红、新加的标绿，每处都能「采用 / 撤回」。
+   * 文档本身就是改后的版本；撤回一处就把那一处改回原样。
+   */
+  reviewOriginal?: string | null;
+  /** 审阅时还剩几处没决定（每次变化都回调） */
+  onReviewLeft?: (count: number) => void;
 }
 
 /** 文档顶部到滚动区内容顶部的距离（上内边距）；lineBlock 的坐标从文档顶部算起，加上它就是 scrollTop 坐标 */
@@ -192,12 +203,25 @@ const phrases = EditorState.phrases.of({
   go: '跳转',
 });
 
-export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ value, onChange, onScroll, onUploadError, showLineNumbers = true }, ref) {
+/** 每处改动旁边的两个按钮 */
+function reviewButton(type: 'accept' | 'reject', action: (event: MouseEvent) => void): HTMLElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = `cm-review-btn is-${type}`;
+  button.textContent = type === 'accept' ? '采用' : '撤回';
+  button.title = type === 'accept' ? '保留这处改动' : '这处改回原样';
+  button.onmousedown = (event) => { event.preventDefault(); action(event); };
+  return button;
+}
+
+export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ value, onChange, onScroll, onUploadError, showLineNumbers = true, reviewOriginal = null, onReviewLeft }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   // 回调放进 ref：编辑器只创建一次，但总能调到最新的回调
-  const callbacks = useRef({ onChange, onScroll, onUploadError });
-  useEffect(() => { callbacks.current = { onChange, onScroll, onUploadError }; });
+  const callbacks = useRef({ onChange, onScroll, onUploadError, onReviewLeft });
+  useEffect(() => { callbacks.current = { onChange, onScroll, onUploadError, onReviewLeft }; });
+  const review = useRef(new Compartment());
+  const reviewLeft = useRef(-1);
   const initialValue = useRef(value);
   const initialLineNumbers = useRef(showLineNumbers);
   const gutter = useRef(new Compartment());
@@ -216,6 +240,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ va
         doc: initialValue.current,
         extensions: [
           gutter.current.of(initialLineNumbers.current ? lineNumbers() : []),
+          review.current.of([]),
           highlightSpecialChars(),
           history(),
           drawSelection(),
@@ -240,6 +265,13 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ va
             indentWithTab,
           ]),
           EditorView.updateListener.of((update) => {
+            // 审阅中：采用 / 撤回一处后报告还剩几处
+            const chunks = getChunks(update.state);
+            const left = chunks ? chunks.chunks.length : -1;
+            if (left !== reviewLeft.current) {
+              reviewLeft.current = left;
+              if (left >= 0) callbacks.current.onReviewLeft?.(left);
+            }
             if (!update.docChanged) return;
             if (update.transactions.some((tr) => tr.annotation(External))) return;
             callbacks.current.onChange(update.state.doc.toString());
@@ -301,6 +333,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ va
   }, [showLineNumbers]);
 
   // 外部改了正文（导入、AI 改写、切换文章）：整体替换，不进撤销记录
+  // （必须写在审阅那个 effect 前面：先换成改后的正文，再和原文比）
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
@@ -313,6 +346,30 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ va
       annotations: [External.of(true), Transaction.addToHistory.of(false)],
     });
   }, [value]);
+
+  // 开始 / 结束审阅
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    reviewLeft.current = -1;
+    view.dispatch({
+      effects: review.current.reconfigure(reviewOriginal === null ? [] : unifiedMergeView({
+        original: reviewOriginal,
+        mergeControls: reviewButton,
+        gutter: true,
+        allowInlineDiffs: true,
+        syntaxHighlightDeletions: false,
+      })),
+    });
+    if (reviewOriginal !== null) {
+      const first = getChunks(view.state)?.chunks[0];
+      // 第一处改动在开头时滚到最上面（删掉的内容显示在第一行上方），否则把它放到中间
+      if (first) {
+        if (view.state.doc.lineAt(first.fromB).number <= 3) view.scrollDOM.scrollTo({ top: 0 });
+        else view.dispatch({ effects: EditorView.scrollIntoView(first.fromB, { y: 'center' }) });
+      }
+    }
+  }, [reviewOriginal]);
 
   useImperativeHandle(ref, () => ({
     get scroller() { return viewRef.current!.scrollDOM; },
@@ -360,6 +417,8 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ va
       view.dispatch(insertBlock(view.state, text));
       view.focus();
     },
+    nextChange() { const view = viewRef.current; if (view) { goToNextChunk(view); view.focus(); } },
+    prevChange() { const view = viewRef.current; if (view) { goToPreviousChunk(view); view.focus(); } },
   }), []);
 
   return <div ref={host} className="h-full w-full" data-editor data-dragging={dragging ? '' : undefined} data-gutter={showLineNumbers ? undefined : 'off'} />;

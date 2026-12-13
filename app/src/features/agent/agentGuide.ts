@@ -148,6 +148,18 @@ export function withContext(prompt: string, title: string): string {
 }
 
 /** 点了某个 Skill 时发出去的话 */
+/** 按顺序用几个 Skill：一个接一个，后一个在前一个的结果上继续 */
+export function skillsPrompt(skills: AgentSkill[], extra: string): string {
+  if (skills.length === 1) return skillPrompt(skills[0], extra);
+  const note = extra.trim() ? `\n\n另外：${extra.trim()}` : '';
+  const steps = skills.map((skill, index) => `${index + 1}. 「${skill.displayName}」—— .claude/skills/${skill.dir}/SKILL.md`).join('\n');
+  return `请按顺序用下面 ${skills.length} 个 Skill 处理这篇文章，一个做完再做下一个，后一个在前一个的结果上继续：
+
+${steps}
+
+每一步先读那个 Skill 的 SKILL.md，按它的说明做；它的参考资料、脚本都在同一个文件夹里，需要就用。要改文章的步骤直接改 article.md（作者最后会在编辑器里逐处看改动、决定采用哪些）；产出报告、建议、标题之类的步骤，把结果写在回复里，不要动 article.md。全部做完后，按步骤分别用一两句话说明各做了什么。${note}`;
+}
+
 export function skillPrompt(skill: AgentSkill, extra: string): string {
   const note = extra.trim() ? `\n\n另外：${extra.trim()}` : '';
   return `请用 Skill「${skill.displayName}」处理这篇文章：先读 .claude/skills/${skill.dir}/SKILL.md，按它的说明做；它提到的参考资料、脚本都在同一个文件夹里，需要就用。按 Skill 的目的决定怎么交付：要改文章（润色、改写、精简、排版）就直接改 article.md，作者会先看改前改后的对比再决定采用；要产出别的东西（标题、摘要、检查报告）就写在回复里，不要动 article.md。完成后用一两句话说明你做了什么。${note}`;

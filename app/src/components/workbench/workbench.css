@@ -228,3 +228,46 @@
 [data-app-skin="dark"] .wb-conflict-bar{background:#3a2f17;border-color:#5c4a22;color:#f5d995}
 [data-app-skin="dark"] .wb-conflict-bar button{background:#2a2312;border-color:#6b5628;color:#f5d995}
 [data-app-skin="dark"] .wb-conflict-bar small{color:#c9a861}
+
+/* 编辑器里审阅 Agent 的改动 */
+.wb-editor-body{display:flex;flex-direction:column}
+.wb-editor-body>[data-editor]{flex:1;min-height:0;height:auto}
+.wb-editor-body>.wb-review{height:auto}
+[data-app-skin="dark"] .wb-editor-body>.wb-review>div{color:#f2cf8a}
+.wb-review{flex:none;padding:7px 12px;border-bottom:1px solid #f0d9a8;background:#fff8e8;color:#6b4e12;font-size:var(--fs-sm)}
+.wb-review-main{display:flex;align-items:center;gap:8px}
+.wb-review-dot{flex:none;width:8px;height:8px;border-radius:50%;background:#e0a100;box-shadow:0 0 0 3px #f8e3b0}
+.wb-review-text{min-width:0;flex:1;line-height:1.45}
+.wb-review-text>strong{display:block;font-weight:600}
+.wb-review-text b{font-weight:700}
+.wb-review-hint{display:block;color:#8c6d2c;font-size:var(--fs-xs)}
+.wb-review-acts{display:flex;align-items:center;gap:4px;flex:none}
+.wb-review-nav{display:grid;place-items:center;width:26px;height:26px;padding:0;border:1px solid #ecd59f;border-radius:7px;background:#fff;color:#6b4e12;cursor:pointer}
+.wb-review-btn{height:28px;padding:0 10px;border:1px solid #ecd59f;border-radius:7px;background:#fff;color:#6b4e12;font-size:var(--fs-sm);font-weight:600;cursor:pointer;white-space:nowrap}
+.wb-review-btn.is-primary{border-color:#1f8a5b;background:#1f8a5b;color:#fff}
+.wb-review-nav:hover,.wb-review-btn:hover{filter:brightness(.97)}
+.wb-review-warn{margin:5px 0 0 16px;color:#a3521a;font-size:var(--fs-xs);line-height:1.6}
+[data-app-skin="dark"] .wb-review{background:#2e2714;border-color:#5a4720;color:#f2cf8a}
+[data-app-skin="dark"] .wb-review-hint{color:#c9ad6e}
+[data-app-skin="dark"] .wb-review-nav,[data-app-skin="dark"] .wb-review-btn{background:#241f10;border-color:#5a4720;color:#f2cf8a}
+[data-app-skin="dark"] .wb-review-btn.is-primary{background:#1f8a5b;border-color:#1f8a5b;color:#fff}
+[data-app-skin="dark"] .wb-review-warn{color:#f4b183}
+/* 每处改动：删掉的（红）、新加的（绿）、采用 / 撤回按钮 */
+[data-editor] .cm-changedLine{background:rgba(31,138,91,.09)}
+[data-editor] .cm-changedText{background:rgba(31,138,91,.22);text-decoration:none}
+[data-editor] .cm-deletedChunk{position:relative;padding:2px 0;background:rgba(214,69,65,.08)}
+[data-editor] .cm-deletedChunk .cm-deletedText,[data-editor] .cm-deletedChunk del{background:rgba(214,69,65,.2);text-decoration:line-through;text-decoration-color:rgba(214,69,65,.55)}
+[data-editor] .cm-deletedChunk .cm-chunkButtons{position:absolute;right:8px;top:3px;z-index:2;display:flex;gap:4px}
+[data-editor] .cm-review-btn{height:22px;padding:0 8px;border:1px solid transparent;border-radius:6px;font:600 11px/20px system-ui,sans-serif;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+[data-editor] .cm-review-btn.is-accept{background:#1f8a5b;color:#fff}
+[data-editor] .cm-review-btn.is-reject{background:#fff;border-color:#e3c4c2;color:#b3423e}
+[data-editor] .cm-changeGutter{width:3px;padding-left:1px}
+[data-editor] .cm-changedLineGutter{background:#1f8a5b}
+[data-editor] .cm-deletedLineGutter{background:#d64541}
+[data-app-skin="dark"] [data-editor] .cm-changedLine{background:rgba(64,190,130,.1)}
+[data-app-skin="dark"] [data-editor] .cm-changedText{background:rgba(64,190,130,.25)}
+[data-app-skin="dark"] [data-editor] .cm-deletedChunk{background:rgba(230,90,80,.1)}
+[data-app-skin="dark"] [data-editor] .cm-review-btn.is-reject{background:#2a1a19;border-color:#6b3532;color:#f4a493}
+[data-app-skin="dark"] [data-editor] .cm-deletedChunk,[data-app-skin="dark"] [data-editor] .cm-deletedChunk *{color:#e7b3ad}
+[data-app-skin="dark"] [data-editor] .cm-changedLine,[data-app-skin="dark"] [data-editor] .cm-insertedLine,[data-app-skin="dark"] [data-editor] .cm-changedText{color:#d3efdf}
+[data-editor] .cm-insertedLine{text-decoration:none}

@@ -268,3 +268,43 @@ test('草稿缓存写满：删掉旧草稿、做记号，下次启动以文章�
   assert.ok(saveDraft('新正文'));
   assert.ok(isDraftFresh(), '写进去之后又可信了');
 });
+
+test('改文流程：存多套、同名覆盖、只有一套默认，删掉的 Skill 跳过', async () => {
+  const store = new Map<string, string>();
+  Object.assign(globalThis, {
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+      removeItem: (key: string) => { store.delete(key); },
+    },
+  });
+  const { addFlow, loadFlows, removeFlow, toggleDefaultFlow, defaultFlowSkills } = await import('../src/features/agent/skillFlows');
+  assert.throws(() => addFlow('  ', ['a']), /名字/);
+  assert.throws(() => addFlow('空的', []), /选几个/);
+  addFlow('公众号定稿', ['write', 'humanizer', 'check']);
+  addFlow('只去 AI 味', ['humanizer']);
+  const flows = addFlow('公众号定稿', ['humanizer', 'check']);
+  assert.equal(flows.length, 2, '同名覆盖');
+  assert.deepEqual(flows[0].skillIds, ['humanizer', 'check']);
+  assert.deepEqual(defaultFlowSkills(['humanizer', 'check']), [], '还没有默认');
+  toggleDefaultFlow(flows[0].id);
+  toggleDefaultFlow(flows[1].id);
+  assert.deepEqual(loadFlows().map((flow) => Boolean(flow.isDefault)), [false, true], '只有一套默认');
+  toggleDefaultFlow(flows[0].id);
+  assert.deepEqual(defaultFlowSkills(['check']), ['check'], '删掉的 Skill 跳过');
+  toggleDefaultFlow(flows[0].id);
+  assert.deepEqual(defaultFlowSkills(['humanizer', 'check']), [], '再点一次取消默认');
+  assert.equal(removeFlow(flows[1].id).length, 1);
+});
+
+test('几个 Skill 按顺序用：提示里写清顺序和各自的位置；只有一个时和原来一样', async () => {
+  const { skillsPrompt, skillPrompt } = await import('../src/features/agent/agentGuide');
+  const a = { id: 'a', dir: 'writer', displayName: '改写', description: '', output: 'panel' as const };
+  const b = { id: 'b', dir: 'humanizer-zh', displayName: '去 AI 味', description: '', output: 'panel' as const };
+  const prompt = skillsPrompt([a, b], '语气轻松点');
+  assert.match(prompt, /按顺序用下面 2 个 Skill/);
+  assert.match(prompt, /1\. 「改写」—— \.claude\/skills\/writer\/SKILL\.md\n2\. 「去 AI 味」—— \.claude\/skills\/humanizer-zh\/SKILL\.md/);
+  assert.match(prompt, /后一个在前一个的结果上继续/);
+  assert.match(prompt, /另外：语气轻松点$/);
+  assert.equal(skillsPrompt([a], 'x'), skillPrompt(a, 'x'));
+});

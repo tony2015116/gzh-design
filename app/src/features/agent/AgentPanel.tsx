@@ -16,13 +16,14 @@ import {
   SquareTerminal,
   Wand2,
   Wrench,
-  X, TerminalSquare } from 'lucide-react';
+  X, TerminalSquare, Plus, Star, Trash2 } from 'lucide-react';
 
 import { getAgentBridge, type AgentInfo, type AgentKind, type AgentModelList, type AgentRawEvent } from './agentBridge';
 import { diagnose, interpret, type Beat, type Diagnosis, type ToolAct } from './agentEvents';
 import { newAgentImages, rehostAgentImages } from './agentImages';
 import { findImageRequests, fulfillImageRequests } from './agentImageGen';
-import { buildExtras, buildGuide, skillPrompt, withContext, type AgentSkill, type SkillSource } from './agentGuide';
+import { buildExtras, buildGuide, skillsPrompt, withContext, type AgentSkill, type SkillSource } from './agentGuide';
+import { addFlow, defaultFlowSkills, loadFlows, removeFlow, toggleDefaultFlow, type SkillFlow } from './skillFlows';
 import './agent-panel.css';
 
 // 以前的版本在本机存过 MCP 服务器配置（可能带着 AppSecret 之类的密钥），现在不用了，清掉
@@ -135,6 +136,23 @@ function ChoiceMenu({ title, chip, inherited, value, choices, disabled, onPick }
   );
 }
 
+/** 输入框上方：选中的几个 Skill，多个时标出执行顺序 */
+function ChosenSkills({ skills, onRemove }: { skills: SkillSource[]; onRemove: (id: string) => void }) {
+  return (
+    <div className="ag-chosen">
+      <Wand2 size={12} />
+      <div className="ag-chosen-list">
+        {skills.map((skill, index) => (
+          <span key={skill.id} className="ag-chosen-item">
+            {skills.length > 1 && <b>{index + 1}</b>}{skill.displayName}
+            <button type="button" onClick={() => onRemove(skill.id)} aria-label={`不用「${skill.displayName}」`}><X size={10} /></button>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function loadProfileOn(): boolean {
   try { return localStorage.getItem(PROFILE_ON_KEY) !== '0'; } catch { return true; }
 }
@@ -219,14 +237,18 @@ export function AgentPanel({ articleId, title, getMarkdown, onReview, onClose, s
     claude: { model: loadChoice(modelKey('claude')), effort: loadChoice(effortKey('claude')) },
     codex: { model: loadChoice(modelKey('codex')), effort: loadChoice(effortKey('codex')) },
   }));
-  const [skillId, setSkillId] = useState<string | null>(skillRequest?.id ?? null);
+  /** 选中的 Skill，按点选顺序执行；默认流程打开面板时自动选上 */
+  const [skillIds, setSkillIds] = useState<string[]>(() => (skillRequest ? [skillRequest.id] : defaultFlowSkills(skills.map((skill) => skill.id))));
+  const [flows, setFlows] = useState<SkillFlow[]>(loadFlows);
+  const [naming, setNaming] = useState<string | null>(null);
+  const [flowError, setFlowError] = useState('');
   const [seenNonce, setSeenNonce] = useState(skillRequest?.nonce ?? 0);
   const [skillMenu, setSkillMenu] = useState(false);
   const [allowCommands, setAllowCommands] = useState(loadAllowCommands);
   // 面板已经开着时又从菜单点了 Skill：渲染时同步选中（不在 effect 里 setState）
   if (skillRequest && skillRequest.nonce !== seenNonce) {
     setSeenNonce(skillRequest.nonce);
-    setSkillId(skillRequest.id);
+    setSkillIds([skillRequest.id]);
   }
   /** 这一轮发出去时放进目录的文风，结束时比对有没有被改 */
   const sentProfileRef = useRef<string | null>(null);
@@ -238,7 +260,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onReview, onClose, s
   // 作者在对比窗口里采用或放弃之后
   const reviewDone = (accepted: boolean) => {
     setPending(null);
-    push({ role: 'note', text: accepted ? '已采用它的改动（Ctrl+K 搜「撤销」可以恢复）' : '没有采用这次改动，正文保持原样' });
+    push({ role: 'note', text: accepted ? '审阅完了，留下的改动已写进正文（Ctrl+K 搜「撤销」可以整篇恢复到改之前）' : '没有采用这次改动，正文保持原样' });
   };
   const evidenceRef = useRef<string[]>([]);
   const failedRef = useRef(false);
@@ -250,7 +272,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onReview, onClose, s
   const finishRef = useRef<(code: string) => void>(() => undefined);
 
   const running = runId !== null || rehosting !== null;
-  const chosenSkill = skillId ? skills.find((skill) => skill.id === skillId) ?? null : null;
+  const chosenSkills = skillIds.map((id) => skills.find((skill) => skill.id === id)).filter((skill): skill is SkillSource => Boolean(skill));
   const installed = (k: AgentKind) => Boolean(infos?.find((info) => info.kind === k)?.bin);
   const session = sessions[articleId]?.kind === kind ? sessions[articleId] : undefined;
   const modelList = modelLists[kind];
@@ -302,14 +324,16 @@ export function AgentPanel({ articleId, title, getMarkdown, onReview, onClose, s
 
   useEffect(() => { try { localStorage.setItem(KIND_KEY, kind); } catch { /* 忽略 */ } }, [kind]);
 
-  // Skill 菜单：点外面收起
+  // Skill 菜单：点外面或按 Esc 收起
   useEffect(() => {
     if (!skillMenu) return;
     const close = (event: MouseEvent) => {
       if (!(event.target as HTMLElement).closest?.('.ag-skill-wrap')) setSkillMenu(false);
     };
+    const onKey = (event: { key: string }) => { if (event.key === 'Escape') setSkillMenu(false); };
     document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', onKey); };
   }, [skillMenu]);
 
   useEffect(() => {
@@ -433,22 +457,39 @@ export function AgentPanel({ articleId, title, getMarkdown, onReview, onClose, s
       // 先给作者看改前 / 改后，点「采用」才写回（停下来的那一轮可能只改了一半，对比里会看出来）
       setPending(next);
       onReview(sentRef.current, next, reviewDone);
-      push({ role: 'note', text: stopped ? '这轮中途停下了，改了一半的内容在对比里，确认后再采用' : '改好了，在对比里看看改了哪些，点「采用」才写回' });
+      push({ role: 'note', text: stopped ? '这轮中途停下了，改了一半的内容已标在编辑器里，逐处看过再决定' : '改动已标在左边编辑器里：红色是删掉的、绿色是新加的，可以逐处「采用 / 撤回」，或在上方「全部采用 / 全部放弃」' });
     });
   };
   });
 
+  const toggleSkill = (id: string) => setSkillIds((list) => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id]));
+  const applyFlow = (flow: SkillFlow) => {
+    setSkillIds(flow.skillIds.filter((id) => skills.some((skill) => skill.id === id)));
+    setSkillMenu(false);
+    inputRef.current?.focus();
+  };
+  const saveFlow = () => {
+    try {
+      setFlows(addFlow(naming ?? '', skillIds));
+      setNaming(null);
+      setFlowError('');
+    } catch (error) {
+      setFlowError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
   const send = async (text?: string) => {
     const said = (text ?? draft).trim();
-    if (!bridge || (!said && !chosenSkill) || running || !installed(kind)) return;
+    if (!bridge || (!said && !chosenSkills.length) || running || !installed(kind)) return;
     const profile = profileOn ? getProfile() : null;
     const extras = buildExtras(skills, profile);
-    const skill: AgentSkill | undefined = chosenSkill ? extras.skills.find((item) => item.id === chosenSkill.id) : undefined;
-    const prompt = skill ? skillPrompt(skill, said) : said;
+    const picked: AgentSkill[] = chosenSkills.map((chosen) => extras.skills.find((item) => item.id === chosen.id)).filter((item): item is AgentSkill => Boolean(item));
+    const prompt = picked.length ? skillsPrompt(picked, said) : said;
     setDraft('');
-    setSkillId(null);
+    // 发完清掉；有默认流程就重新选上
+    setSkillIds(defaultFlowSkills(skills.map((skill) => skill.id)));
     setPending(null);
-    push({ role: 'you', text: skill ? `用「${skill.displayName}」${said ? `：${said}` : ''}` : said });
+    push({ role: 'you', text: picked.length ? `用${picked.map((item) => `「${item.displayName}」`).join(' → ')}${said ? `：${said}` : ''}` : said });
     sentProfileRef.current = profile;
     evidenceRef.current = [];
     failedRef.current = false;
@@ -608,16 +649,6 @@ export function AgentPanel({ articleId, title, getMarkdown, onReview, onClose, s
         {rehosting && <div className="ag-note">{rehosting.what}… {rehosting.done}/{rehosting.total}</div>}
         {running && !rehosting && !live && <div className="ag-working"><span /><span /><span /></div>}
 
-        {pending !== null && (
-          <div className="ag-pending">
-            <strong>它的改动还没写回编辑器</strong>
-            <span>对比窗口关掉了也没关系，可以再打开看。</span>
-            <div className="ag-pending-acts">
-              <button type="button" className="ag-btn is-primary" onClick={() => onReview(sentRef.current, pending, reviewDone)}>查看改动</button>
-              <button type="button" className="ag-btn" onClick={() => setPending(null)}>不要</button>
-            </div>
-          </div>
-        )}
       </div>
 
       <div className="ag-composer">
@@ -629,19 +660,13 @@ export function AgentPanel({ articleId, title, getMarkdown, onReview, onClose, s
           </div>
         )}
         <div className="ag-box">
-          {chosenSkill && (
-            <div className="ag-chosen">
-              <Wand2 size={12} />
-              <span>用 Skill「{chosenSkill.displayName}」</span>
-              <button type="button" onClick={() => setSkillId(null)} aria-label="不用这个 Skill"><X size={12} /></button>
-            </div>
-          )}
+          {chosenSkills.length > 0 && <ChosenSkills skills={chosenSkills} onRemove={toggleSkill} />}
           <textarea
             ref={inputRef}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onKeyDown}
-            placeholder={currentMissing ? `先装好 ${AGENT_NAMES[kind]}` : chosenSkill ? '还有什么要补充的？（可以不写，直接发送）' : session ? '接着说…' : '想让它怎么改？'}
+            placeholder={currentMissing ? `先装好 ${AGENT_NAMES[kind]}` : chosenSkills.length ? '还有什么要补充的？（可以不写，直接发送）' : session ? '接着说…' : '想让它怎么改？'}
             disabled={currentMissing}
             rows={3}
             aria-label="给 agent 的指令"
@@ -660,20 +685,61 @@ export function AgentPanel({ articleId, title, getMarkdown, onReview, onClose, s
               </button>
               {skillMenu && (
                 <div className="ag-skill-menu" role="menu">
-                  {skills.length ? skills.map((skill) => (
-                    <button
-                      key={skill.id}
-                      type="button"
-                      role="menuitem"
-                      className={skill.id === skillId ? 'is-on' : ''}
-                      onClick={() => { setSkillId(skill.id); setSkillMenu(false); inputRef.current?.focus(); }}
-                    >
-                      <strong>{skill.displayName}</strong>
-                      <span>{skill.description}</span>
-                      <em>{skill.output === 'rewrite' ? '改文章' : '回复'}</em>
-                    </button>
-                  )) : (
+                  {flows.length > 0 && (
+                    <>
+                      <div className="ag-menu-label">改文流程</div>
+                      {flows.map((flow) => {
+                        const names = flow.skillIds.map((id) => skills.find((skill) => skill.id === id)?.displayName).filter(Boolean);
+                        return (
+                          <div key={flow.id} className="ag-flow">
+                            <button type="button" role="menuitem" className="ag-flow-use" onClick={() => applyFlow(flow)} title="选上这套流程里的 Skill">
+                              <strong>{flow.name}</strong>
+                              <span>{names.length ? names.join(' → ') : '里面的 Skill 都被删掉了'}</span>
+                            </button>
+                            <button type="button" className={`ag-flow-icon${flow.isDefault ? ' is-on' : ''}`} onClick={() => setFlows(toggleDefaultFlow(flow.id))} title={flow.isDefault ? '默认流程：每次都自动选上。点一下取消默认' : '设为默认：打开 Agent 和每次发送后都自动选上'} aria-label={flow.isDefault ? `取消默认「${flow.name}」` : `把「${flow.name}」设为默认`}>
+                              <Star size={12} fill={flow.isDefault ? 'currentColor' : 'none'} />
+                            </button>
+                            <button type="button" className="ag-flow-icon" onClick={() => setFlows(removeFlow(flow.id))} title="删除这套流程" aria-label={`删除「${flow.name}」`}><Trash2 size={12} /></button>
+                          </div>
+                        );
+                      })}
+                      <div className="ag-menu-label">Skill（可多选，按点选顺序执行）</div>
+                    </>
+                  )}
+                  {skills.length ? skills.map((skill) => {
+                    const order = skillIds.indexOf(skill.id);
+                    return (
+                      <button
+                        key={skill.id}
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={order >= 0}
+                        className={order >= 0 ? 'is-on' : ''}
+                        onClick={() => toggleSkill(skill.id)}
+                      >
+                        <strong>{skill.displayName}</strong>
+                        <span>{skill.description}</span>
+                        <em className={order >= 0 ? 'is-order' : ''}>{order >= 0 ? order + 1 : '+'}</em>
+                      </button>
+                    );
+                  }) : (
                     <div className="ag-skill-empty">还没有 Skill。在「AI 助手 → Skill 中心」里新建或导入，这里就能用；Agent 每轮也都能看到它们。</div>
+                  )}
+                  {skillIds.length > 0 && (
+                    <div className="ag-flow-save">
+                      {naming === null ? (
+                        <button type="button" className="ag-flow-new" onClick={() => { setNaming(''); setFlowError(''); }}>
+                          <Plus size={12} />把选中的 {skillIds.length} 个存成改文流程
+                        </button>
+                      ) : (
+                        <form onSubmit={(event) => { event.preventDefault(); saveFlow(); }} className="ag-flow-form">
+                          <input autoFocus value={naming} onChange={(event) => setNaming(event.target.value)} placeholder="流程名，比如 公众号定稿" aria-label="流程名" />
+                          <button type="submit">保存</button>
+                          <button type="button" onClick={() => setNaming(null)}>取消</button>
+                        </form>
+                      )}
+                      {flowError && <p className="ag-flow-error">{flowError}</p>}
+                    </div>
                   )}
                 </div>
               )}
@@ -710,7 +776,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onReview, onClose, s
             {running ? (
               <button type="button" className="ag-send is-stop" onClick={stop} disabled={runId === 'starting'} aria-label="停止"><Square size={11} fill="currentColor" /></button>
             ) : (
-              <button type="button" className="ag-send" onClick={() => void send()} disabled={(!draft.trim() && !chosenSkill) || currentMissing} aria-label="发送（Enter）" title="发送（Enter，Shift+Enter 换行）"><ArrowUp size={14} /></button>
+              <button type="button" className="ag-send" onClick={() => void send()} disabled={(!draft.trim() && !chosenSkills.length) || currentMissing} aria-label="发送（Enter）" title="发送（Enter，Shift+Enter 换行）"><ArrowUp size={14} /></button>
             )}
           </div>
         </div>
