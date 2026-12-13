@@ -9,7 +9,7 @@
  */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Annotation, Compartment, EditorState, RangeSetBuilder, Transaction } from '@codemirror/state';
-import { getChunks, goToNextChunk, goToPreviousChunk, unifiedMergeView } from '@codemirror/merge';
+import { getChunks, getOriginalDoc, goToNextChunk, goToPreviousChunk, unifiedMergeView } from '@codemirror/merge';
 import {
   Decoration,
   EditorView,
@@ -49,6 +49,8 @@ export interface EditorHandle extends SyncEditor {
   /** 审阅改动时跳到下一处 / 上一处 */
   nextChange(): void;
   prevChange(): void;
+  /** 审阅中：已经采用的几处算进去之后的「改之前」正文；不在审阅时为 null */
+  reviewOriginal(): string | null;
 }
 
 interface EditorProps {
@@ -419,6 +421,11 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ va
     },
     nextChange() { const view = viewRef.current; if (view) { goToNextChunk(view); view.focus(); } },
     prevChange() { const view = viewRef.current; if (view) { goToPreviousChunk(view); view.focus(); } },
+    reviewOriginal() {
+      const view = viewRef.current;
+      if (!view || !getChunks(view.state)) return null;
+      return getOriginalDoc(view.state).toString();
+    },
   }), []);
 
   return <div ref={host} className="h-full w-full" data-editor data-dragging={dragging ? '' : undefined} data-gutter={showLineNumbers ? undefined : 'off'} />;

@@ -45,6 +45,7 @@ import type { Command } from '../features/commands/commands';
 import { shortcutHint, useShortcuts } from '../features/commands/shortcuts';
 import { STYLE_SCHEMES } from '../core/styleScheme';
 import { analyzeAgentEdit, analyzeAiTypesetOutput } from '../ai/aiOutputCheck';
+import { clearPendingReview, getPendingReview, pendingReviewCounts, savePendingReview } from '../features/agent/pendingReviews';
 import type { AiOutputAnalysis } from '../ai/aiOutputCheck';
 import { AiResultReviewModal } from '../components/ui/AiResultReviewModal';
 import { FormatPreferenceModal } from '../components/ui/FormatPreferenceModal';
@@ -649,6 +650,8 @@ function TypesetterView() {
     const current = agentReview;
     if (!current) return;
     setAgentReview(null);
+    clearPendingReview(library.current?.id);
+    setPendingCounts(pendingReviewCounts());
     if (how === 'discard') {
       setMarkdown(current.original);
       current.done(false);
@@ -663,25 +666,56 @@ function TypesetterView() {
     setLearningBaseline(final, 'Agent 改写');
     current.done(true);
   };
-  // 换了文章：审阅中的改动按现在的样子留在原文章里（文章库已经存好了），审阅收起
+  /** 文章列表上的「待审 N」 */
+  const [pendingCounts, setPendingCounts] = useState<Record<string, number>>(pendingReviewCounts);
+  // 换了文章：没审完的改动跟着原文章记着（正文已经存好，改之前那份在 pendingReviews 里），审阅收起；
+  // 切到的文章有没审完的，等编辑器里真的换成这篇的正文后接着审（切换时文章 id 先变、字稍后才换过来）
   const reviewArticleId = library.current?.id;
-  const reviewRef = useRef(agentReview);
-  reviewRef.current = agentReview;
+  const restoreRef = useRef<{ id: string; text: string } | null>(null);
   useEffect(() => {
-    const open = reviewRef.current;
-    if (!open) return;
     setAgentReview(null);
-    open.done(true);
+    restoreRef.current = null;
+    const saved = getPendingReview(reviewArticleId);
+    if (!saved || !reviewArticleId) return;
+    const text = library.current?.markdown ?? '';
+    if (text === saved.original) { clearPendingReview(reviewArticleId); setPendingCounts(pendingReviewCounts()); return; }
+    restoreRef.current = { id: reviewArticleId, text };
+    // 只在换文章时
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reviewArticleId]);
+  useEffect(() => {
+    const restore = restoreRef.current;
+    if (!restore || restore.id !== reviewArticleId || markdown !== restore.text) return;
+    restoreRef.current = null;
+    const saved = getPendingReview(restore.id);
+    if (!saved) return;
+    setReviewLeft(Math.max(0, saved.left));
+    setAgentReview({ original: saved.original, warnings: analyzeAgentEdit(saved.original, markdown).warnings.map((warning) => warning.message), done: () => undefined });
+  }, [markdown, reviewArticleId]);
   const startAgentReview = (after: string, done: (accepted: boolean) => void) => {
-    // 上一轮还没审完：按现在的样子收下
-    if (agentReview) finishAgentReview('keep');
-    const original = latestMarkdown.current;
-    if (original === after) { done(false); return; }
+    // 上一轮还没审完：在它的基础上接着改，「改之前」仍是最早那一份（已经采用的几处算进去）
+    const base = agentReview ? editorRef.current?.reviewOriginal() ?? agentReview.original : latestMarkdown.current;
+    if (base === after) { done(false); return; }
     if (studio) closeStudio();
     replaceMarkdownWithUndo(after, 'Agent 改写');
     setReviewLeft(0);
-    setAgentReview({ original, warnings: analyzeAgentEdit(original, after).warnings.map((warning) => warning.message), done });
+    savePendingReview(library.current?.id, base, -1);
+    setPendingCounts(pendingReviewCounts());
+    setAgentReview({ original: base, warnings: analyzeAgentEdit(base, after).warnings.map((warning) => warning.message), done });
+  };
+  /** 审阅中：每采用 / 撤回一处，记下进度（关掉萝卜再打开也能接着审） */
+  const onReviewProgress = (left: number) => {
+    setReviewLeft(left);
+    if (!agentReview) return;
+    if (left === 0) { finishAgentReview('keep'); return; }
+    savePendingReview(library.current?.id, editorRef.current?.reviewOriginal() ?? agentReview.original, left);
+    setPendingCounts(pendingReviewCounts());
+  };
+  /** 推送、复制之前：还有没审的改动就先问一句（那些改动现在已经在正文里了） */
+  const [reviewGate, setReviewGate] = useState<{ what: string; proceed: () => void } | null>(null);
+  const guardReview = (what: string, proceed: () => void) => {
+    if (agentReview && reviewLeft > 0) setReviewGate({ what, proceed });
+    else proceed();
   };
 
   const handleAcceptAiResult = () => {
@@ -704,8 +738,8 @@ function TypesetterView() {
   }, '下载失败');
   useShortcuts({
     palette: () => setShowPalette(true),
-    copy: () => void handleCopy(),
-    publish: () => setShowDraftPush(true),
+    copy: () => guardReview('复制', () => void handleCopy()),
+    publish: () => guardReview('推送', () => setShowDraftPush(true)),
     exportImage: () => setShowImageExportPanel(true),
     aiTypeset: () => void handleAITypeset(),
     settings: () => setShowSettings(true),
@@ -717,8 +751,8 @@ function TypesetterView() {
 
   /** 命令面板里的全部命令：常用操作、Skill、风格方案、主题色、版式 */
   const buildCommands = (): Command[] => [
-    { id: 'copy', group: '操作', label: '复制到公众号', hint: shortcutHint('copy'), keywords: 'fuzhi copy', run: () => void handleCopy() },
-    { id: 'publish', group: '操作', label: '推送到公众号草稿箱', hint: shortcutHint('publish'), keywords: 'tuisong caogao publish draft', run: () => setShowDraftPush(true) },
+    { id: 'copy', group: '操作', label: '复制到公众号', hint: shortcutHint('copy'), keywords: 'fuzhi copy', run: () => guardReview('复制', () => void handleCopy()) },
+    { id: 'publish', group: '操作', label: '推送到公众号草稿箱', hint: shortcutHint('publish'), keywords: 'tuisong caogao publish draft', run: () => guardReview('推送', () => setShowDraftPush(true)) },
     { id: 'draft-box', group: '操作', label: '查看公众号草稿箱', keywords: 'caogaoxiang draft', run: () => setShowDraftBox(true) },
     { id: 'gallery', group: '操作', label: showGallery ? '收起图库' : '打开图库（常用图片、动图）', keywords: 'tuku tupian dongtu gif gallery', run: toggleGallery },
     { id: 'export', group: '操作', label: '导出图片（长图、切片、封面、小红书）', hint: shortcutHint('exportImage'), keywords: 'daochu export changtu', run: () => setShowImageExportPanel(true) },
@@ -843,7 +877,7 @@ function TypesetterView() {
                 label: '复制正文',
                 shortcut: shortcutHint('copy'),
                 icon: <ClipboardCopy className="mr-2.5 h-4 w-4 text-slate-500" />,
-                onSelect: () => void handleCopy(),
+                onSelect: () => guardReview('复制', () => void handleCopy()),
               },
               {
                 key: 'export-image',
@@ -855,7 +889,7 @@ function TypesetterView() {
             ]}
           />
           <div className="wb-split-button">
-            <button onClick={() => setShowDraftPush(true)} className="wb-button wb-primary-button" title={`图片自动上传，直接推进公众号草稿箱，不会群发（${shortcutHint('publish')}）`}>
+            <button onClick={() => guardReview('推送', () => setShowDraftPush(true))} className="wb-button wb-primary-button" title={`图片自动上传，直接推进公众号草稿箱，不会群发（${shortcutHint('publish')}）`}>
               <Send className="h-4 w-4" />
               推草稿
             </button>
@@ -893,7 +927,11 @@ function TypesetterView() {
           onImportUrl={(folderId) => { setUrlImportTarget({ folderId }); setShowUrlImport(true); }}
           onRename={(id, title) => void libraryAction(() => library.rename(id, title), '重命名失败')}
           onRenameFolder={(id, name) => void libraryAction(() => folderState.rename(id, name), '文件夹改名失败')}
-          onDuplicate={(id) => void libraryAction(async () => { await library.duplicate(id); pushToast('success', '已复制一份'); }, '复制失败')}
+          onDuplicate={(id) => {
+            const run = () => void libraryAction(async () => { await library.duplicate(id); pushToast('success', '已复制一份'); }, '复制失败');
+            if (id === library.current?.id) guardReview('复制这篇文章', run); else run();
+          }}
+          pendingReviews={pendingCounts}
           onDownload={(article) => void downloadArticle(article)}
           workspace={workspace ? {
             name: workspace.dir.split(/[\\/]/).filter(Boolean).pop() ?? workspace.dir,
@@ -986,11 +1024,7 @@ function TypesetterView() {
               ref={editorRef}
               showLineNumbers={showLineNumbers}
               reviewOriginal={agentReview?.original ?? null}
-              onReviewLeft={(left) => {
-                setReviewLeft(left);
-                // 每一处都决定了：审阅结束
-                if (left === 0 && agentReview) finishAgentReview('keep');
-              }}
+              onReviewLeft={onReviewProgress}
               onScroll={handleEditorScroll}
               onUploadError={(name, reason) => pushToast('error', `「${name}」没有传到 PicGo 图床`, reason)}
             />
@@ -1247,6 +1281,19 @@ function TypesetterView() {
       {pendingImport && <ImportArticleModal source={pendingImport} error={importError} hasContent={Boolean(markdown.trim())} onImport={confirmExternalImport} onClose={() => { setPendingImport(null); setImportError(''); }} />}
 
       {settings.showSettings && <SettingsDialog settings={settings} />}
+
+      {reviewGate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setReviewGate(null); }}>
+          <div data-ui-surface role="alertdialog" aria-modal="true" aria-labelledby="review-gate-title" className="w-[min(440px,100%)] rounded-2xl bg-white p-5 shadow-2xl ring-1 ring-black/5">
+            <h2 id="review-gate-title" className="text-[15px] font-semibold text-gray-900">还有 {reviewLeft} 处 Agent 的改动没审阅</h2>
+            <p className="mt-2 text-[13px] leading-6 text-gray-600">这些改动现在已经在正文里了，{reviewGate.what}会把它们一起带上。先逐处看一遍更稳妥，尤其是数字、日期、人名和引用。</p>
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <button type="button" autoFocus className="h-[30px] rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-gray-700 hover:bg-gray-50" onClick={() => { setReviewGate(null); editorRef.current?.nextChange(); }}>去审阅</button>
+              <button type="button" className="h-[30px] rounded-lg bg-emerald-600 px-3 text-[13px] font-medium text-white hover:bg-emerald-700" onClick={() => { const gate = reviewGate; setReviewGate(null); finishAgentReview('keep'); gate.proceed(); }}>全部采用，继续{reviewGate.what}</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showDraftPush && (
         <WechatDraftModal

@@ -79,3 +79,7 @@
 .lib-foot-folder:hover,.lib-foot-switch:hover{background:var(--wb-hover)}
 .lib-foot-switch{flex:none;display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 9px;border:1px solid var(--wb-line);border-radius:7px;background:transparent;color:var(--wb-muted);font-size:var(--fs-sm);white-space:nowrap;cursor:pointer}
 .lib-foot-switch:hover{color:var(--wb-text)}
+
+/* 有没审完的 Agent 改动 */
+.lib-review{flex:none;padding:0 6px;border-radius:999px;background:#fff3d6;color:#8a5a00;font-size:var(--fs-xs);line-height:18px;font-weight:600;white-space:nowrap}
+[data-app-skin="dark"] .lib-review{background:#3a2f17;color:#f2cf8a}

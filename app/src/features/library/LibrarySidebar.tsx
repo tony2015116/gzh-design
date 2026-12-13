@@ -53,6 +53,8 @@ interface Props {
   onMoveArticle: (id: string, folderId: string | undefined) => void;
   onMoveFolder: (id: string, parentId: string | undefined) => void;
   onCollapse: () => void;
+  /** 还有没审完的 Agent 改动：文章 id → 还剩几处（-1 表示有、还没数） */
+  pendingReviews?: Record<string, number>;
 }
 
 type Target = { kind: 'article'; id: string } | { kind: 'folder'; id: string };
@@ -383,7 +385,9 @@ export function LibrarySidebar(props: Props) {
               <span className="lib-chevron-space" />
               <FileText size={15} className="lib-icon" />
               <span className="lib-name">{article.title}</span>
-              <span className="lib-meta">{formatCount(article.markdown)}</span>
+              {props.pendingReviews?.[article.id] !== undefined
+                ? <span className="lib-review" title="Agent 的改动还没审完，打开这篇接着审">{props.pendingReviews[article.id] > 0 ? `待审 ${props.pendingReviews[article.id]}` : '待审'}</span>
+                : <span className="lib-meta">{formatCount(article.markdown)}</span>}
             </button>
           )}
           {!isRenaming && (

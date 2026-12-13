@@ -308,3 +308,37 @@ test('几个 Skill 按顺序用：提示里写清顺序和各自的位置；只�
   assert.match(prompt, /另外：语气轻松点$/);
   assert.equal(skillsPrompt([a], 'x'), skillPrompt(a, 'x'));
 });
+
+test('没审完的改动按文章记着：切走再回来接着审；审完清掉', async () => {
+  const store = new Map<string, string>();
+  Object.assign(globalThis, {
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+      removeItem: (key: string) => { store.delete(key); },
+    },
+  });
+  const { savePendingReview, getPendingReview, clearPendingReview, pendingReviewCounts } = await import('../src/features/agent/pendingReviews');
+  assert.equal(getPendingReview('a1'), null);
+  savePendingReview('a1', '改之前', -1);
+  savePendingReview('a2', '另一篇改之前', 3);
+  savePendingReview('a1', '改之前（采用了一处）', 2);
+  assert.equal(getPendingReview('a1')?.original, '改之前（采用了一处）');
+  assert.deepEqual(pendingReviewCounts(), { a1: 2, a2: 3 });
+  clearPendingReview('a1');
+  assert.deepEqual(pendingReviewCounts(), { a2: 3 });
+  clearPendingReview('a2');
+  assert.equal(store.has('luobo_pending_reviews'), false, '都审完了就不留记录');
+  savePendingReview(undefined, 'x', 1);
+  assert.deepEqual(pendingReviewCounts(), {});
+});
+
+test('数字和日期被改动时单独提醒；链接、图片地址里的数字不算', async () => {
+  const { lostFigures, analyzeAgentEdit } = await import('../src/ai/aiOutputCheck');
+  const before = '2024年我们涨了35%，花了1.2万元，用时 3 天。\n\n![图](https://x.com/img/2024/09.png)\n';
+  assert.deepEqual(lostFigures(before, '2024年我们涨了30%，花了1.2万元，用时 3 天。\n'), ['35%']);
+  assert.deepEqual(lostFigures(before, '我们涨了不少，花了很多钱。\n'), ['2024年', '35%', '1.2万元', '3 天']);
+  assert.deepEqual(lostFigures(before, before.replace('我们', '团队')), []);
+  const warnings = analyzeAgentEdit(before, before.replace('35%', '53%')).warnings.map((warning) => warning.message);
+  assert.ok(warnings.some((message) => message.includes('35%')));
+});
