@@ -255,9 +255,10 @@
 /* 每处改动：删掉的（红）、新加的（绿）、采用 / 撤回按钮 */
 [data-editor] .cm-changedLine{background:rgba(31,138,91,.09)}
 [data-editor] .cm-changedText{background:rgba(31,138,91,.22);text-decoration:none}
-[data-editor] .cm-deletedChunk{position:relative;padding:2px 0;background:rgba(214,69,65,.08)}
+[data-editor] .cm-deletedChunk{position:relative;padding:3px 0 2px;background:rgba(214,69,65,.08)}
 [data-editor] .cm-deletedChunk .cm-deletedText,[data-editor] .cm-deletedChunk del{background:rgba(214,69,65,.2);text-decoration:line-through;text-decoration-color:rgba(214,69,65,.55)}
-[data-editor] .cm-deletedChunk .cm-chunkButtons{position:absolute;right:8px;top:3px;z-index:2;display:flex;gap:4px}
+/* 按钮单独占一行、靠右，不压住删掉的文字（库里默认是浮在文字上的） */
+[data-editor] .cm-deletedChunk .cm-chunkButtons{position:static;display:flex;justify-content:flex-end;gap:4px;padding:1px 6px 3px 0}
 [data-editor] .cm-review-btn{height:22px;padding:0 8px;border:1px solid transparent;border-radius:6px;font:600 11px/20px system-ui,sans-serif;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 [data-editor] .cm-review-btn.is-accept{background:#1f8a5b;color:#fff}
 [data-editor] .cm-review-btn.is-reject{background:#fff;border-color:#e3c4c2;color:#b3423e}
