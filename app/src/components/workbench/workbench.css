@@ -272,3 +272,7 @@
 [data-app-skin="dark"] [data-editor] .cm-deletedChunk,[data-app-skin="dark"] [data-editor] .cm-deletedChunk *{color:#e7b3ad}
 [data-app-skin="dark"] [data-editor] .cm-changedLine,[data-app-skin="dark"] [data-editor] .cm-insertedLine,[data-app-skin="dark"] [data-editor] .cm-changedText{color:#d3efdf}
 [data-editor] .cm-insertedLine{text-decoration:none}
+
+/* 顶部唯一的 AI 入口：「AI 写作」（开关 Agent）+ 箭头菜单 */
+.wb-ai-split>.wb-agent-button{border-top-right-radius:0;border-bottom-right-radius:0}
+.wb-ai-split .wb-split-toggle{padding:0 7px;border-top-left-radius:0;border-bottom-left-radius:0;border-left-width:0}
