@@ -18,7 +18,7 @@
   z-index: 50;
   display: flex;
   flex-direction: column;
-  width: min(468px, calc(100vw - 24px));
+  width: min(576px, calc(100vw - 24px));
   max-height: min(72vh, 640px);
   padding: 14px;
   background: var(--surface-2);
@@ -180,11 +180,16 @@
 
 .lb-mars .scheme-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 7px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 
-.lb-mars .scheme-slot { position: relative; display: flex; }
+.lb-mars .scheme-slot { position: relative; display: flex; transition: transform var(--t-base) var(--spring); }
+/* 悬停时整块（卡片 + 按钮行）一起上浮，按钮不会和卡片错位 */
+.lb-mars .scheme-slot:hover { transform: translateY(-2px); }
+.lb-mars .scheme-slot:hover .scheme-card { transform: none; }
+/* 有按钮的卡片：底部留出一行给按钮 */
+.lb-mars .scheme-slot.has-acts .scheme-card { padding-bottom: 30px; }
 
 .lb-mars .scheme-card {
   position: relative;
@@ -260,19 +265,28 @@
   font-size:var(--fs-xs);
 }
 
-/* 卡片左上角的小圆按钮：悬停才出现 */
+/* 卡片底部专门的一行：按钮靠右排开，不压住缩略图和名称；平时淡一点，悬停时清楚 */
 .lb-mars .scheme-acts {
   position: absolute;
-  top: 0;
-  left: 0;
+  left: 1px;
+  right: 1px;
+  bottom: 1px;
   display: flex;
-  gap: 0;
-  opacity: 0;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 0 4px;
+  border-top: 1px solid var(--line-hair);
+  opacity: 0.55;
   transition: opacity var(--t-fast) var(--ease);
 }
 .lb-mars .scheme-slot:hover .scheme-acts,
 .lb-mars .scheme-acts:focus-within { opacity: 1; }
-/* 外观是 16px 的小圆钮，可点范围 24px：圆画在 ::before 上 */
+/* 分组：左边调顺序（前移、后移），右边编辑、复制；删除再隔开一点，免得误点 */
+.lb-mars .scheme-act.is-move + .scheme-act:not(.is-move) { margin-left: auto; }
+.lb-mars .scheme-act.danger { margin-left: 8px; }
+.lb-mars .scheme-act.danger::after { content: ""; position: absolute; left: -5px; top: 7px; bottom: 7px; width: 1px; background: var(--line); }
 .lb-mars .scheme-act {
   position: relative;
   display: grid;
@@ -288,7 +302,7 @@
 .lb-mars .scheme-act::before {
   content: "";
   position: absolute;
-  inset: 4px;
+  inset: 2px;
   border-radius: 50%;
   background: var(--surface-2);
   box-shadow: var(--shadow-1);
