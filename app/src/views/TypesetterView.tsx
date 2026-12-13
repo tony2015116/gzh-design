@@ -1012,7 +1012,6 @@ function TypesetterView() {
                 recordUndo(snapshot);setMarkdown(next);
               }}/>
             </div>
-            <PublishCheck report={publishReport} onJump={jumpToLine} />
           </div>
           {library.conflict && (
             <div className="wb-conflict-bar" role="alert">
@@ -1057,6 +1056,10 @@ function TypesetterView() {
               onUploadError={(name, reason) => pushToast('error', `「${name}」没有传到 PicGo 图床`, reason)}
             />
           </div>
+          {/* 文章下面的状态栏：字数、阅读时长、发布前检查（点开清单向上展开） */}
+          <footer className="wb-status-bar" aria-label="文章状态">
+            <PublishCheck report={publishReport} onJump={jumpToLine} placement="up" />
+          </footer>
         </section>
 
         <div className="wb-splitter" style={{ left: `${splitPane.split}%` }} {...splitPane.handleProps} />

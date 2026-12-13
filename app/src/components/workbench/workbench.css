@@ -276,3 +276,9 @@
 /* 顶部唯一的 AI 入口：「AI 写作」（开关 Agent）+ 箭头菜单 */
 .wb-ai-split>.wb-agent-button{border-top-right-radius:0;border-bottom-right-radius:0}
 .wb-ai-split .wb-split-toggle{padding:0 7px;border-top-left-radius:0;border-bottom-left-radius:0;border-left-width:0}
+
+/* 编辑区底部的状态栏：字数、阅读时长、发布前检查 */
+.wb-status-bar{flex:none;display:flex;align-items:center;justify-content:flex-end;height:32px;padding:0 8px;border-top:1px solid var(--wb-line);background:var(--wb-surface)}
+.wb-status-bar>div{width:100%}
+.wb-status-bar .wb-check-chip{width:100%;justify-content:space-between;height:26px;padding:0 4px 0 6px}
+.wb-status-bar .wb-check-badge{font-size:var(--fs-xs)}

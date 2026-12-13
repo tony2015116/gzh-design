@@ -5,6 +5,8 @@ import { blockingIssues, type PublishIssue, type PublishReport } from './publish
 interface Props {
   report: PublishReport;
   onJump: (line: number) => void;
+  /** 清单往哪边展开：放在编辑区底部时向上 */
+  placement?: 'up' | 'down';
 }
 
 const ICON = {
@@ -13,8 +15,8 @@ const ICON = {
   info: <Info className="h-4 w-4 shrink-0 text-sky-500" />,
 };
 
-/** 编辑区工具条右侧：字数、阅读时长、待检查项；点开看清单，点某一项跳到对应行。 */
-export function PublishCheck({ report, onJump }: Props) {
+/** 编辑区底部状态栏：字数、阅读时长、待检查项；点开看清单（placement=up 时向上展开），点某一项跳到对应行。 */
+export function PublishCheck({ report, onJump, placement = 'down' }: Props) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const blocking = blockingIssues(report);
@@ -68,7 +70,7 @@ export function PublishCheck({ report, onJump }: Props) {
         )}
       </button>
       {open && (
-        <div data-ui-surface className="wb-control-popover absolute right-0 top-10 z-50 w-[380px] max-w-[calc(100vw-24px)] rounded-2xl border border-gray-200 bg-white p-3 shadow-2xl shadow-gray-900/15">
+        <div data-ui-surface className={`wb-control-popover absolute right-0 ${placement === 'up' ? 'bottom-9' : 'top-10'} z-50 w-[380px] max-w-[calc(100vw-24px)] rounded-2xl border border-gray-200 bg-white p-3 shadow-2xl shadow-gray-900/15`}>
           <div className="flex items-center gap-2 px-2.5 pb-2 pt-1">
             <ListChecks className="h-4 w-4 text-emerald-600" />
             <span className="text-[13px] font-semibold text-gray-900">发布前检查</span>
