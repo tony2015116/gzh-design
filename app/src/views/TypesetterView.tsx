@@ -756,7 +756,7 @@ function TypesetterView() {
     { id: 'publish', group: '操作', label: '推送到公众号草稿箱', hint: shortcutHint('publish'), keywords: 'tuisong caogao publish draft', run: () => guardReview('推送', () => setShowDraftPush(true)) },
     { id: 'draft-box', group: '操作', label: '查看公众号草稿箱', keywords: 'caogaoxiang draft', run: () => setShowDraftBox(true) },
     { id: 'gallery', group: '操作', label: showGallery ? '收起图库' : '打开图库（常用图片、动图）', keywords: 'tuku tupian dongtu gif gallery', run: toggleGallery },
-    { id: 'export', group: '操作', label: '导出图片（长图、切片、封面、小红书）', hint: shortcutHint('exportImage'), keywords: 'daochu export changtu', run: () => setShowImageExportPanel(true) },
+    { id: 'export', group: '操作', label: '导出图片（长图、切片）', hint: shortcutHint('exportImage'), keywords: 'daochu export changtu', run: () => setShowImageExportPanel(true) },
     { id: 'ai-typeset', group: '操作', label: 'AI 一键排版', hint: shortcutHint('aiTypeset'), keywords: 'ai paiban', disabled: isTypesetting, run: () => void handleAITypeset() },
     { id: 'agent', group: 'AI 助手', label: showAgent ? '收起 AI 写作面板' : '打开 AI 写作（Claude Code / Codex）', keywords: 'agent claude codex daili ai xiezuo', run: toggleAgent },
     { id: 'illustrate', group: '操作', label: '智能配图', keywords: 'peitu illustration', disabled: illustration.isPlanning, run: () => void illustration.requestPlan() },
@@ -1492,7 +1492,6 @@ function TypesetterView() {
       {showImageExportPanel && (
         <ImageExportPanel
           elementId="wechat-article-preview"
-          markdown={markdown}
           onClose={() => setShowImageExportPanel(false)}
         />
       )}
