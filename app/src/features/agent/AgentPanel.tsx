@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ArrowUp, BookUser, Bot, ChevronDown, Check, Copy, FileText, Globe, Pencil, RefreshCw, RotateCcw, Search, Square, SquareTerminal, Wand2, Wrench, X, TerminalSquare, Plus, Star, Trash2, PenLine, Eraser, Scissors, ListTree, Heading, AlignLeft, ShieldCheck, Workflow, ImagePlus, Sparkles } from 'lucide-react';
+import { ArrowUp, BookUser, Bot, ChevronDown, Check, Copy, FileText, Globe, Pencil, RefreshCw, RotateCcw, Search, Square, SquareTerminal, Wand2, Wrench, X, TerminalSquare, Plus, Star, Trash2, PenLine, Eraser, Scissors, ListTree, Heading, AlignLeft, ShieldCheck, Workflow, ImagePlus, Sparkles, Settings2 } from 'lucide-react';
 
 import { getAgentBridge, type AgentInfo, type AgentKind, type AgentModelList, type AgentRawEvent } from './agentBridge';
 import { diagnose, interpret, type Beat, type Diagnosis, type ToolAct } from './agentEvents';
 import { newAgentImages, rehostAgentImages } from './agentImages';
 import { findImageRequests, fulfillImageRequests } from './agentImageGen';
 import { buildExtras, buildGuide, skillsPrompt, withContext, type AgentSkill, type SkillSource } from './agentGuide';
+import { boundSkill, loadTaskSkills, setTaskSkill, suggestsTask } from './taskSkills';
 import { addFlow, defaultFlowSkills, loadFlows, removeFlow, toggleDefaultFlow, type SkillFlow } from './skillFlows';
 import './agent-panel.css';
 
@@ -36,14 +37,14 @@ const INSTALL: Record<AgentKind, string> = {
 };
 
 /** 空白页上的写作任务：点一下就发给 Agent。改文章的会在编辑器里逐处审阅；只出结果的写在回复里 */
-const TASKS: Array<{ id: string; label: string; hint: string; icon: typeof Bot; prompt: string }> = [
+const TASKS: Array<{ id: string; label: string; hint: string; icon: typeof Bot; prompt: string; replyOnly?: boolean }> = [
   { id: 'polish', label: '润色改写', hint: '更顺、更口语，不改原意', icon: PenLine, prompt: '通读全文，润色改写：句子更顺、更口语、更有节奏，删掉啰嗦和重复。不改变原意、观点、事实和数字，不加原文没有的信息。' },
   { id: 'deai', label: '去 AI 味', hint: '套话、排比换成具体表达', icon: Eraser, prompt: '去掉文章里的 AI 腔：空泛的总结句、对仗排比、“首先其次最后”式套路、过度修饰的形容词，换成具体、自然、像真人写的表达。事实和数字不动。' },
   { id: 'trim', label: '精简篇幅', hint: '压到七成左右', icon: Scissors, prompt: '精简全文，篇幅压到原来的七成左右：删掉重复的论述、绕弯的铺垫和不必要的例子，保留核心观点、关键事实和数字。' },
   { id: 'structure', label: '补小标题和重点', hint: '按萝卜语法排结构', icon: ListTree, prompt: '按萝卜的排版语法整理结构：补上合适的小标题（## 01 | 标题 这种），给关键句加粗，能用列表的地方改成列表。文字本身尽量不改。' },
-  { id: 'titles', label: '优化标题', hint: '5 个候选，写在回复里', icon: Heading, prompt: '给这篇拟 5 个公众号标题，角度各不相同（悬念、数字、痛点、反常识、直给），每个说明一句为什么。写在回复里，不要改文章。' },
-  { id: 'digest', label: '摘要和导语', hint: '写在回复里', icon: AlignLeft, prompt: '写一段 54 字以内的公众号摘要，再写一段吸引人读下去的开头导语（3 句以内）。写在回复里，不要改文章。' },
-  { id: 'check', label: '发布前检查', hint: '错别字、病句、事实存疑', icon: ShieldCheck, prompt: '发布前检查：找出错别字、病句、标点问题、前后矛盾和事实存疑的地方（数字、日期、人名、引用），逐条列出位置和建议。写在回复里，不要改文章。' },
+  { id: 'titles', replyOnly: true, label: '优化标题', hint: '5 个候选，写在回复里', icon: Heading, prompt: '给这篇拟 5 个公众号标题，角度各不相同（悬念、数字、痛点、反常识、直给），每个说明一句为什么。写在回复里，不要改文章。' },
+  { id: 'digest', replyOnly: true, label: '摘要和导语', hint: '写在回复里', icon: AlignLeft, prompt: '写一段 54 字以内的公众号摘要，再写一段吸引人读下去的开头导语（3 句以内）。写在回复里，不要改文章。' },
+  { id: 'check', replyOnly: true, label: '发布前检查', hint: '错别字、病句、事实存疑', icon: ShieldCheck, prompt: '发布前检查：找出错别字、病句、标点问题、前后矛盾和事实存疑的地方（数字、日期、人名、引用），逐条列出位置和建议。写在回复里，不要改文章。' },
 ];
 
 type Sessions = Record<string, { kind: AgentKind; id: string }>;
@@ -146,11 +147,23 @@ function AgentHome({ kind, flows, skills, running, onTask, onFlow, onTypeset, on
   flows: SkillFlow[];
   skills: SkillSource[];
   running: boolean;
-  onTask: (prompt: string) => void;
+  /** 点任务：绑定了 Skill 就用那个 Skill，否则用内置提示词 */
+  onTask: (prompt: string, skillId?: string) => void;
   onFlow: (flow: SkillFlow) => void;
   onTypeset?: () => void;
   onIllustrate?: () => void;
 }) {
+  const [taskSkills, setTaskSkills] = useState(loadTaskSkills);
+  const [picking, setPicking] = useState<string | null>(null);
+  // 选 Skill 的小菜单：点外面或按 Esc 收起
+  useEffect(() => {
+    if (!picking) return;
+    const close = (event: MouseEvent) => { if (!(event.target as Element).closest?.('.ag-task-wrap.is-picking')) setPicking(null); };
+    const onKey = (event: { key: string }) => { if (event.key === 'Escape') setPicking(null); };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', onKey); };
+  }, [picking]);
   return (
     <div className="ag-home">
       <p className="ag-home-title">今天想让它做什么？</p>
@@ -174,12 +187,42 @@ function AgentHome({ kind, flows, skills, running, onTask, onFlow, onTypeset, on
       <section className="ag-home-sec">
         <h3>写作任务</h3>
         <div className="ag-task-grid">
-          {TASKS.map((task) => (
-            <button key={task.id} type="button" className="ag-task" disabled={running} onClick={() => onTask(task.prompt)} title={task.prompt}>
-              <task.icon size={15} />
-              <span><strong>{task.label}</strong><small>{task.hint}</small></span>
-            </button>
-          ))}
+          {TASKS.map((task) => {
+            const skill = boundSkill(taskSkills, task.id, skills);
+            const run = () => {
+              if (!skill) { onTask(task.prompt); return; }
+              onTask(`这次的任务是「${task.label}」。${task.replyOnly ? '结果写在回复里，不要改文章。' : ''}`, skill.id);
+            };
+            // 推荐的（名字、简介像做这件事的）排前面
+            const ordered = [...skills].sort((a, b) => Number(suggestsTask(task.id, b)) - Number(suggestsTask(task.id, a)));
+            return (
+              <div key={task.id} className={`ag-task-wrap${picking === task.id ? ' is-picking' : ''}`}>
+                <button type="button" className={`ag-task${skill ? ' is-skill' : ''}`} disabled={running} onClick={run} title={skill ? `用你的 Skill「${skill.displayName}」来做` : task.prompt}>
+                  <task.icon size={15} />
+                  <span><strong>{task.label}</strong><small>{skill ? `用 Skill：${skill.displayName}` : task.hint}</small></span>
+                </button>
+                {skills.length > 0 && (
+                  <button type="button" className="ag-task-gear" onClick={() => setPicking(picking === task.id ? null : task.id)} aria-label={`「${task.label}」用哪个 Skill`} aria-expanded={picking === task.id} title="换成你自己的 Skill">
+                    <Settings2 size={12} />
+                  </button>
+                )}
+                {picking === task.id && (
+                  <div className="ag-task-pick" role="menu" aria-label={`「${task.label}」用哪个 Skill`}>
+                    <p>「{task.label}」用：</p>
+                    <button type="button" role="menuitemradio" aria-checked={!skill} className={!skill ? 'is-on' : ''} onClick={() => { setTaskSkills(setTaskSkill(task.id, null)); setPicking(null); }}>
+                      <strong>内置提示词</strong><small>{task.hint}</small>
+                    </button>
+                    {ordered.map((item) => (
+                      <button key={item.id} type="button" role="menuitemradio" aria-checked={skill?.id === item.id} className={skill?.id === item.id ? 'is-on' : ''} onClick={() => { setTaskSkills(setTaskSkill(task.id, item.id)); setPicking(null); }}>
+                        <strong>{item.displayName}{suggestsTask(task.id, item) && <em>推荐</em>}</strong>
+                        {item.description && <small>{item.description}</small>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -669,7 +712,7 @@ export function AgentPanel({ articleId, title, getMarkdown, onReview, onClose, s
               flows={flows}
               skills={skills}
               running={running}
-              onTask={(prompt) => void send(prompt, [])}
+              onTask={(prompt, skillId) => void send(prompt, skillId ? [skillId] : [])}
               onFlow={runFlow}
               onTypeset={onTypeset}
               onIllustrate={onIllustrate}
