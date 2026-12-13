@@ -367,3 +367,14 @@ test('写作任务换成自己的 Skill：绑定、解绑；Skill 被删掉就�
   assert.ok(suggestsTask('titles', { displayName: 'wechat-title-generator', description: '' }));
   assert.ok(!suggestsTask('titles', { displayName: 'humanizer-zh', description: '让文字更自然' }));
 });
+
+test('交给 Agent 排版：同一套萝卜排版规则和排版偏好，但直接改 article.md，不要求「只返回 Markdown」', async () => {
+  const { buildAgentTypesetPrompt } = await import('../src/ai/formatter');
+  const prompt = buildAgentTypesetPrompt(undefined, '小标题少一点');
+  assert.match(prompt, /^给 article\.md 排版/);
+  assert.match(prompt, /直接改 article\.md/);
+  assert.match(prompt, /一、内容保真/);
+  assert.match(prompt, /LongImageCard/);
+  assert.doesNotMatch(prompt, /六、输出要求|只返回排版后的完整 Markdown/);
+  assert.match(prompt, /小标题少一点/);
+});

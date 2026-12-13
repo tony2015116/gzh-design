@@ -24,7 +24,7 @@ import {
   ImagePlus,
 } from 'lucide-react';
 
-import { getAITypesetMarkdown } from '../ai/formatter';
+import { buildAgentTypesetPrompt, getAITypesetMarkdown } from '../ai/formatter';
 import { WorkbenchShell } from '../components/workbench/WorkbenchShell';
 import { SettingsDialog } from './workbench/SettingsDialog';
 import { useWorkbenchSettings } from './workbench/useWorkbenchSettings';
@@ -616,6 +616,10 @@ function TypesetterView() {
     setShowFormatPreferences(true);
   };
 
+  /** AI 写作面板里点的「AI 一键排版」：排版偏好确认后交给 Agent，结果在编辑器里逐处审阅 */
+  const [typesetByAgent, setTypesetByAgent] = useState(false);
+  const [agentPrompt, setAgentPrompt] = useState<{ text: string; label: string; nonce: number } | null>(null);
+  const clearAgentPrompt = useCallback(() => setAgentPrompt(null), []);
   const runAITypeset = async () => {
     setShowFormatPreferences(false);
     // 没点「整理成选项」也照样整理一遍：能识别的并入选项，其余作为补充要求
@@ -628,6 +632,13 @@ function TypesetterView() {
       localStorage.setItem(FORMAT_PREFERENCES_STORAGE_KEY, JSON.stringify(preferences));
       localStorage.setItem(FORMAT_CUSTOM_NOTE_STORAGE_KEY, customNote);
     } catch { /* 偏好只是便利功能，存不下不影响本次排版 */ }
+
+    if (typesetByAgent) {
+      setTypesetByAgent(false);
+      setShowAgent(true);
+      setAgentPrompt({ text: buildAgentTypesetPrompt(preferences, customNote), label: 'AI 一键排版（按我的排版偏好）', nonce: Date.now() });
+      return;
+    }
 
     setIsTypesetting(true);
     const original = markdown;
@@ -1233,8 +1244,9 @@ function TypesetterView() {
           title={library.title}
           getMarkdown={() => latestMarkdown.current}
           onReview={(_before, after, done) => startAgentReview(after, done)}
-          onTypeset={() => void handleAITypeset()}
-          onIllustrate={() => void illustration.requestPlan()}
+          onTypeset={() => { setTypesetByAgent(true); setShowFormatPreferences(true); }}
+          promptRequest={agentPrompt}
+          onPromptTaken={clearAgentPrompt}
           onClose={() => setShowAgent(false)}
           skills={agentSkills}
           getProfile={() => loadProfile().content}
@@ -1380,7 +1392,7 @@ function TypesetterView() {
           customNote={formatCustomNote}
           onCustomNoteChange={setFormatCustomNote}
           onConfirm={() => void runAITypeset()}
-          onClose={() => setShowFormatPreferences(false)}
+          onClose={() => { setShowFormatPreferences(false); setTypesetByAgent(false); }}
         />
       )}
       {showWriterProfile && (
