@@ -155,7 +155,7 @@ interface SchemeCardProps {
 
 function SchemeCard({ scheme, selected, editing, onApply, children }: SchemeCardProps) {
   return (
-    <div className="scheme-slot">
+    <div className={`scheme-slot${children ? ' has-acts' : ''}`}>
       <button
         type="button"
         role="radio"
@@ -174,6 +174,7 @@ function SchemeCard({ scheme, selected, editing, onApply, children }: SchemeCard
         )}
         <span className="scheme-card-name">{scheme.name}</span>
       </button>
+      {/* 按钮放在卡片底部专门留出的一行里，不压住缩略图和名称 */}
       {children && <div className="scheme-acts">{children}</div>}
     </div>
   );
@@ -388,7 +389,7 @@ export function StyleSchemeControl({
                           title="复制并编辑（精选方案不能直接改，会复制一份到「我的方案」）"
                           onClick={() => { onEditFeatured(scheme); setTab('mine'); }}
                         >
-                          <Pencil size={9} />
+                          <Pencil size={11} />
                         </button>
                       </SchemeCard>
                     ))}
@@ -405,11 +406,11 @@ export function StyleSchemeControl({
                     editing={scheme.id === editingSchemeId}
                     onApply={onApply}
                   >
-                    <button type="button" className="scheme-act" onClick={() => onMove(scheme.id, -1)} disabled={index === 0} aria-label={`前移方案 ${scheme.name}`} title="前移"><ChevronLeft size={10} /></button>
-                    <button type="button" className="scheme-act" onClick={() => onMove(scheme.id, 1)} disabled={index === customSchemes.length - 1} aria-label={`后移方案 ${scheme.name}`} title="后移"><ChevronRight size={10} /></button>
-                    <button type="button" className="scheme-act" onClick={() => onEdit(scheme)} aria-label={`编辑方案 ${scheme.name}`} title="编辑"><Pencil size={9} /></button>
-                    <button type="button" className="scheme-act" onClick={() => onDuplicate(scheme)} aria-label={`复制方案 ${scheme.name}`} title="复制"><Copy size={9} /></button>
-                    <button type="button" className="scheme-act danger" onClick={() => setPendingDeleteId(scheme.id)} aria-label={`删除方案 ${scheme.name}`} title="删除"><Trash2 size={9} /></button>
+                    <button type="button" className="scheme-act is-move" onClick={() => onMove(scheme.id, -1)} disabled={index === 0} aria-label={`前移方案 ${scheme.name}`} title="前移"><ChevronLeft size={12} /></button>
+                    <button type="button" className="scheme-act is-move" onClick={() => onMove(scheme.id, 1)} disabled={index === customSchemes.length - 1} aria-label={`后移方案 ${scheme.name}`} title="后移"><ChevronRight size={12} /></button>
+                    <button type="button" className="scheme-act" onClick={() => onEdit(scheme)} aria-label={`编辑方案 ${scheme.name}`} title="编辑"><Pencil size={11} /></button>
+                    <button type="button" className="scheme-act" onClick={() => onDuplicate(scheme)} aria-label={`复制方案 ${scheme.name}`} title="复制"><Copy size={11} /></button>
+                    <button type="button" className="scheme-act danger" onClick={() => setPendingDeleteId(scheme.id)} aria-label={`删除方案 ${scheme.name}`} title="删除"><Trash2 size={11} /></button>
                   </SchemeCard>
                 ))}
               </div>
