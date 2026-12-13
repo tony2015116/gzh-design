@@ -28,6 +28,10 @@ export interface AgentRunRequest {
   effort?: string;
   /** 作者的 Skill（.claude/skills/…）和文风（writer-profile.md），每轮重放 */
   files?: AgentFile[];
+  /** 允许运行命令（Skill 里的脚本要用）；默认允许 */
+  allowCommands?: boolean;
+  /** Skill 的完整文件夹（脚本、模板……），每轮复制进 .claude/skills/<dir>/ */
+  skillFolders?: Array<{ id: string; dir: string; source?: string }>;
 }
 
 export interface AgentFile {

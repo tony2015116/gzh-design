@@ -20,6 +20,8 @@ export interface AgentSkill {
   displayName: string;
   description: string;
   output: SkillOutputMode;
+  /** 从本机文件夹导入的：原文件夹（还没另存完整文件夹时从这里复制脚本） */
+  sourceDir?: string;
 }
 
 /** 生成工作目录内容需要的 Skill 信息（来自 skills/registry 的 SkillEntry） */
@@ -31,6 +33,8 @@ export interface SkillSource {
   body: string;
   output: SkillOutputMode;
   references: SkillReference[];
+  /** 来源：local:<文件夹> / GitHub 链接 / 空 */
+  origin?: string;
 }
 
 /**
@@ -75,7 +79,8 @@ export function buildExtras(sources: SkillSource[], profileContent: string | nul
       const rel = safeReferencePath(reference.path);
       if (rel && rel !== 'SKILL.md') files.push({ path: `.claude/skills/${dir}/${rel}`, content: reference.text });
     }
-    skills.push({ id: source.id, dir, displayName: source.displayName, description: source.description, output: source.output });
+    const sourceDir = source.origin?.startsWith('local:') ? source.origin.slice('local:'.length) : undefined;
+    skills.push({ id: source.id, dir, displayName: source.displayName, description: source.description, output: source.output, ...(sourceDir ? { sourceDir } : {}) });
   }
   if (profileContent !== null) files.push({ path: PROFILE_FILE, content: profileContent });
   return { files, skills, profile: profileContent !== null };
@@ -83,14 +88,11 @@ export function buildExtras(sources: SkillSource[], profileContent: string | nul
 
 function skillsSection(skills: AgentSkill[]): string {
   if (!skills.length) return '';
-  const lines = skills.map((skill) => {
-    const how = skill.output === 'rewrite' ? '结果：直接改 article.md' : '结果：写在回复里，不改 article.md';
-    return `- 「${skill.displayName}」—— \`.claude/skills/${skill.dir}/SKILL.md\`：${skill.description}（${how}）`;
-  });
+  const lines = skills.map((skill) => `- 「${skill.displayName}」—— \`.claude/skills/${skill.dir}/SKILL.md\`：${skill.description}`);
   return `
 ## 作者的 Skill
 
-作者在萝卜里装了下面这些 Skill。作者点名要用哪个，就先读它的 SKILL.md（和同目录下的参考资料），严格按说明做；没点名时你也可以在合适的时候用。
+作者在萝卜里装了下面这些 Skill。作者点名要用哪个，就先读它的 SKILL.md，按说明做；同一个文件夹里的参考资料和脚本都可以用（能运行命令时就照 Skill 的说明运行脚本）。没点名时你也可以在合适的时候用。
 
 ${lines.join('\n')}
 `;
@@ -113,7 +115,7 @@ export function buildGuide(extras: Pick<AgentExtras, 'skills' | 'profile'>): str
   return `# 你在帮作者改一篇公众号文章
 
 - 文章就是这个目录里的 \`article.md\`。要改正文，就直接改这个文件并保存；作者那边的「萝卜排版」编辑器会在你结束后读回它。
-- 只改 ${editable}。不要新建别的文件，不要改 CLAUDE.md / AGENTS.md 和 .claude/ 里的东西。
+- 只改 ${editable}。不要改 CLAUDE.md / AGENTS.md 和 .claude/ 里的东西；运行 Skill 脚本需要的临时文件放进 \`tmp/\` 文件夹，别的地方不要新建文件。
 - 作者只是问问题、要建议或要标题时，在回复里回答就行，不要动文件。
 - 保留作者的观点、事实和数据，不要编造来源、引语或数字。
 - 文章用的是「萝卜排版」的 Markdown 扩展语法（见文末）。改动时沿用文中已有的写法；没列出的写法渲染器不认识，不要用。
@@ -146,10 +148,19 @@ export function withContext(prompt: string, title: string): string {
 }
 
 /** 点了某个 Skill 时发出去的话 */
-export function skillPrompt(skill: AgentSkill, extra: string): string {
-  const how = skill.output === 'rewrite'
-    ? '按 Skill 的要求直接改 article.md，改完用一两句话说明改了什么。'
-    : '把 Skill 要的结果写在回复里，不要改 article.md。';
+/** 按顺序用几个 Skill：一个接一个，后一个在前一个的结果上继续 */
+export function skillsPrompt(skills: AgentSkill[], extra: string): string {
+  if (skills.length === 1) return skillPrompt(skills[0], extra);
   const note = extra.trim() ? `\n\n另外：${extra.trim()}` : '';
-  return `请用 Skill「${skill.displayName}」处理这篇文章：先读 .claude/skills/${skill.dir}/SKILL.md 和它的参考资料，严格照做。${how}${note}`;
+  const steps = skills.map((skill, index) => `${index + 1}. 「${skill.displayName}」—— .claude/skills/${skill.dir}/SKILL.md`).join('\n');
+  return `请按顺序用下面 ${skills.length} 个 Skill 处理这篇文章，一个做完再做下一个，后一个在前一个的结果上继续：
+
+${steps}
+
+每一步先读那个 Skill 的 SKILL.md，按它的说明做；它的参考资料、脚本都在同一个文件夹里，需要就用。要改文章的步骤直接改 article.md（作者最后会在编辑器里逐处看改动、决定采用哪些）；产出报告、建议、标题之类的步骤，把结果写在回复里，不要动 article.md。全部做完后，按步骤分别用一两句话说明各做了什么。${note}`;
+}
+
+export function skillPrompt(skill: AgentSkill, extra: string): string {
+  const note = extra.trim() ? `\n\n另外：${extra.trim()}` : '';
+  return `请用 Skill「${skill.displayName}」处理这篇文章：先读 .claude/skills/${skill.dir}/SKILL.md，按它的说明做；它提到的参考资料、脚本都在同一个文件夹里，需要就用。按 Skill 的目的决定怎么交付：要改文章（润色、改写、精简、排版）就直接改 article.md，作者会先看改前改后的对比再决定采用；要产出别的东西（标题、摘要、检查报告）就写在回复里，不要动 article.md。完成后用一两句话说明你做了什么。${note}`;
 }

@@ -61,7 +61,7 @@ test('local skills: imported with their folder as origin, and update re-reads th
   store.clear();
   const dir = 'C:/Users/t/.agents/skills/humanizer';
   const [item] = parseLocalSkills([raw(dir, 'humanizer', { references: [{ path: 'rules.md', text: '规则一' }] })]);
-  const [entry] = importLocalSkills([item]);
+  const [entry] = await importLocalSkills([item], null);
   assert.equal(entry.origin, localOrigin(dir));
   assert.ok(isLocalOrigin(entry.origin));
   assert.equal(entry.references[0].text, '规则一');
@@ -97,4 +97,30 @@ test('Magpie: remembers your own API before switching and the last model list', 
   cacheMagpieModels([{ id: 'minimax-cn/MiniMax-M4', group: false }, { id: 'group/fast', group: true }]);
   cacheMagpieModels([]);
   assert.deepEqual(loadCachedMagpieModels().map((m) => m.id), ['group/fast', 'minimax-cn/MiniMax-M4']);
+});
+
+test('local skills: the whole folder (with scripts) is saved for the Agent', async () => {
+  store.clear();
+  const dir = 'C:/Users/t/.config/magpie/library/skills/mp-draft-push';
+  const [item] = parseLocalSkills([raw(dir, 'mp-draft-push', { hasScripts: true })]);
+  const copied: Array<[string, string]> = [];
+  const bridge: LocalSkillBridge = {
+    defaultDirs: async () => ({ ok: true, data: [] }),
+    pickDir: async () => ({ ok: true, data: null }),
+    scan: async () => ({ ok: true, data: [] }),
+    filesFromDir: async (id, src) => { copied.push([id, src]); return { ok: true, data: undefined }; },
+  };
+  const [entry] = await importLocalSkills([item], bridge);
+  assert.deepEqual(copied, [[entry.id, dir]]);
+});
+
+test('Agent 改完的检查：删减只提醒不标红；清空才标红', async () => {
+  const { analyzeAgentEdit } = await import('../src/ai/aiOutputCheck');
+  const before = '# 标题\n\n## 一\n\n很长的一段正文，很长的一段正文，很长的一段正文。\n\n## 二\n\n![图](https://x/a.png)\n';
+  const trimmed = analyzeAgentEdit(before, '# 标题\n\n短。\n');
+  assert.ok(trimmed.warnings.length >= 1);
+  assert.ok(trimmed.warnings.every((warning) => warning.level === 'warning'));
+  assert.equal(trimmed.cleaned, '# 标题\n\n短。\n', '结果就是文件本身');
+  assert.equal(analyzeAgentEdit(before, '  ').warnings[0].level, 'danger');
+  assert.deepEqual(analyzeAgentEdit(before, before.replace('很长', '更长')).warnings, []);
 });

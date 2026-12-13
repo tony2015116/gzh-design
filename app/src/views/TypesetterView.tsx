@@ -4,6 +4,7 @@ import type { ChangeEvent } from 'react';
 import {
   BookUser,
   ChevronDown,
+  ChevronUp,
   FolderOpen,
   Images,
   Globe,
@@ -41,7 +42,7 @@ import { CommandPalette } from '../features/commands/CommandPalette';
 import type { Command } from '../features/commands/commands';
 import { shortcutHint, useShortcuts } from '../features/commands/shortcuts';
 import { STYLE_SCHEMES } from '../core/styleScheme';
-import { analyzeAiTypesetOutput } from '../ai/aiOutputCheck';
+import { analyzeAgentEdit, analyzeAiTypesetOutput } from '../ai/aiOutputCheck';
 import type { AiOutputAnalysis } from '../ai/aiOutputCheck';
 import { AiResultReviewModal } from '../components/ui/AiResultReviewModal';
 import { FormatPreferenceModal } from '../components/ui/FormatPreferenceModal';
@@ -90,7 +91,8 @@ import { SkillCenterModal } from '../components/ui/SkillCenterModal';
 import { SkillResultModal } from '../components/ui/SkillResultModal';
 import { importGithubSkills, updateGithubSkill } from '../skills/githubSkill';
 import { importLocalSkills, isLocalOrigin, updateLocalSkill } from '../skills/localSkill';
-import { getSkillSource, importSkillFile, removeImportedSkill, saveSkillDraft, setImportedSkillOutput } from '../skills/registry';
+import { getSkillSource, importSkillFile, removeImportedSkill, saveSkillDraft } from '../skills/registry';
+import { removeSkillFiles } from '../skills/skillFiles';
 import { markdownFileName } from '../features/library/libraryModel';
 import { ImageExportPanel } from '../components/ui/ImageExportPanel';
 import { ToastStack } from '../components/ui/ToastStack';
@@ -176,8 +178,13 @@ function TypesetterView() {
     analysis: AiOutputAnalysis;
     /** 结果来源，用于标题、撤销记录和提示；缺省为 AI 排版 */
     label?: string;
+    /** 采用 / 放弃之后告诉发起方（Agent 面板） */
+    done?: (accepted: boolean) => void;
   } | null>(null);
   const [showSkillCenter, setShowSkillCenter] = useState<false | 'list' | 'create'>(false);
+  /** 在编辑器里逐处审阅 Agent 的改动：original 是改之前的正文 */
+  const [agentReview, setAgentReview] = useState<{ original: string; warnings: string[]; done: (accepted: boolean) => void } | null>(null);
+  const [reviewLeft, setReviewLeft] = useState(0);
   const [showWriterProfile, setShowWriterProfile] = useState(false);
   const [isTypesetting, setIsTypesetting] = useState(false);
   const [showFormatPreferences, setShowFormatPreferences] = useState(false);
@@ -427,10 +434,11 @@ function TypesetterView() {
     body: entry.skill.body,
     output: entry.output,
     references: entry.references,
+    origin: entry.origin,
   }));
-  /** 桌面版没配 API 时，Skill 交给 Agent（本机的 Claude Code / Codex）去跑 */
+  /** 桌面版的 Skill 一律交给 Agent（本机的 Claude Code / Codex）去跑：脚本、资料都能用，改文章也先看对比；网页版没有 Agent，才用个人 API */
   const runSkillEntry = (entry: (typeof skillRunner.skills)[number]) => {
-    if (!apiKey.trim() && getAgentBridge()) {
+    if (getAgentBridge()) {
       if (!showAgent && studio) closeStudio();
       setShowAgent(true);
       setAgentSkillRequest({ id: entry.id, nonce: Date.now() });
@@ -442,8 +450,8 @@ function TypesetterView() {
     ? skillRunner.skills.map((entry) => ({
       key: `skill-${entry.id}`,
       label: skillRunner.runningId === entry.id ? `${entry.skill.displayName}（运行中…）` : entry.skill.displayName,
-      hint: `${entry.output === 'rewrite' ? '改写全文' : '生成内容'}${entry.skill.description && entry.skill.description !== entry.skill.displayName ? ` · ${entry.skill.description}` : ''}`,
-      icon: <Puzzle className={`mr-2.5 h-4 w-4 ${entry.output === 'rewrite' ? 'text-amber-500' : 'text-sky-500'} ${skillRunner.runningId === entry.id ? 'animate-pulse' : ''}`} />,
+      hint: entry.skill.description && entry.skill.description !== entry.skill.displayName ? entry.skill.description : '',
+      icon: <Puzzle className={`mr-2.5 h-4 w-4 text-emerald-600 ${skillRunner.runningId === entry.id ? 'animate-pulse' : ''}`} />,
       disabled: skillRunner.runningId !== null,
       onSelect: () => runSkillEntry(entry),
     }))
@@ -631,12 +639,56 @@ function TypesetterView() {
     }
   };
 
+  /**
+   * Agent 改好了：编辑器里直接显示改动（删的标红、加的标绿），逐处「采用 / 撤回」，或者全部采用 / 全部放弃。
+   * 一开始就存好撤销快照（改之前的正文），预览显示改后的效果。
+   */
+  const finishAgentReview = (how: 'keep' | 'discard') => {
+    const current = agentReview;
+    if (!current) return;
+    setAgentReview(null);
+    if (how === 'discard') {
+      setMarkdown(current.original);
+      current.done(false);
+      return;
+    }
+    const final = latestMarkdown.current;
+    if (final === current.original) {
+      current.done(false);
+      return;
+    }
+    // 和采用 AI 结果一样：发布前作者再改的地方，会被文风学走
+    setLearningBaseline(final, 'Agent 改写');
+    current.done(true);
+  };
+  // 换了文章：审阅中的改动按现在的样子留在原文章里（文章库已经存好了），审阅收起
+  const reviewArticleId = library.current?.id;
+  const reviewRef = useRef(agentReview);
+  reviewRef.current = agentReview;
+  useEffect(() => {
+    const open = reviewRef.current;
+    if (!open) return;
+    setAgentReview(null);
+    open.done(true);
+  }, [reviewArticleId]);
+  const startAgentReview = (after: string, done: (accepted: boolean) => void) => {
+    // 上一轮还没审完：按现在的样子收下
+    if (agentReview) finishAgentReview('keep');
+    const original = latestMarkdown.current;
+    if (original === after) { done(false); return; }
+    if (studio) closeStudio();
+    replaceMarkdownWithUndo(after, 'Agent 改写');
+    setReviewLeft(0);
+    setAgentReview({ original, warnings: analyzeAgentEdit(original, after).warnings.map((warning) => warning.message), done });
+  };
+
   const handleAcceptAiResult = () => {
     if (!pendingAiResult) return;
     const label = pendingAiResult.label || 'AI 排版';
     replaceMarkdownWithUndo(pendingAiResult.analysis.cleaned, label);
     // 记下 AI 给出的版本；发布前作者若再改动，就从这些改动里学习偏好
     setLearningBaseline(pendingAiResult.analysis.cleaned, label);
+    pendingAiResult.done?.(true);
     setPendingAiResult(null);
     pushToast('success', `${label}结果已采用`, '如需恢复原文，按 Ctrl+K 搜「撤销」可以恢复。');
   };
@@ -891,11 +943,35 @@ function TypesetterView() {
             onLineNumbersChange={(value) => setLineNumberPref(value ? 'on' : 'off')}
           />
           <div className="wb-editor-body">
+            {agentReview && (
+              <div className="wb-review" role="region" aria-label="审阅 Agent 的改动">
+                <div className="wb-review-main">
+                  <span className="wb-review-dot" aria-hidden="true" />
+                  <span className="wb-review-text">
+                    <strong>Agent 改了 {reviewLeft > 0 ? <b>{reviewLeft}</b> : ''} 处，逐处「采用 / 撤回」</strong>
+                    <span className="wb-review-hint">红色删掉、绿色新加；预览是改后的样子</span>
+                  </span>
+                  <span className="wb-review-acts">
+                    <button type="button" className="wb-review-nav" onClick={() => editorRef.current?.prevChange()} title="上一处" aria-label="上一处改动"><ChevronUp size={14} /></button>
+                    <button type="button" className="wb-review-nav" onClick={() => editorRef.current?.nextChange()} title="下一处" aria-label="下一处改动"><ChevronDown size={14} /></button>
+                    <button type="button" className="wb-review-btn" onClick={() => finishAgentReview('discard')}>全部放弃</button>
+                    <button type="button" className="wb-review-btn is-primary" onClick={() => finishAgentReview('keep')}>全部采用</button>
+                  </span>
+                </div>
+                {agentReview.warnings.length > 0 && <p className="wb-review-warn">{agentReview.warnings.join(' ')}</p>}
+              </div>
+            )}
             <Editor
               value={markdown}
               onChange={setMarkdown}
               ref={editorRef}
               showLineNumbers={showLineNumbers}
+              reviewOriginal={agentReview?.original ?? null}
+              onReviewLeft={(left) => {
+                setReviewLeft(left);
+                // 每一处都决定了：审阅结束
+                if (left === 0 && agentReview) finishAgentReview('keep');
+              }}
               onScroll={handleEditorScroll}
               onUploadError={(name, reason) => pushToast('error', `「${name}」没有传到 PicGo 图床`, reason)}
             />
@@ -1086,11 +1162,7 @@ function TypesetterView() {
           articleId={library.current.id}
           title={library.title}
           getMarkdown={() => latestMarkdown.current}
-          onApply={(next) => {
-            replaceMarkdownWithUndo(next, 'Agent 改写');
-            // 和采用 AI 结果一样：发布前作者再改的地方，会被文风学走
-            setLearningBaseline(next, 'Agent 改写');
-          }}
+          onReview={(_before, after, done) => startAgentReview(after, done)}
           onClose={() => setShowAgent(false)}
           skills={agentSkills}
           getProfile={() => loadProfile().content}
@@ -1259,7 +1331,7 @@ function TypesetterView() {
             return entries.length;
           }}
           onImportLocal={async (items) => {
-            const entries = importLocalSkills(items);
+            const entries = await importLocalSkills(items);
             skillRunner.refresh();
             pushToast('success', `已从本机导入 ${entries.length} 个 Skill`, entries.map((entry) => `「${entry.skill.displayName}」`).join(''));
             return entries.length;
@@ -1271,10 +1343,7 @@ function TypesetterView() {
           }}
           onRemove={(entry) => {
             removeImportedSkill(entry.id);
-            skillRunner.refresh();
-          }}
-          onSetOutput={(entry, output) => {
-            setImportedSkillOutput(entry.id, output);
+            void removeSkillFiles(entry.id);
             skillRunner.refresh();
           }}
           onClose={() => setShowSkillCenter(false)}
@@ -1314,8 +1383,9 @@ function TypesetterView() {
           )}
           onAccept={handleAcceptAiResult}
           onDiscard={() => {
+            pendingAiResult.done?.(false);
             setPendingAiResult(null);
-            pushToast('info', '已放弃 AI 排版结果', '正文保持不变。');
+            pushToast('info', `已放弃${pendingAiResult.label === 'Agent 改写' ? ' Agent 的改动' : ' AI 排版结果'}`, '正文保持不变。');
           }}
         />
       )}

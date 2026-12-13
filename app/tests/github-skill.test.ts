@@ -137,3 +137,23 @@ test('GitHub 匿名额度用完时改走 jsDelivr：列文件、读文件都不�
   assert.equal((await findGithubSkills('acme/skills', cdnOnly.fetcher)).length, 3);
   assert.ok(cdnOnly.calls.some((url) => url.startsWith('https://cdn.jsdelivr.net/gh/acme/skills@main/')));
 });
+
+test('桌面版从 GitHub 导入：整个 Skill 文件夹（含脚本）一起下载保存，不含别的 Skill 和隐藏文件', async () => {
+  const github = fakeGithub({ ...REPO, 'skills/title/.DS_Store': 'x', 'skills/title/assets/logo.png': 'PNG' });
+  const found = await findGithubSkills('acme/skills', github.fetcher);
+  const title = found.find((item) => item.skill.name === 'title-writer')!;
+  assert.deepEqual(title.allFiles.map((file) => file.path).sort(), [
+    'skills/title/LICENSE.txt', 'skills/title/SKILL.md', 'skills/title/assets/logo.png', 'skills/title/references/examples.md', 'skills/title/script.py',
+  ]);
+  const summary = found.find((item) => item.skill.name === 'summary')!;
+  assert.deepEqual(summary.allFiles.map((file) => file.path), ['skills/summary/SKILL.md'], '更深一层的 nested 是另一个 Skill');
+
+  const stored: Array<{ id: string; paths: string[]; script: string }> = [];
+  await importGithubSkills([title], github.fetcher, async (id, files) => {
+    stored.push({ id, paths: files.map((file) => file.path).sort(), script: new TextDecoder().decode(files.find((file) => file.path === 'script.py')!.data) });
+  });
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].id, 'imported:title-writer');
+  assert.deepEqual(stored[0].paths, ['LICENSE.txt', 'SKILL.md', 'assets/logo.png', 'references/examples.md', 'script.py']);
+  assert.equal(stored[0].script, 'print(1)');
+});

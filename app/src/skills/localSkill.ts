@@ -5,11 +5,13 @@
  * 另外常见的还有 ~/.claude/skills、~/.codex/skills。桌面端扫描这些文件夹（src-tauri/src/skills.rs），
  * 读出 SKILL.md 和同文件夹的文字资料；这里解析、导入，并记下来源以便以后「更新」。
  *
- * 萝卜只用文字：Skill 附带的脚本不读也不跑，带脚本的在列表里标出来。
+ * 导入时 SKILL.md 和文字资料存进 Skill 列表，整个文件夹（含脚本）另存一份（skillFiles.ts），
+ * Agent 运行时连脚本一起用。
  */
 import { parseSkillMarkdown, type ParsedSkill, type SkillReference } from './skillFormat';
 import { TEXT_EXTENSIONS } from './skillZip';
 import { saveImportedSkill, type SkillEntry } from './registry';
+import { storeSkillFolder } from './skillFiles';
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -26,6 +28,10 @@ export interface LocalSkillBridge {
   defaultDirs(): Promise<Result<string[]>>;
   pickDir(): Promise<Result<string | null>>;
   scan(dirs: string[]): Promise<Result<RawLocalSkill[]>>;
+  /** 完整的 Skill 文件夹（src-tauri/src/skill_files.rs） */
+  filesFromDir?(id: string, src: string): Promise<Result<void>>;
+  putFiles?(id: string, files: Array<{ path: string; data: number[] }>): Promise<Result<void>>;
+  removeFiles?(id: string): Promise<Result<void>>;
 }
 
 export interface LocalSkill extends RawLocalSkill {
@@ -76,8 +82,15 @@ export async function findLocalSkills(dirs: string[], bridge = getLocalSkillBrid
   return parseLocalSkills(await unwrap(bridge.scan(dirs)));
 }
 
-export function importLocalSkills(items: LocalSkill[]): SkillEntry[] {
-  return items.map((item) => saveImportedSkill(item.source, item.references, folderName(item.dir), localOrigin(item.dir)));
+/** 导入选中的几个：文字部分进 Skill 列表，整个文件夹（含脚本）另存一份给 Agent 用 */
+export async function importLocalSkills(items: LocalSkill[], bridge = getLocalSkillBridge()): Promise<SkillEntry[]> {
+  const entries: SkillEntry[] = [];
+  for (const item of items) {
+    const entry = saveImportedSkill(item.source, item.references, folderName(item.dir), localOrigin(item.dir));
+    await storeSkillFolder(entry.id, item.dir, bridge);
+    entries.push(entry);
+  }
+  return entries;
 }
 
 /** 按记下的本机文件夹重新读一遍 */
@@ -87,5 +100,5 @@ export async function updateLocalSkill(entry: Pick<SkillEntry, 'origin' | 'skill
   const found = await findLocalSkills([dir], bridge);
   const match = found.find((item) => item.skill.name === entry.skill.name) ?? (found.length === 1 ? found[0] : undefined);
   if (!match) throw new Error(`原来的文件夹里找不到这个 Skill 了：${dir}`);
-  return importLocalSkills([match])[0];
+  return (await importLocalSkills([match], bridge))[0];
 }

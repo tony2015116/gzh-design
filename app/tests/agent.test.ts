@@ -110,8 +110,8 @@ test('Skill 和文风放进工作目录：目录名合法且不重名，参考�
   assert.match(skillMd, /^---\nname: skill\ndescription: "「标题生成器」拟 5 个标题"\n---\n\n按下面规则拟标题/);
 
   const guide = buildGuide(extras);
-  assert.match(guide, /「标题生成器」—— `\.claude\/skills\/skill\/SKILL\.md`.*写在回复里/);
-  assert.match(guide, /「润色」.*直接改 article\.md/);
+  assert.match(guide, /「标题生成器」—— `\.claude\/skills\/skill\/SKILL\.md`/);
+  assert.match(guide, /参考资料和脚本都可以用/);
   assert.match(guide, /writer-profile\.md` 是作者长期的写作偏好/);
   assert.match(guide, /只改 `article\.md`（以及下面说的 `writer-profile\.md`）/);
 
@@ -119,8 +119,10 @@ test('Skill 和文风放进工作目录：目录名合法且不重名，参考�
   assert.equal(off.files.length, 0);
   assert.doesNotMatch(buildGuide(off), /writer-profile|作者的 Skill/, '没 Skill、档案关掉时不提');
 
-  assert.match(skillPrompt(extras.skills[0], ''), /不要改 article\.md/);
-  assert.match(skillPrompt(extras.skills[1], '语气轻松点'), /直接改 article\.md[\s\S]*另外：语气轻松点$/);
+  // 不再按「改写全文 / 生成内容」区分：由 Agent 按 Skill 的目的决定改文章还是写在回复里
+  assert.equal(skillPrompt(extras.skills[0], '').includes('直接改 article.md'), true);
+  assert.match(skillPrompt(extras.skills[0], ''), /写在回复里，不要动 article\.md/);
+  assert.match(skillPrompt(extras.skills[1], '语气轻松点'), /另外：语气轻松点$/);
 });
 
 test('agent 新加的网络图片和 Base64 图片才转存：原有的、公众号图床上的都不动', async () => {
@@ -265,4 +267,44 @@ test('草稿缓存写满：删掉旧草稿、做记号，下次启动以文章�
   full = false;
   assert.ok(saveDraft('新正文'));
   assert.ok(isDraftFresh(), '写进去之后又可信了');
+});
+
+test('改文流程：存多套、同名覆盖、只有一套默认，删掉的 Skill 跳过', async () => {
+  const store = new Map<string, string>();
+  Object.assign(globalThis, {
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+      removeItem: (key: string) => { store.delete(key); },
+    },
+  });
+  const { addFlow, loadFlows, removeFlow, toggleDefaultFlow, defaultFlowSkills } = await import('../src/features/agent/skillFlows');
+  assert.throws(() => addFlow('  ', ['a']), /名字/);
+  assert.throws(() => addFlow('空的', []), /选几个/);
+  addFlow('公众号定稿', ['write', 'humanizer', 'check']);
+  addFlow('只去 AI 味', ['humanizer']);
+  const flows = addFlow('公众号定稿', ['humanizer', 'check']);
+  assert.equal(flows.length, 2, '同名覆盖');
+  assert.deepEqual(flows[0].skillIds, ['humanizer', 'check']);
+  assert.deepEqual(defaultFlowSkills(['humanizer', 'check']), [], '还没有默认');
+  toggleDefaultFlow(flows[0].id);
+  toggleDefaultFlow(flows[1].id);
+  assert.deepEqual(loadFlows().map((flow) => Boolean(flow.isDefault)), [false, true], '只有一套默认');
+  toggleDefaultFlow(flows[0].id);
+  assert.deepEqual(defaultFlowSkills(['check']), ['check'], '删掉的 Skill 跳过');
+  toggleDefaultFlow(flows[0].id);
+  assert.deepEqual(defaultFlowSkills(['humanizer', 'check']), [], '再点一次取消默认');
+  assert.equal(removeFlow(flows[1].id).length, 1);
+});
+
+test('几个 Skill 按顺序用：提示里写清顺序和各自的位置；只有一个时和原来一样', async () => {
+  const { skillsPrompt, skillPrompt } = await import('../src/features/agent/agentGuide');
+  const a = { id: 'a', dir: 'writer', displayName: '改写', description: '', output: 'panel' as const };
+  const b = { id: 'b', dir: 'humanizer-zh', displayName: '去 AI 味', description: '', output: 'panel' as const };
+  const prompt = skillsPrompt([a, b], '语气轻松点');
+  assert.match(prompt, /按顺序用下面 2 个 Skill/);
+  assert.match(prompt, /1\. 「改写」—— \.claude\/skills\/writer\/SKILL\.md\n2\. 「去 AI 味」—— \.claude\/skills\/humanizer-zh\/SKILL\.md/);
+  assert.match(prompt, /后一个在前一个的结果上继续/);
+  assert.match(prompt, /另外：语气轻松点$/);
+  assert.equal(skillsPrompt([a], 'x'), skillPrompt(a, 'x'));
 });

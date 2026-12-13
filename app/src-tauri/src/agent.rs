@@ -304,6 +304,8 @@ pub struct RunOpts {
     pub effort: Option<String>,
     /// codex 自己配置里的 MCP 服务器：在萝卜里一律停用
     pub codex_mcp_off: Vec<String>,
+    /// 允许运行命令（Skill 里的脚本要用）：Claude Code 放开 Bash，Codex 的沙箱放开网络
+    pub allow_commands: bool,
 }
 
 impl RunOpts {
@@ -321,7 +323,7 @@ impl RunOpts {
                 return Err(format!("{kind} 不支持这个思考程度：{e}"));
             }
         }
-        Ok(Self { model, effort, codex_mcp_off: Vec::new() })
+        Ok(Self { model, effort, codex_mcp_off: Vec::new(), allow_commands: false })
     }
 }
 
@@ -429,11 +431,12 @@ fn build_args(kind: &str, dir: &str, resume: Option<&str>, opts: &RunOpts) -> Ve
             s("--verbose"),
             // 逐字输出，面板上能看到它边想边说
             s("--include-partial-messages"),
-            // 自动接受工作目录里的文件改动；不在名单里的工具（比如 Bash）在 -p 下会被直接拒绝
+            // 自动接受工作目录里的文件改动；不在名单里的工具在 -p 下会被直接拒绝。
+            // Bash 只在作者允许运行命令时给（Skill 里的脚本要用）
             s("--permission-mode"),
             s("acceptEdits"),
             s("--allowedTools"),
-            s("Read,Edit,MultiEdit,Write,Glob,Grep,TodoWrite,WebSearch,WebFetch"),
+            if opts.allow_commands { s("Read,Edit,MultiEdit,Write,Glob,Grep,TodoWrite,WebSearch,WebFetch,Bash") } else { s("Read,Edit,MultiEdit,Write,Glob,Grep,TodoWrite,WebSearch,WebFetch") },
             // 不加载任何 MCP 服务器（用户级、项目级都不要）
             s("--strict-mcp-config"),
         ];
@@ -469,6 +472,11 @@ fn build_args(kind: &str, dir: &str, resume: Option<&str>, opts: &RunOpts) -> Ve
         if let Some(e) = &opts.effort {
             args.push(s("-c"));
             args.push(format!("model_reasoning_effort={e}"));
+        }
+        // workspace-write 沙箱本来就能在工作目录里跑命令；允许运行命令时再放开网络（脚本可能要联网）
+        if opts.allow_commands {
+            args.push(s("-c"));
+            args.push(s("sandbox_workspace_write.network_access=true"));
         }
         for name in &opts.codex_mcp_off {
             args.push(s("-c"));
@@ -570,6 +578,12 @@ pub struct RunRequest {
     /// 作者的 Skill（.claude/skills/…）和写作档案（writer-profile.md）
     #[serde(default)]
     files: Vec<ExtraFile>,
+    /// 允许 Agent 运行命令（Skill 里的脚本）
+    #[serde(default)]
+    allow_commands: bool,
+    /// Skill 的完整文件夹（脚本、模板……），复制进 .claude/skills/
+    #[serde(default)]
+    skill_folders: Vec<crate::skill_files::SkillFolder>,
 }
 
 #[derive(Serialize)]
@@ -581,7 +595,7 @@ pub struct RunStarted {
 
 #[tauri::command(async)]
 pub fn agent_run(app: AppHandle, state: State<'_, AgentState>, request: RunRequest) -> Result<RunStarted, String> {
-    let RunRequest { kind, article_id, markdown, guide, prompt, resume, model, effort, files } = request;
+    let RunRequest { kind, article_id, markdown, guide, prompt, resume, model, effort, files, allow_commands, skill_folders } = request;
     if kind != CLAUDE && kind != CODEX {
         return Err(format!("不认识的 agent：{kind}"));
     }
@@ -600,11 +614,16 @@ pub fn agent_run(app: AppHandle, state: State<'_, AgentState>, request: RunReque
         std::fs::write(dir.join(name), &guide).map_err(|e| format!("写不了 {name}：{e}"))?;
     }
     sync_extras(&dir, &files)?;
+    // 某个 Skill 的完整文件夹没复制成也不耽误这一轮：说明和资料已经写好了
+    for problem in crate::skill_files::place_folders(&app, &dir.join(SKILLS_DIR), &skill_folders) {
+        eprintln!("Skill 文件夹没放进工作目录：{problem}");
+    }
     let _ = std::fs::remove_file(dir.join(OLD_MCP_FILE));
     let dir_text = dir.display().to_string();
 
     let mut cmd = Command::new(&bin);
     let mut opts = RunOpts::checked(&kind, model, effort)?;
+    opts.allow_commands = allow_commands;
     if kind == CODEX {
         if let Ok(home) = app.path().home_dir() {
             opts.codex_mcp_off = codex_mcp_names(&std::fs::read_to_string(home.join(".codex/config.toml")).unwrap_or_default());
@@ -679,6 +698,19 @@ pub fn agent_stop(state: State<AgentState>, run_id: String) -> Result<(), String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 允许运行命令时_claude_给_bash_codex_放开网络() {
+        let on = RunOpts { allow_commands: true, ..RunOpts::default() };
+        let claude = build_args(CLAUDE, "/w", None, &on);
+        let tools = claude.iter().position(|a| a == "--allowedTools").unwrap();
+        assert!(claude[tools + 1].ends_with(",Bash"));
+        let codex = build_args(CODEX, "/w", None, &on);
+        assert!(codex.contains(&"sandbox_workspace_write.network_access=true".to_string()));
+        assert!(codex.contains(&"workspace-write".to_string()), "仍然只能写工作目录");
+        let off = build_args(CODEX, "/w", None, &RunOpts::default());
+        assert!(!off.iter().any(|a| a.contains("network_access")));
+    }
 
     #[test]
     fn claude_流式输出带_verbose_且不给_shell() {

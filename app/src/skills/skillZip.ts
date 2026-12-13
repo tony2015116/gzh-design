@@ -44,7 +44,7 @@ function readEntries(view: DataView): ZipEntry[] {
   return entries;
 }
 
-async function readEntryText(view: DataView, entry: ZipEntry): Promise<string> {
+async function readEntryBytes(view: DataView, entry: ZipEntry): Promise<Uint8Array> {
   const local = entry.localHeaderOffset;
   const dataStart = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
   // 复制成独立的 ArrayBuffer，满足 Blob 的类型要求，也避免引用整个 zip 缓冲区
@@ -58,12 +58,21 @@ async function readEntryText(view: DataView, entry: ZipEntry): Promise<string> {
   } else {
     throw new Error(`不支持的压缩方式（${entry.method}）。`);
   }
-  return new TextDecoder().decode(bytes);
+  return bytes;
 }
+
+async function readEntryText(view: DataView, entry: ZipEntry): Promise<string> {
+  return new TextDecoder().decode(await readEntryBytes(view, entry));
+}
+
+/** 单个文件超过这么大就不带进 Agent（多半是误打包的数据或视频） */
+const MAX_FILE_BYTES = 16 * 1024 * 1024;
 
 export interface ZippedSkill {
   skillMarkdown: string;
   references: SkillReference[];
+  /** Skill 文件夹里的全部文件（含脚本），给 Agent 用；路径相对 Skill 根目录 */
+  files: Array<{ path: string; data: Uint8Array }>;
 }
 
 export async function readSkillZip(buffer: ArrayBuffer): Promise<ZippedSkill> {
@@ -83,5 +92,12 @@ export async function readSkillZip(buffer: ArrayBuffer): Promise<ZippedSkill> {
     references.push({ path: entry.name.slice(root.length), text: await readEntryText(view, entry) });
   }
   references.sort((a, b) => a.path.localeCompare(b.path));
-  return { skillMarkdown: await readEntryText(view, skillEntry), references };
+  const files: ZippedSkill['files'] = [];
+  for (const entry of entries) {
+    if (!entry.name.startsWith(root) || entry.uncompressedSize > MAX_FILE_BYTES) continue;
+    const path = entry.name.slice(root.length);
+    if (path.split('/').some((part) => part === '..' || part.startsWith('.') || part === 'node_modules' || part === '__pycache__')) continue;
+    try { files.push({ path, data: await readEntryBytes(view, entry) }); } catch { /* 读不了的条目跳过 */ }
+  }
+  return { skillMarkdown: await readEntryText(view, skillEntry), references, files };
 }

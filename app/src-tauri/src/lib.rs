@@ -14,6 +14,7 @@ mod agent;
 mod images;
 mod workspace;
 mod skills;
+mod skill_files;
 
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
@@ -251,7 +252,10 @@ pub fn run() {
             images::ws_migrate_images,
             skills::skills_default_dirs,
             skills::skills_pick_dir,
-            skills::skills_scan
+            skills::skills_scan,
+            skill_files::skill_files_from_dir,
+            skill_files::skill_files_put,
+            skill_files::skill_files_remove
         ])
         .run(tauri::generate_context!())
         .expect("启动失败");

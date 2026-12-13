@@ -89,7 +89,7 @@ export function LocalSkillImport({ existingNames, importing, selected, onSelect 
           </button>
         </div>
         <p className="mt-1.5 text-[11px] leading-5 text-slate-400">
-          Magpie 资源库里的 Skill 会一起列出来（它放进各个 Agent 文件夹的链接也能认出，同一个只列一次）；<code>npx skills add</code> 装的在 ~/.agents/skills。萝卜只读 SKILL.md 和同文件夹的 .md / .txt 资料，不运行 Skill 带的脚本。
+          Magpie 资源库里的 Skill 会一起列出来（它放进各个 Agent 文件夹的链接也能认出，同一个只列一次）；<code>npx skills add</code> 装的在 ~/.agents/skills。导入时整个文件夹（含脚本、模板）都会存一份，Agent 运行 Skill 时都能用。
         </p>
       </div>
 
@@ -124,7 +124,7 @@ export function LocalSkillImport({ existingNames, importing, selected, onSelect 
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="text-[13px] font-semibold text-slate-900">{item.skill.displayName}</span>
                         {existingNames.has(item.skill.name) && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] text-amber-700">已有，导入会更新</span>}
-                        {item.hasScripts && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600" title="这个 Skill 带了脚本或程序：萝卜不运行它们，只用说明文字">含脚本，萝卜里只用文字部分</span>}
+                        {item.hasScripts && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600" title="这个 Skill 带了脚本或程序：Agent 可以运行它们（Agent 输入框下的「脚本」开关打开时）">含脚本，Agent 可运行</span>}
                       </span>
                       <span className="mt-1 line-clamp-2 block text-xs leading-5 text-slate-500">{item.skill.description || '没有简介'}</span>
                       <span className="mt-1 block truncate text-[11px] text-slate-400" title={item.dir}>
