@@ -1,0 +1,51 @@
+/**
+ * 写作任务（润色改写、去 AI 味……）可以换成作者自己的 Skill：
+ * 绑定了就用那个 Skill 去做，没绑定（或 Skill 被删掉了）才用内置提示词。存在本机。
+ */
+const KEY = 'luobo_task_skills';
+
+export type TaskSkillMap = Record<string, string>;
+
+export function loadTaskSkills(): TaskSkillMap {
+  try {
+    const value = JSON.parse(localStorage.getItem(KEY) || '{}');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  } catch {
+    return {};
+  }
+}
+
+/** 绑定 / 解绑（skillId 为 null 时改回内置提示词）；返回新的对应表 */
+export function setTaskSkill(taskId: string, skillId: string | null): TaskSkillMap {
+  const map = loadTaskSkills();
+  if (skillId) map[taskId] = skillId;
+  else delete map[taskId];
+  try {
+    if (Object.keys(map).length) localStorage.setItem(KEY, JSON.stringify(map));
+    else localStorage.removeItem(KEY);
+  } catch { /* 只在本次生效 */ }
+  return map;
+}
+
+/** 这个任务现在用哪个 Skill：绑定了且 Skill 还在才算 */
+export function boundSkill<T extends { id: string }>(map: TaskSkillMap, taskId: string, skills: T[]): T | null {
+  const id = map[taskId];
+  return id ? skills.find((skill) => skill.id === id) ?? null : null;
+}
+
+/** 看名字和简介像不像做这件事的 Skill：给选 Skill 时排在前面、标「推荐」 */
+const HINTS: Record<string, RegExp> = {
+  polish: /润色|改写|polish|rewrite|edit/i,
+  deai: /ai\s*味|去\s*ai|humaniz|人味|自然/i,
+  trim: /精简|压缩|删减|trim|shorten|concise/i,
+  structure: /排版|结构|小标题|format|layout|structure/i,
+  titles: /标题|title|headline/i,
+  digest: /摘要|导语|summary|digest|abstract/i,
+  check: /检查|校对|审校|precheck|proofread|check|lint/i,
+};
+
+export function suggestsTask(taskId: string, skill: { displayName: string; description: string; dir?: string }): boolean {
+  const pattern = HINTS[taskId];
+  return pattern ? pattern.test(`${skill.displayName}\n${skill.description}\n${skill.dir ?? ''}`) : false;
+}

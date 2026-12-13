@@ -342,3 +342,28 @@ test('数字和日期被改动时单独提醒；链接、图片地址里的数�
   const warnings = analyzeAgentEdit(before, before.replace('35%', '53%')).warnings.map((warning) => warning.message);
   assert.ok(warnings.some((message) => message.includes('35%')));
 });
+
+test('写作任务换成自己的 Skill：绑定、解绑；Skill 被删掉就回到内置提示词；推荐像做这件事的', async () => {
+  const store = new Map<string, string>();
+  Object.assign(globalThis, {
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+      removeItem: (key: string) => { store.delete(key); },
+    },
+  });
+  const { loadTaskSkills, setTaskSkill, boundSkill, suggestsTask } = await import('../src/features/agent/taskSkills');
+  const skills = [{ id: 'imported:humanizer-zh' }, { id: 'imported:yuwen-check' }];
+  assert.deepEqual(loadTaskSkills(), {});
+  setTaskSkill('deai', 'imported:humanizer-zh');
+  const map = setTaskSkill('check', 'imported:gone');
+  assert.equal(boundSkill(map, 'deai', skills)?.id, 'imported:humanizer-zh');
+  assert.equal(boundSkill(map, 'check', skills), null, 'Skill 被删掉了：用内置提示词');
+  assert.equal(boundSkill(map, 'polish', skills), null);
+  assert.deepEqual(setTaskSkill('deai', null), { check: 'imported:gone' });
+
+  assert.ok(suggestsTask('deai', { displayName: 'humanizer-zh', description: '编辑中文文章中的空话、重复及模板化表达' }));
+  assert.ok(suggestsTask('check', { displayName: 'yuwen-publish-precheck', description: '' }));
+  assert.ok(suggestsTask('titles', { displayName: 'wechat-title-generator', description: '' }));
+  assert.ok(!suggestsTask('titles', { displayName: 'humanizer-zh', description: '让文字更自然' }));
+});
