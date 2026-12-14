@@ -288,3 +288,25 @@ export function subscribeGallery(listener: () => void): () => void {
   window.addEventListener('storage', onStorage);
   return () => { window.removeEventListener(CHANGE_EVENT, listener); window.removeEventListener('storage', onStorage); };
 }
+
+/* ---------- 封面：推送时上传的封面顺手收进图库 ---------- */
+export const COVER_GROUP = '封面';
+
+/**
+ * 把一张已经在图床上的封面收进图库的「封面」分组（建好这个分组）。
+ * 同一个地址已经在图库里就不动；返回是不是新收进来的。存不下也不影响推送。
+ */
+export function keepCoverInGallery(url: string, name: string, storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = localStorage): boolean {
+  if (!isWebUrl(url)) return false;
+  let added = false;
+  try {
+    const result = addItems(loadGallery(storage), [{ url, name: nameFromFile(name || '封面'), group: COVER_GROUP, kind: kindOf(url) }]);
+    added = result.added.length > 0;
+    if (added) saveGallery(result.items, storage);
+    const groups = loadSavedGroups(storage);
+    if (!groups.includes(COVER_GROUP)) saveGroups([...groups, COVER_GROUP], storage);
+  } catch {
+    return false;
+  }
+  return added;
+}

@@ -64,3 +64,14 @@ test('分组：建好的空分组也显示；改名会并入；改成空等于�
   saveGroups([], storage);
   assert.equal(storage.map.size, 0);
 });
+
+test('上传的封面收进图库「封面」分组：建好分组；同一个地址不重复；本机地址不收', async () => {
+  const { keepCoverInGallery, COVER_GROUP } = await import('../src/features/gallery/galleryStore');
+  const storage = memory();
+  assert.equal(keepCoverInGallery('https://x.com/cover.png', '秋天封面.png', storage), true);
+  assert.equal(keepCoverInGallery('https://x.com/cover.png', '再来一次.png', storage), false);
+  assert.equal(keepCoverInGallery('data:image/png;base64,AAAA', 'x.png', storage), false);
+  const items = loadGallery(storage);
+  assert.deepEqual(items.map((item) => [item.name, item.group]), [['秋天封面', COVER_GROUP]]);
+  assert.deepEqual(loadSavedGroups(storage), [COVER_GROUP]);
+});
