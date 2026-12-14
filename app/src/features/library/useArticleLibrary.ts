@@ -327,6 +327,17 @@ export function useArticleLibrary({ getMarkdown, onExternalChange }: Options) {
     await refresh();
   }, [flush, refresh]);
 
+  /** 改任意一篇的附加信息（比如在文章栏里标为定稿）；是当前这篇就走 updateMeta */
+  const setArticleMeta = useCallback(async (id: string, patch: Partial<ArticleMeta>) => {
+    if (id === currentRef.current?.id) { await updateMeta(patch); return; }
+    const article = await store.getArticle(id);
+    if (!article) return;
+    const meta: ArticleMeta = { ...article.meta, ...patch };
+    for (const key of Object.keys(patch) as Array<keyof ArticleMeta>) if (patch[key] === undefined) delete meta[key];
+    await store.putArticle({ ...article, meta });
+    await refresh();
+  }, [updateMeta, refresh]);
+
   const versions = useCallback(async () => {
     const article = currentRef.current;
     if (!article) return [];
@@ -352,6 +363,7 @@ export function useArticleLibrary({ getMarkdown, onExternalChange }: Options) {
     remove,
     move,
     updateMeta,
+    setArticleMeta,
     versions,
     refresh,
   };

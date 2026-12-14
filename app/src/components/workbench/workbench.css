@@ -282,3 +282,33 @@
 .wb-status-bar>div{width:100%}
 .wb-status-bar .wb-check-chip{width:100%;justify-content:space-between;height:26px;padding:0 4px 0 6px}
 .wb-status-bar .wb-check-badge{font-size:var(--fs-xs)}
+
+/* ---------- 审阅：碰到关键内容（日期、数字、引语…）的改动 ---------- */
+[data-editor] .cm-key-line{box-shadow:inset 3px 0 0 #e8890c}
+[data-editor] .cm-key-chunk{box-shadow:inset 3px 0 0 #e8890c}
+[data-editor] .cm-key-fact,[data-editor] del.cm-key-del,[data-editor] .cm-deletedChunk del.cm-key-del{border-radius:3px;background:rgba(245,158,11,.16);box-shadow:0 0 0 1.5px #e8890c}
+[data-editor] .cm-key-gone{display:inline-block;margin:0 1px;padding:0 3px;border-radius:3px;background:#fde7bd;color:#9a5b00;font-size:11px;line-height:16px;vertical-align:1px;cursor:help}
+[data-editor] .cm-key-badge{position:absolute;left:10px;top:4px;z-index:1;display:inline-flex;align-items:center;height:22px;padding:0 8px;border:1px solid #f3c77a;border-radius:999px;background:#fff1d6;color:#9a5b00;font:600 11px/20px system-ui,'PingFang SC',sans-serif;white-space:nowrap;cursor:help}
+[data-app-skin="dark"] [data-editor] .cm-key-gone{background:rgba(245,158,11,.22);color:#f6c983}
+[data-app-skin="dark"] [data-editor] .cm-key-badge{background:rgba(245,158,11,.16);border-color:rgba(245,158,11,.4);color:#f2b766}
+[data-app-skin="dark"] [data-editor] .cm-key-fact,[data-app-skin="dark"] [data-editor] del.cm-key-del{background:rgba(245,158,11,.18);box-shadow:0 0 0 1.5px #e9962a}
+
+.wb-keyfacts{margin-top:6px;padding:7px 9px 6px;border:1px solid #f3c77a;border-radius:8px;background:#fff;color:#6b4a00;font-size:12px;line-height:1.6}
+.wb-keyfacts-head{display:flex;align-items:center;gap:6px;margin:0 0 3px;color:#9a5b00}
+.wb-keyfacts-head strong{font-weight:700}
+.wb-keyfacts-head span{margin-left:auto;font-size:11px;color:#b07a1a;white-space:nowrap}
+.wb-keyfacts ul{display:grid;gap:1px;margin:0;padding:0;list-style:none}
+.wb-keyfacts li button{display:flex;align-items:baseline;gap:6px;width:100%;min-width:0;padding:1px 4px;border:0;border-radius:5px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.wb-keyfacts li button:hover,.wb-keyfacts li button:focus-visible{background:rgba(245,158,11,.14);outline:none}
+.wb-keyfacts em{flex:none;padding:0 5px;border-radius:4px;background:#fde7bd;color:#8a5a00;font-size:11px;font-style:normal;line-height:18px}
+.wb-keyfacts s{color:#b4441f;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-keyfacts ins{color:#1f7a4d;font-weight:600;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-keyfacts i{color:#8a6a2a;font-style:normal}
+.wb-keyfacts-more{margin:2px 0 0 4px;color:#b07a1a;font-size:11px}
+[data-app-skin="dark"] .wb-keyfacts{background:rgba(245,158,11,.08);border-color:rgba(245,158,11,.35);color:#f0c98a}
+[data-app-skin="dark"] .wb-keyfacts-head{color:#f2b766}
+[data-app-skin="dark"] .wb-keyfacts-head span,[data-app-skin="dark"] .wb-keyfacts-more{color:#c99a4e}
+[data-app-skin="dark"] .wb-keyfacts em{background:rgba(245,158,11,.22);color:#f6c983}
+[data-app-skin="dark"] .wb-keyfacts s{color:#f09a83}
+[data-app-skin="dark"] .wb-keyfacts ins{color:#6fd3a0}
+[data-app-skin="dark"] .wb-keyfacts i{color:#d9b47a}

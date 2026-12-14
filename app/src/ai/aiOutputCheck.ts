@@ -193,22 +193,5 @@ export function analyzeAgentEdit(original: string, edited: string): AiOutputAnal
   ].filter(Boolean);
   if (lost.length) warnings.push({ level: 'warning', message: `比原文少了：${lost.join('，')}。不是你要它删的话，在对比里确认一下。` });
   if (ratio < 0.6) warnings.push({ level: 'warning', message: `正文字数只有原文的 ${Math.round(ratio * 100)}%，删减较多。` });
-  const changedFacts = lostFigures(original, edited);
-  if (changedFacts.length) warnings.push({ level: 'warning', message: `这些数字或日期被改动或删掉了：${changedFacts.join('、')}，核对一下是不是你要的。` });
   return { cleaned: edited, originalChars, outputChars, ratio, warnings };
-}
-
-/** 数字、日期、金额、百分比（带常见单位），比如 2024年、3.5%、12月3日、1.2万元 */
-const FIGURE = /\d+(?:[.,:：/-]\d+)*(?:\s?(?:%|％|年|月|日|号|万|亿|元|岁|倍|天|小时|分钟|秒|人|篇|次|个|km|kg|ms)(?:元|人|次|个)?)?/g;
-
-/** 原文里有、改后没有的数字和日期（最多列 6 个）；链接和图片地址里的数字不算 */
-export function lostFigures(original: string, edited: string): string[] {
-  const strip = (text: string) => text.replace(/!?\[[^\]]*\]\([^)]*\)/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/^#{1,6}\s*\d+\s*\|/gm, ' ');
-  const after = new Set(strip(edited).match(FIGURE) ?? []);
-  const lost: string[] = [];
-  for (const figure of new Set(strip(original).match(FIGURE) ?? [])) {
-    if (!after.has(figure) && !lost.includes(figure)) lost.push(figure);
-    if (lost.length >= 6) break;
-  }
-  return lost;
 }

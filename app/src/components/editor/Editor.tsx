@@ -10,6 +10,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Annotation, Compartment, EditorState, RangeSetBuilder, Transaction } from '@codemirror/state';
 import { getChunks, getOriginalDoc, goToNextChunk, goToPreviousChunk, unifiedMergeView } from '@codemirror/merge';
+import { keyFactReview, reviewKeyChanges, type ReviewKeyChange } from './keyFactReview';
 import {
   Decoration,
   EditorView,
@@ -68,6 +69,8 @@ interface EditorProps {
   reviewOriginal?: string | null;
   /** 审阅时还剩几处没决定（每次变化都回调） */
   onReviewLeft?: (count: number) => void;
+  /** 审阅时还没处理的关键内容改动（日期、数字、引语…），每次变化都回调 */
+  onKeyChanges?: (changes: ReviewKeyChange[]) => void;
 }
 
 /** 文档顶部到滚动区内容顶部的距离（上内边距）；lineBlock 的坐标从文档顶部算起，加上它就是 scrollTop 坐标 */
@@ -216,12 +219,13 @@ function reviewButton(type: 'accept' | 'reject', action: (event: MouseEvent) => 
   return button;
 }
 
-export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ value, onChange, onScroll, onUploadError, showLineNumbers = true, reviewOriginal = null, onReviewLeft }, ref) {
+export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ value, onChange, onScroll, onUploadError, showLineNumbers = true, reviewOriginal = null, onReviewLeft, onKeyChanges }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   // 回调放进 ref：编辑器只创建一次，但总能调到最新的回调
-  const callbacks = useRef({ onChange, onScroll, onUploadError, onReviewLeft });
-  useEffect(() => { callbacks.current = { onChange, onScroll, onUploadError, onReviewLeft }; });
+  const callbacks = useRef({ onChange, onScroll, onUploadError, onReviewLeft, onKeyChanges });
+  useEffect(() => { callbacks.current = { onChange, onScroll, onUploadError, onReviewLeft, onKeyChanges }; });
+  const keyChanges = useRef<ReviewKeyChange[]>([]);
   const review = useRef(new Compartment());
   const reviewLeft = useRef(-1);
   const initialValue = useRef(value);
@@ -273,6 +277,11 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ va
             if (left !== reviewLeft.current) {
               reviewLeft.current = left;
               if (left >= 0) callbacks.current.onReviewLeft?.(left);
+            }
+            const facts = reviewKeyChanges(update.state);
+            if (facts !== keyChanges.current) {
+              keyChanges.current = facts;
+              callbacks.current.onKeyChanges?.(facts);
             }
             if (!update.docChanged) return;
             if (update.transactions.some((tr) => tr.annotation(External))) return;
@@ -355,13 +364,13 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ va
     if (!view) return;
     reviewLeft.current = -1;
     view.dispatch({
-      effects: review.current.reconfigure(reviewOriginal === null ? [] : unifiedMergeView({
+      effects: review.current.reconfigure(reviewOriginal === null ? [] : [unifiedMergeView({
         original: reviewOriginal,
         mergeControls: reviewButton,
         gutter: true,
         allowInlineDiffs: true,
         syntaxHighlightDeletions: false,
-      })),
+      }), keyFactReview]),
     });
     if (reviewOriginal !== null) {
       const first = getChunks(view.state)?.chunks[0];

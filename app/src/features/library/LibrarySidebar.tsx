@@ -5,13 +5,17 @@
  * 重命名、移到别的文件夹、复制一份、下载 .md、删除。文章和文件夹都可以拖进别的文件夹，
  * 拖到空白处回到最外层。删文件夹时里面的文章上移一层，不会删掉任何文章。
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ChevronRight,
   Copy,
   Download,
+  FileCheck,
+  FileDiff,
+  FilePenLine,
   FilePlus2,
+  FileUp,
   FileText,
   Folder as FolderIcon,
   FolderInput,
@@ -28,6 +32,8 @@ import {
 import { formatTime, type Article } from './libraryModel';
 import { buildTree, canMoveFolder, folderAndDescendants, formatCount, type Folder, type TreeNode } from './folders';
 import { shortcutHint } from '../commands/shortcuts';
+import { FILTERS, articleStatus, type ArticleStatus, type StatusFilter, type StatusInfo } from './articleStatus';
+import { useDragWidth } from '../../hooks/useDragWidth';
 import './library-sidebar.css';
 
 interface Props {
@@ -55,7 +61,30 @@ interface Props {
   onCollapse: () => void;
   /** 还有没审完的 Agent 改动：文章 id → 还剩几处（-1 表示有、还没数） */
   pendingReviews?: Record<string, number>;
+  /** 标为定稿 / 取消定稿 */
+  onSetFinal?: (id: string, final: boolean) => void;
 }
+
+const STATUS_ICON: Record<ArticleStatus, typeof FileText> = {
+  review: FileDiff,
+  draft: FilePenLine,
+  pushed: FileUp,
+  changed: FileUp,
+  final: FileCheck,
+  'final-changed': FileCheck,
+};
+
+/** 文件图标的形状和颜色一起表示状态（不只靠颜色）；推送 / 定稿后又改过的右上角多一个橙点 */
+function StatusIcon({ info, size = 15 }: { info: Pick<StatusInfo, 'status'>; size?: number }) {
+  const Icon = STATUS_ICON[info.status];
+  return (
+    <span className={`lib-st lib-st-${info.status}`} aria-hidden="true">
+      <Icon size={size} className="lib-icon" />
+    </span>
+  );
+}
+
+const FILTER_ICON: Record<StatusFilter, typeof FileText | null> = { all: null, review: FileDiff, draft: FilePenLine, pushed: FileUp, final: FileCheck };
 
 type Target = { kind: 'article'; id: string } | { kind: 'folder'; id: string };
 interface MenuState { x: number; y: number; target?: Target }
@@ -88,7 +117,18 @@ export function LibrarySidebar(props: Props) {
   const dragging = useRef<Target | null>(null);
   const menuRef = useMenuPosition(menu, `${moving}-${confirmDelete}`);
 
-  const rows = useMemo(() => buildTree(folders, articles, expanded, query), [folders, articles, expanded, query]);
+  const [filter, setFilter] = useState<StatusFilter>('all');
+  const statuses = useMemo(() => new Map(articles.map((article) => [article.id, articleStatus(article, props.pendingReviews?.[article.id])])), [articles, props.pendingReviews]);
+  const groupCounts = useMemo(() => {
+    const counts: Record<StatusFilter, number> = { all: articles.length, review: 0, draft: 0, pushed: 0, final: 0 };
+    for (const info of statuses.values()) counts[info.group] += 1;
+    return counts;
+  }, [articles.length, statuses]);
+  const rows = useMemo(
+    () => buildTree(folders, articles, expanded, query, filter === 'all' ? undefined : (article) => statuses.get(article.id)?.group === filter),
+    [folders, articles, expanded, query, filter, statuses],
+  );
+  const resize = useDragWidth({ storageKey: 'luobo_library_width', initial: 252, min: 220, max: 420, edge: 'right' });
 
   useEffect(() => {
     if (!menu) return;
@@ -252,6 +292,9 @@ export function LibrarySidebar(props: Props) {
       menuItem('rename', <Pencil size={15} />, '重命名', () => startRename(target), { hint: 'F2' }),
       menuItem('move', <FolderInput size={15} />, '移到…', () => setMoving(true), { keepOpen: true }),
       menuItem('dup', <Copy size={15} />, '复制一份', () => props.onDuplicate(article.id)),
+      ...(props.onSetFinal ? [article.meta.finalizedAt
+        ? menuItem('final', <FilePenLine size={15} />, '取消定稿', () => props.onSetFinal?.(article.id, false))
+        : menuItem('final', <FileCheck size={15} />, '标为定稿', () => props.onSetFinal?.(article.id, true))] : []),
       props.workspace
         ? menuItem('reveal', <FolderOpen size={15} />, '在资源管理器中显示', () => props.workspace?.onReveal(article.id))
         : menuItem('download', <Download size={15} />, '下载 .md 文件', () => props.onDownload(article)),
@@ -354,6 +397,7 @@ export function LibrarySidebar(props: Props) {
     const active = article.id === currentId;
     const isRenaming = renaming?.kind === 'article' && renaming.id === article.id;
     const menuOpen = menu?.target?.kind === 'article' && menu.target.id === article.id;
+    const info = statuses.get(article.id) ?? articleStatus(article);
     return (
       <li key={`a-${article.id}`} role="treeitem" aria-selected={active} aria-level={node.depth + 1}>
         <div
@@ -369,7 +413,7 @@ export function LibrarySidebar(props: Props) {
           {isRenaming ? (
             <>
               <span className="lib-chevron-space" />
-              <FileText size={15} className="lib-icon" />
+              <StatusIcon info={info} />
               {renameInput('留空则跟随正文第一行')}
             </>
           ) : (
@@ -380,13 +424,14 @@ export function LibrarySidebar(props: Props) {
               onClick={() => props.onOpen(article.id)}
               onDoubleClick={() => startRename(target)}
               onKeyDown={(event) => onRowKey(event, target)}
-              title={`${article.title}\n${formatTime(article.updatedAt)}编辑 · 双击重命名`}
+              title={`${article.title}\n${info.label} · ${info.detail}\n${formatCount(article.markdown)} · ${formatTime(article.updatedAt)} 编辑 · 双击重命名`}
             >
               <span className="lib-chevron-space" />
-              <FileText size={15} className="lib-icon" />
+              <StatusIcon info={info} />
               <span className="lib-name">{article.title}</span>
-              {props.pendingReviews?.[article.id] !== undefined
-                ? <span className="lib-review" title="Agent 的改动还没审完，打开这篇接着审">{props.pendingReviews[article.id] > 0 ? `待审 ${props.pendingReviews[article.id]}` : '待审'}</span>
+              <span className="sr-only">（{info.label}）</span>
+              {info.status === 'review'
+                ? <span className="lib-review" aria-hidden="true">{info.pending && info.pending > 0 ? info.pending : '待审'}</span>
                 : <span className="lib-meta">{formatCount(article.markdown)}</span>}
             </button>
           )}
@@ -401,7 +446,8 @@ export function LibrarySidebar(props: Props) {
   };
 
   return (
-    <aside className="lib-sidebar" aria-label="我的文章">
+    <aside className={`lib-sidebar${resize.dragging ? ' is-resizing' : ''}`} aria-label="我的文章" style={{ '--lib-width': `${resize.width}px` } as CSSProperties}>
+      <div className="lib-resize" aria-label="调整文章栏宽度" title="拖动调整宽度，双击恢复默认" {...resize.handleProps} />
       <header className="lib-head">
         {searching ? (
           <label className="lib-search">
@@ -439,6 +485,33 @@ export function LibrarySidebar(props: Props) {
         </button>
       </header>
 
+      {articles.length > 1 && (
+        <div className="lib-filters" role="radiogroup" aria-label="按状态筛选">
+          {FILTERS.map(({ id, label }) => {
+            const Icon = FILTER_ICON[id];
+            const count = groupCounts[id];
+            const on = filter === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                aria-label={`${label} ${count} 篇`}
+                className={`lib-filter is-${id}${on ? ' is-on' : ''}`}
+                disabled={!on && id !== 'all' && count === 0}
+                title={`${label} · ${count} 篇`}
+                onClick={() => setFilter(on && id !== 'all' ? 'all' : id)}
+              >
+                {Icon && <span className={`lib-st lib-st-${id === 'pushed' ? 'pushed' : id}`} aria-hidden="true"><Icon size={12} /></span>}
+                <span className="lib-filter-label">{label}</span>
+                <span className="lib-filter-count">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {props.error && <p className="lib-error">文章库打不开：{props.error}。当前文章仍会自动保存，但不能切换。</p>}
 
       <ul
@@ -452,7 +525,9 @@ export function LibrarySidebar(props: Props) {
       >
         {rows.map(renderRow)}
         {!rows.length && (
-          <li className="lib-empty">{query ? '没有找到匹配的文章' : '还没有文章，点右上角「+」新建'}</li>
+          <li className="lib-empty">
+            {query ? '没有找到匹配的文章' : filter !== 'all' ? <>没有「{FILTERS.find((item) => item.id === filter)?.label}」的文章 · <button type="button" className="lib-empty-link" onClick={() => setFilter('all')}>看全部</button></> : '还没有文章，点右上角「+」新建'}
+          </li>
         )}
       </ul>
 

@@ -23,15 +23,17 @@ export interface ArticleMeta {
   draftAppId?: string;
   /** 上次推送的时间 */
   draftPushedAt?: number;
+  /** 标为「已定稿」的时间；取消定稿就删掉 */
+  finalizedAt?: number;
 }
 
 /**
  * 复制一篇文章时带过去的信息：作者、摘要、封面、原文链接这些照搬；
- * 「上次推送到哪篇草稿」不带——否则副本一推就覆盖了原文在草稿箱里的那篇。
+ * 「上次推送到哪篇草稿」不带——否则副本一推就覆盖了原文在草稿箱里的那篇；「已定稿」也不带，副本是新稿。
  */
 export function metaForCopy(meta: ArticleMeta): ArticleMeta {
-  const { draftMediaId: _id, draftAppId: _app, draftPushedAt: _at, ...rest } = meta;
-  void _id; void _app; void _at;
+  const { draftMediaId: _id, draftAppId: _app, draftPushedAt: _at, finalizedAt: _final, ...rest } = meta;
+  void _id; void _app; void _at; void _final;
   return rest;
 }
 
