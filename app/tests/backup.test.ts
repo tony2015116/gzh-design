@@ -44,7 +44,7 @@ test('merge keeps the newer copy of each article and keeps local-only ones', () 
   const backup = buildBackup({ articles: [article('a', 10), article('b', 1), article('new', 3)], versions: [], storage: {} }, { includeSecrets: false });
   const plan = planImport(backup, { articles: [article('a', 5), article('b', 9), article('mine', 2)], storage: {} }, 'merge');
   assert.deepEqual(plan.articles.map((item) => item.id), ['a', 'new']);
-  assert.deepEqual(plan.summary, { added: 1, updated: 1, keptLocal: 1, settings: 0, images: 0 });
+  assert.deepEqual(plan.summary, { added: 1, updated: 1, keptLocal: 1, settings: 0, images: 0, skills: 0 });
   assert.equal(plan.clearLibrary, false);
 });
 
@@ -86,4 +86,29 @@ test('settings: backup wins, lists merge by id, local secrets survive a secret-f
 test('helpers', () => {
   assert.equal(mergeById('not json', '[1]'), '[1]');
   assert.equal(backupFileName(new Date(2026, 11, 7, 9, 5)), '萝卜排版备份-20261207-0905.json');
+});
+
+test('切到 Magpie 前保存的接口密钥：不勾「带密钥」时清空，导入时保留本机已有的', () => {
+  const storage = { luobo_own_api_before_magpie: JSON.stringify({ apiKey: 'sk-secret', baseUrl: 'https://api.x.com/v1', model: 'm', imageModel: '' }) };
+  const stripped = stripSecrets(storage);
+  assert.equal(JSON.parse(stripped.luobo_own_api_before_magpie).apiKey, '');
+  assert.equal(JSON.parse(stripped.luobo_own_api_before_magpie).baseUrl, 'https://api.x.com/v1');
+  const backup = buildBackup({ articles: [], versions: [], storage }, { includeSecrets: false });
+  assert.ok(!JSON.stringify(backup).includes('sk-secret'));
+  const plan = planImport(backup, { articles: [], storage: { luobo_own_api_before_magpie: JSON.stringify({ apiKey: 'sk-local', baseUrl: 'old' }) } }, 'merge');
+  assert.equal(JSON.parse(plan.storage.luobo_own_api_before_magpie).apiKey, 'sk-local');
+});
+
+test('Skill 的完整文件夹进备份、读回来；不安全的路径被丢掉', () => {
+  const skillFiles = { 'imported:demo': { 'SKILL.md': btoa('# demo'), 'scripts/run.py': btoa('print(1)') } };
+  const backup = buildBackup({ articles: [], versions: [], storage: {}, skillFiles }, { includeSecrets: false });
+  const text = JSON.stringify({ ...backup, skillFiles: { ...skillFiles, evil: { '../../etc/passwd': btoa('x'), '/abs': btoa('x'), 'ok.txt': 'not base64!' } } });
+  const parsed = parseBackup(text);
+  assert.deepEqual(Object.keys(parsed.skillFiles ?? {}), ['imported:demo']);
+  assert.deepEqual(Object.keys(parsed.skillFiles!['imported:demo']), ['SKILL.md', 'scripts/run.py']);
+  const plan = planImport(parsed, { articles: [], storage: {} }, 'merge');
+  assert.equal(plan.summary.skills, 1);
+  assert.equal(atob(plan.skillFiles['imported:demo']['scripts/run.py']), 'print(1)');
+  // 没带 Skill 文件夹的旧备份照样能读
+  assert.equal(parseBackup(JSON.stringify(buildBackup({ articles: [], versions: [], storage: {} }, { includeSecrets: false }))).skillFiles, undefined);
 });

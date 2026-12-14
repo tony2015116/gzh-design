@@ -4,7 +4,7 @@
 //! 再把它复制进工作目录的 .claude/skills/<名字>/，这样 Skill 里的脚本也能用。
 //! 从本机文件夹导入、但还没存过完整文件夹的旧 Skill，直接从原文件夹复制。
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
@@ -143,6 +143,54 @@ fn write_files(target: &Path, files: &[SkillFile]) -> Result<(), String> {
     })
 }
 
+#[derive(Serialize)]
+pub struct SkillFileOut {
+    path: String,
+    data: Vec<u8>,
+}
+
+fn read_tree(root: &Path, dir: &Path, depth: usize, out: &mut Vec<SkillFileOut>, budget: &mut Budget) -> Result<(), String> {
+    if depth > MAX_DEPTH {
+        return Ok(());
+    }
+    let Ok(entries) = fs::read_dir(dir) else { return Ok(()) };
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let name = entry.file_name();
+        if skip_name(&name.to_string_lossy()) {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(meta) = fs::metadata(&path) else { continue };
+        if meta.is_dir() {
+            read_tree(root, &path, depth + 1, out, budget)?;
+        } else if meta.is_file() {
+            budget.files += 1;
+            budget.bytes += meta.len();
+            if budget.files > MAX_FILES || budget.bytes > MAX_BYTES {
+                return Err("这个 Skill 的文件太多或太大了。".into());
+            }
+            let rel = path.strip_prefix(root).map_err(|e| e.to_string())?;
+            let rel = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
+            let data = fs::read(&path).map_err(|e| format!("读不了 {rel}：{e}"))?;
+            out.push(SkillFileOut { path: rel, data });
+        }
+    }
+    Ok(())
+}
+
+/// 读出存好的完整文件夹（备份用）；没存过就是空的
+#[tauri::command]
+pub fn skill_files_get(app: AppHandle, id: String) -> Result<Vec<SkillFileOut>, String> {
+    let target = store_dir(&app, &id)?;
+    let mut out = Vec::new();
+    if target.is_dir() {
+        read_tree(&target, &target, 0, &mut out, &mut Budget { files: 0, bytes: 0 })?;
+    }
+    Ok(out)
+}
+
 #[tauri::command]
 pub fn skill_files_remove(app: AppHandle, id: String) -> Result<(), String> {
     let target = store_dir(&app, &id)?;
@@ -189,6 +237,22 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("luobo-skill-files-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn reads_back_every_file_with_relative_paths_and_skips_junk() {
+        let dir = tmp("read");
+        fs::create_dir_all(dir.join("scripts")).unwrap();
+        fs::create_dir_all(dir.join("node_modules")).unwrap();
+        fs::write(dir.join("SKILL.md"), "# demo").unwrap();
+        fs::write(dir.join("scripts").join("run.py"), "print(1)").unwrap();
+        fs::write(dir.join("node_modules").join("x.js"), "junk").unwrap();
+        let mut out = Vec::new();
+        read_tree(&dir, &dir, 0, &mut out, &mut Budget { files: 0, bytes: 0 }).unwrap();
+        let paths: Vec<_> = out.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, vec!["SKILL.md", "scripts/run.py"]);
+        assert_eq!(out[1].data, b"print(1)");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
