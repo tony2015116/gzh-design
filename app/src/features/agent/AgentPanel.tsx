@@ -7,6 +7,8 @@ import { newAgentImages, rehostAgentImages } from './agentImages';
 import { findImageRequests, fulfillImageRequests } from './agentImageGen';
 import { buildExtras, buildGuide, skillsPrompt, withContext, type AgentSkill, type SkillSource } from './agentGuide';
 import { AgentMarkdown } from './AgentMarkdown';
+import { CustomTaskEditor, TaskGlyph } from './CustomTaskEditor';
+import { TASK_COLORS, customTaskPrompt, loadCustomTasks, removeCustomTask, saveCustomTask } from './customTasks';
 import { PANEL_MAX, PANEL_MIN, usePanelWidth } from './usePanelWidth';
 import { groupTimeline } from './agentTimeline';
 import { boundSkill, loadTaskNotes, loadTaskPrompts, loadTaskSkills, setTaskNote, setTaskPrompt, setTaskSkill, suggestsTask, withNote, effectivePrompt } from './taskSkills';
@@ -210,6 +212,9 @@ function AgentHome({ kind, flows, skills, running, onTask, onFlow, onTypeset }: 
   const [taskNotes, setTaskNotes] = useState(loadTaskNotes);
   const [taskPrompts, setTaskPrompts] = useState(loadTaskPrompts);
   const [picking, setPicking] = useState<string | null>(null);
+  const [customTasks, setCustomTasks] = useState(loadCustomTasks);
+  /** 正在新建（'new'）或修改哪个自定义任务 */
+  const [editing, setEditing] = useState<string | null>(null);
   // 选 Skill 的小菜单：点外面或按 Esc 收起
   useEffect(() => {
     if (!picking) return;
@@ -318,6 +323,44 @@ function AgentHome({ kind, flows, skills, running, onTask, onFlow, onTypeset }: 
               </div>
             );
           })}
+          {customTasks.map((task) => {
+            const skill = task.mode === 'skill' ? skills.find((item) => item.id === task.skillId) ?? null : null;
+            const broken = task.mode === 'skill' && !skill;
+            const color = TASK_COLORS.find((item) => item.id === task.color)?.value;
+            const hint = broken ? 'Skill 被删掉了，点 ⚙ 换一个' : task.hint || (skill ? `用 Skill：${skill.displayName}` : task.replyOnly ? '写在回复里' : '改文章');
+            return (
+              <div key={task.id} className="ag-task-wrap is-custom">
+                <button
+                  type="button"
+                  className="ag-task is-custom"
+                  style={{ '--ct-color': color } as CSSProperties}
+                  disabled={running || broken}
+                  onClick={() => onTask(customTaskPrompt(task, Boolean(skill)), skill?.id)}
+                  title={broken ? '用到的 Skill 被删掉了，点右上角 ⚙ 换一个' : skill ? `用你的 Skill「${skill.displayName}」来做${task.prompt.trim() ? `；补充要求：${task.prompt.trim()}` : ''}` : task.prompt}
+                >
+                  <TaskGlyph name={task.icon} className="ag-ct-icon" />
+                  <span><strong><b>{task.label}</b><em className="ag-ct-tag">自定义</em></strong><small>{hint}</small></span>
+                </button>
+                <button type="button" className="ag-task-gear" onClick={() => setEditing(task.id)} aria-label={`修改「${task.label}」`} title="修改或删除">
+                  <Settings2 size={12} />
+                </button>
+              </div>
+            );
+          })}
+          {editing ? (
+            <CustomTaskEditor
+              key={editing}
+              initial={customTasks.find((task) => task.id === editing)}
+              skills={skills}
+              onCancel={() => setEditing(null)}
+              onSave={(task) => { setCustomTasks(saveCustomTask(task)); setEditing(null); }}
+              onDelete={editing === 'new' ? undefined : () => { setCustomTasks(removeCustomTask(editing)); setEditing(null); }}
+            />
+          ) : (
+            <button type="button" className="ag-task-add" onClick={() => { setPicking(null); setEditing('new'); }}>
+              <Plus size={15} />新建写作任务
+            </button>
+          )}
         </div>
       </section>
 
