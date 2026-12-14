@@ -26,6 +26,7 @@
     "html-to-image": "^1.11.13",
     "lucide-react": "^0.577.0",
     "markdown-it": "^14.3.3",
+    "mp-darkmode": "^1.2.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "sanitize-html": "^2.18.2",

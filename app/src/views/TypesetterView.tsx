@@ -35,6 +35,7 @@ import { DEFAULT_DENSITY, DENSITIES, DENSITY_IDS, applyDensity } from '../core/d
 import { useToasts } from './workbench/useToasts';
 import { usePicgoSync } from '../features/images/usePicgoSync';
 import { ArticleImages } from '../features/images/ArticleImages';
+import { ThemeDots } from '../features/studio/ThemeDots';
 import { GalleryPanel } from '../features/gallery/GalleryPanel';
 import { ImportArticleModal, type PendingArticleImport } from '../components/ui/ImportArticleModal';
 import { ImportUrlDialog } from '../features/import/ImportUrlDialog';
@@ -112,7 +113,7 @@ import { ThemeStudio } from '../features/studio/ThemeStudio';
 import { PreviewPicker } from '../features/studio/PreviewPicker';
 import type { StudioValue } from '../features/studio/studioFields';
 import { SECTION_TITLES, type StudioSectionId } from '../core/elementStyle';
-import { DEFAULT_THEME, THEMES, createCustomTheme, getTheme, isCustomThemeId } from '../core/theme';
+import { DEFAULT_THEME, THEMES, getTheme } from '../core/theme';
 import { saveFile } from '../services/saveFile';
 
 
@@ -1081,27 +1082,7 @@ function TypesetterView() {
           <div ref={styleBar.ref} className={`wb-pane-bar wb-style-bar${toolbarDensity(styleBar.width)}`} aria-label="文章外观">
             <div className="wb-bar-group">
               <span className="wb-bar-label" aria-hidden="true">主题</span>
-              <div className="wb-theme-dots" role="group" aria-label="主题色">
-                {Object.values(THEMES).map((theme) => (
-                  <button
-                    key={theme.id}
-                    onClick={() => handleThemeSelect(theme)}
-                    className="wb-theme-dot"
-                    style={{ background: theme.primary }}
-                    title={theme.name}
-                    aria-label={theme.name}
-                    aria-pressed={activeTheme.id === theme.id}
-                  />
-                ))}
-                <label
-                  className="wb-theme-dot is-custom"
-                  title={isCustomThemeId(activeTheme.id) ? `自定义主题色 ${activeTheme.primary}` : '任选一个主题色'}
-                  data-active={isCustomThemeId(activeTheme.id) ? '' : undefined}
-                  style={isCustomThemeId(activeTheme.id) ? { background: activeTheme.primary } : undefined}
-                >
-                  <input type="color" aria-label="自定义主题色" value={activeTheme.primary.toLowerCase()} onChange={(event) => handleThemeSelect(createCustomTheme(event.target.value))} />
-                </label>
-              </div>
+              <ThemeDots active={activeTheme} onSelect={handleThemeSelect} />
               <span className="wb-bar-divider" aria-hidden="true" />
               <span className="wb-bar-label" aria-hidden="true">版式</span>
               <select
