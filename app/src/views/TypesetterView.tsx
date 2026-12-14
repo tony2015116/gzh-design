@@ -24,7 +24,7 @@ import {
   ImagePlus,
 } from 'lucide-react';
 
-import { buildAgentTypesetPrompt, getAITypesetMarkdown } from '../ai/formatter';
+import { buildAgentTypesetExtra, buildAgentTypesetPrompt, getAITypesetMarkdown } from '../ai/formatter';
 import { WorkbenchShell } from '../components/workbench/WorkbenchShell';
 import { SettingsDialog } from './workbench/SettingsDialog';
 import { useWorkbenchSettings } from './workbench/useWorkbenchSettings';
@@ -618,8 +618,9 @@ function TypesetterView() {
   };
 
   /** AI 写作面板里点的「AI 一键排版」：排版偏好确认后交给 Agent，结果在编辑器里逐处审阅 */
-  const [typesetByAgent, setTypesetByAgent] = useState(false);
-  const [agentPrompt, setAgentPrompt] = useState<{ text: string; label: string; nonce: number } | null>(null);
+  // false = 不经 Agent；{ skillId } = 经 Agent，skillId 为空就用萝卜排版规则
+  const [typesetByAgent, setTypesetByAgent] = useState<false | { skillId?: string }>(false);
+  const [agentPrompt, setAgentPrompt] = useState<{ text: string; label: string; nonce: number; skillIds?: string[] } | null>(null);
   const clearAgentPrompt = useCallback(() => setAgentPrompt(null), []);
   const runAITypeset = async () => {
     setShowFormatPreferences(false);
@@ -635,9 +636,12 @@ function TypesetterView() {
     } catch { /* 偏好只是便利功能，存不下不影响本次排版 */ }
 
     if (typesetByAgent) {
+      const skillId = typesetByAgent.skillId;
       setTypesetByAgent(false);
       setShowAgent(true);
-      setAgentPrompt({ text: buildAgentTypesetPrompt(preferences, customNote), label: 'AI 一键排版（按我的排版偏好）', nonce: Date.now() });
+      setAgentPrompt(skillId
+        ? { text: buildAgentTypesetExtra(preferences, customNote), label: 'AI 一键排版（用我的 Skill + 排版偏好）', nonce: Date.now(), skillIds: [skillId] }
+        : { text: buildAgentTypesetPrompt(preferences, customNote), label: 'AI 一键排版（按我的排版偏好）', nonce: Date.now() });
       return;
     }
 
@@ -1259,7 +1263,7 @@ function TypesetterView() {
           title={library.title}
           getMarkdown={() => latestMarkdown.current}
           onReview={(_before, after, done) => startAgentReview(after, done)}
-          onTypeset={() => { setTypesetByAgent(true); setShowFormatPreferences(true); }}
+          onTypeset={(skillId) => { setTypesetByAgent({ skillId }); setShowFormatPreferences(true); }}
           promptRequest={agentPrompt}
           onPromptTaken={clearAgentPrompt}
           onClose={() => setShowAgent(false)}
