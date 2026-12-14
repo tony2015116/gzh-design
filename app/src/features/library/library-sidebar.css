@@ -68,6 +68,7 @@
 [data-app-skin="dark"] .lib-menu-item{color:#d6e5dc}
 [data-app-skin="dark"] .lib-menu-item svg{color:#96aa9d}
 [data-app-skin="dark"] .lib-menu-item:hover:not(:disabled){background:#213328}
+[data-app-skin="dark"] .lib-menu-item.is-danger:hover{background:#3d2420;color:#f3a08c}
 [data-app-skin="dark"] .lib-menu-item.is-danger,[data-app-skin="dark"] .lib-menu-item.is-danger svg{color:#f4a493}
 [data-app-skin="dark"] .lib-menu-item.is-danger:hover{background:#3f2521}
 [data-app-skin="dark"] .lib-menu-divider{background:#2a3d31}

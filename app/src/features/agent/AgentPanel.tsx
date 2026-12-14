@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { ArrowUp, BookUser, Bot, ChevronDown, ChevronRight, Check, Copy, FileText, Globe, Pencil, RefreshCw, RotateCcw, Search, Square, SquareTerminal, Wand2, Wrench, X, TerminalSquare, Plus, Star, Trash2, PenLine, Eraser, Scissors, Heading, AlignLeft, ShieldCheck, Workflow, Sparkles, Settings2 } from 'lucide-react';
+import { ArrowUp, BookUser, Bot, ChevronDown, ChevronRight, Check, Copy, FileText, Globe, Pencil, RefreshCw, RotateCcw, Search, Square, SquareTerminal, Wand2, Wrench, X, TerminalSquare, Plus, Star, Trash2, PenLine, Eraser, Scissors, Heading, AlignLeft, ShieldCheck, Workflow, Sparkles, Settings2, ImagePlus } from 'lucide-react';
 
 import { getAgentBridge, type AgentInfo, type AgentKind, type AgentModelList, type AgentRawEvent } from './agentBridge';
 import { diagnose, interpret, type Beat, type Diagnosis, type ToolAct } from './agentEvents';
@@ -9,7 +9,7 @@ import { buildExtras, buildGuide, skillsPrompt, withContext, type AgentSkill, ty
 import { AgentMarkdown } from './AgentMarkdown';
 import { PANEL_MAX, PANEL_MIN, usePanelWidth } from './usePanelWidth';
 import { groupTimeline } from './agentTimeline';
-import { boundSkill, loadTaskNotes, loadTaskSkills, setTaskNote, setTaskSkill, suggestsTask, withNote } from './taskSkills';
+import { boundSkill, loadTaskNotes, loadTaskPrompts, loadTaskSkills, setTaskNote, setTaskPrompt, setTaskSkill, suggestsTask, withNote, effectivePrompt } from './taskSkills';
 import { addFlow, defaultFlowSkills, loadFlows, removeFlow, toggleDefaultFlow, type SkillFlow } from './skillFlows';
 import './agent-panel.css';
 
@@ -44,6 +44,7 @@ const TASKS: Array<{ id: string; label: string; hint: string; icon: typeof Bot; 
   { id: 'polish', label: '润色改写', hint: '更顺、更口语，不改原意', icon: PenLine, prompt: '通读全文，润色改写：句子更顺、更口语、更有节奏，删掉啰嗦和重复。不改变原意、观点、事实和数字，不加原文没有的信息。' },
   { id: 'deai', label: '去 AI 味', hint: '套话、排比换成具体表达', icon: Eraser, prompt: '去掉文章里的 AI 腔：空泛的总结句、对仗排比、“首先其次最后”式套路、过度修饰的形容词，换成具体、自然、像真人写的表达。事实和数字不动。' },
   { id: 'trim', label: '精简篇幅', hint: '压到七成左右', icon: Scissors, prompt: '精简全文，篇幅压到原来的七成左右：删掉重复的论述、绕弯的铺垫和不必要的例子，保留核心观点、关键事实和数字。' },
+  { id: 'illustrate', label: '智能配图', hint: '挑位置放配图，萝卜来画', icon: ImagePlus, prompt: '通读全文，按段落挑出最需要配图的 2–4 个位置：讲场景、人物、情绪的段落配一张场景插画；讲数据、步骤、对比的段落配一张信息图（简洁扁平风格，图里的字尽量少）。在这些位置各插一个「萝卜代画」占位块，把画面写具体（主体、场景、光线、构图、风格），整篇图片风格保持一致。不要改动正文文字，已经有图片的段落不再加。结束时在回复里列出每张图放在哪、画的是什么。' },
   { id: 'titles', replyOnly: true, label: '优化标题', hint: '5 个候选，写在回复里', icon: Heading, prompt: '给这篇拟 5 个公众号标题，角度各不相同（悬念、数字、痛点、反常识、直给），每个说明一句为什么。写在回复里，不要改文章。' },
   { id: 'digest', replyOnly: true, label: '摘要和导语', hint: '写在回复里', icon: AlignLeft, prompt: '写一段 54 字以内的公众号摘要，再写一段吸引人读下去的开头导语（3 句以内）。写在回复里，不要改文章。' },
   { id: 'check', replyOnly: true, label: '发布前检查', hint: '错别字、病句、事实存疑', icon: ShieldCheck, prompt: '发布前检查：找出错别字、病句、标点问题、前后矛盾和事实存疑的地方（数字、日期、人名、引用），逐条列出位置和建议。写在回复里，不要改文章。' },
@@ -207,6 +208,7 @@ function AgentHome({ kind, flows, skills, running, onTask, onFlow, onTypeset }: 
 }) {
   const [taskSkills, setTaskSkills] = useState(loadTaskSkills);
   const [taskNotes, setTaskNotes] = useState(loadTaskNotes);
+  const [taskPrompts, setTaskPrompts] = useState(loadTaskPrompts);
   const [picking, setPicking] = useState<string | null>(null);
   // 选 Skill 的小菜单：点外面或按 Esc 收起
   useEffect(() => {
@@ -244,18 +246,21 @@ function AgentHome({ kind, flows, skills, running, onTask, onFlow, onTypeset }: 
             const skill = boundSkill(taskSkills, task.id, skills);
             const note = taskNotes[task.id];
             const isTypeset = task.id === TYPESET_TASK.id;
+            const custom = taskPrompts[task.id];
+            const edited = custom !== undefined;
+            const prompt = effectivePrompt(custom, task.prompt);
             const run = () => {
               // 一键排版：先弹排版偏好，确认后带上萝卜的排版规则（和绑定的 Skill）发出去
               if (isTypeset) { onTypeset?.(skill?.id); return; }
-              if (!skill) { onTask(withNote(task.prompt, note)); return; }
+              if (!skill) { onTask(withNote(prompt, note)); return; }
               onTask(withNote(`这次的任务是「${task.label}」。${task.replyOnly ? '结果写在回复里，不要改文章。' : ''}`, note), skill.id);
             };
             // 推荐的（名字、简介像做这件事的）排前面
             const ordered = [...skills].sort((a, b) => Number(suggestsTask(task.id, b)) - Number(suggestsTask(task.id, a)));
-            const hint = skill ? `用 Skill：${skill.displayName}` : note ? `${task.hint} · 有补充要求` : task.hint;
+            const hint = skill ? `用 Skill：${skill.displayName}` : custom?.trim() ? `${task.hint} · 提示词已改` : note ? `${task.hint} · 有补充要求` : task.hint;
             return (
               <div key={task.id} className={`ag-task-wrap${picking === task.id ? ' is-picking' : ''}`}>
-                <button type="button" className={`ag-task${skill || note ? ' is-skill' : ''}`} disabled={running} onClick={run} title={skill ? `用你的 Skill「${skill.displayName}」来做${note ? `；补充要求：${note}` : ''}` : note ? `${task.prompt || task.hint}\n补充要求：${note}` : task.prompt || task.hint}>
+                <button type="button" className={`ag-task${skill || note || custom?.trim() ? ' is-skill' : ''}`} disabled={running} onClick={run} title={skill ? `用你的 Skill「${skill.displayName}」来做${note ? `；补充要求：${note}` : ''}` : note ? `${prompt || task.hint}\n补充要求：${note}` : prompt || task.hint}>
                   <task.icon size={15} />
                   <span><strong>{task.label}</strong><small>{hint}</small></span>
                 </button>
@@ -266,7 +271,7 @@ function AgentHome({ kind, flows, skills, running, onTask, onFlow, onTypeset }: 
                   <div className="ag-task-pick" role="dialog" aria-label={`设置「${task.label}」`}>
                     <p>「{task.label}」用：</p>
                     <button type="button" role="menuitemradio" aria-checked={!skill} className={!skill ? 'is-on' : ''} onClick={() => setTaskSkills(setTaskSkill(task.id, null))}>
-                      <strong>{isTypeset ? '萝卜排版规则' : '内置提示词'}</strong><small>{task.hint}</small>
+                      <strong>{isTypeset ? '萝卜排版规则' : custom?.trim() ? '我改过的提示词' : '内置提示词'}</strong><small>{task.hint}</small>
                     </button>
                     {ordered.map((item) => (
                       <button key={item.id} type="button" role="menuitemradio" aria-checked={skill?.id === item.id} className={skill?.id === item.id ? 'is-on' : ''} onClick={() => setTaskSkills(setTaskSkill(task.id, item.id))}>
@@ -274,9 +279,29 @@ function AgentHome({ kind, flows, skills, running, onTask, onFlow, onTypeset }: 
                         {item.description && <small>{item.description}</small>}
                       </button>
                     ))}
+                    {!isTypeset && !skill && (
+                      <div className="ag-task-note">
+                        <span className="ag-task-note-head">
+                          <label htmlFor={`ag-prompt-${task.id}`}>提示词{edited && <em>已改</em>}</label>
+                          {edited && (
+                            <button type="button" onClick={() => setTaskPrompts(setTaskPrompt(task.id, null))} title="改回萝卜自带的提示词">
+                              <RotateCcw size={11} />恢复默认
+                            </button>
+                          )}
+                        </span>
+                        <textarea
+                          id={`ag-prompt-${task.id}`}
+                          value={custom ?? task.prompt}
+                          placeholder={task.prompt}
+                          rows={5}
+                          maxLength={4000}
+                          onChange={(event) => setTaskPrompts(setTaskPrompt(task.id, event.target.value, task.prompt))}
+                        />
+                      </div>
+                    )}
                     {isTypeset ? (
                       <p className="ag-task-note-hint">补充要求在点开后的「AI 排版偏好」里写；换成 Skill 时，仍按萝卜支持的语法排版。</p>
-                    ) : (
+                    ) : (skill || note) && (
                       <label className="ag-task-note">
                         <span>补充要求（可选，每次都会带上）</span>
                         <textarea

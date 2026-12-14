@@ -160,6 +160,7 @@
 .wb-scheme-editing-actions button:disabled{opacity:.45;cursor:not-allowed}
 [data-app-skin="dark"] .wb-scheme-editing{background:#3a2f17;border-color:#5a4720;color:#f2cf8a}
 [data-app-skin="dark"] .wb-scheme-editing-actions button{background:#2a2312;border-color:#5a4720;color:#f2cf8a}
+[data-app-skin="dark"] .wb-scheme-editing-actions button:hover:not(:disabled){background:#3a3018}
 
 /* 工具条里的分组名（主题 / 版式 / 预览），窄了就收起 */
 .wb-bar-label{flex:none;margin:0 6px 0 4px;font-size:var(--fs-sm);color:var(--wb-muted);white-space:nowrap}
@@ -227,6 +228,7 @@
 .wb-conflict-bar small{color:#9a6a1a;font-size:var(--fs-xs)}
 [data-app-skin="dark"] .wb-conflict-bar{background:#3a2f17;border-color:#5c4a22;color:#f5d995}
 [data-app-skin="dark"] .wb-conflict-bar button{background:#2a2312;border-color:#6b5628;color:#f5d995}
+[data-app-skin="dark"] .wb-conflict-bar button:hover{background:#3a3018}
 [data-app-skin="dark"] .wb-conflict-bar small{color:#c9a861}
 
 /* 编辑器里审阅 Agent 的改动 */
@@ -261,6 +263,8 @@
 [data-editor] .cm-deletedChunk .cm-chunkButtons{position:static;display:flex;justify-content:flex-end;gap:4px;padding:1px 6px 3px 0}
 [data-editor] .cm-review-btn{height:22px;padding:0 8px;border:1px solid transparent;border-radius:6px;font:600 11px/20px system-ui,sans-serif;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 [data-editor] .cm-review-btn.is-accept{background:#1f8a5b;color:#fff}
+[data-editor] .cm-review-btn.is-accept:hover{background:#18744c}
+[data-editor] .cm-review-btn.is-reject:hover{background:#fdf1f0}
 [data-editor] .cm-review-btn.is-reject{background:#fff;border-color:#e3c4c2;color:#b3423e}
 [data-editor] .cm-changeGutter{width:3px;padding-left:1px}
 [data-editor] .cm-changedLineGutter{background:#1f8a5b}
@@ -269,6 +273,9 @@
 [data-app-skin="dark"] [data-editor] .cm-changedText{background:rgba(64,190,130,.25)}
 [data-app-skin="dark"] [data-editor] .cm-deletedChunk{background:rgba(230,90,80,.1)}
 [data-app-skin="dark"] [data-editor] .cm-review-btn.is-reject{background:#2a1a19;border-color:#6b3532;color:#f4a493}
+[data-app-skin="dark"] [data-editor] .cm-review-btn.is-reject:hover{background:#3a2220}
+[data-app-skin="dark"] [data-editor] .cm-review-btn.is-accept{background:#178362;color:#f1fff8}
+[data-app-skin="dark"] [data-editor] .cm-review-btn.is-accept:hover{background:#1c9670;color:#fff}
 [data-app-skin="dark"] [data-editor] .cm-deletedChunk,[data-app-skin="dark"] [data-editor] .cm-deletedChunk *{color:#e7b3ad}
 [data-app-skin="dark"] [data-editor] .cm-changedLine,[data-app-skin="dark"] [data-editor] .cm-insertedLine,[data-app-skin="dark"] [data-editor] .cm-changedText{color:#d3efdf}
 [data-editor] .cm-insertedLine{text-decoration:none}
