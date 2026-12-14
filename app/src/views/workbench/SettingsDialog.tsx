@@ -128,7 +128,7 @@ export function SettingsDialog({ settings }: { settings: WorkbenchSettings }) {
                 placeholder="例如 gpt-image-2；留空则不使用 AI 生图"
                 className="w-full rounded-lg border border-gray-300 px-3 h-[30px] py-0 text-[13px] outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
               />
-              <p className="mt-1 text-[11px] leading-5 text-gray-400">智能配图里的场景图、封面图会用它生成插画（按张计费，使用上面的 Key 和接口地址）；留空或生成失败时改用本机信息图。</p>
+              <p className="mt-1 text-[11px] leading-5 text-gray-400">AI 写作里的「智能配图」任务和 Agent 放的「萝卜代画」占位块会用它画图，封面图也用它（按张计费，使用上面的 Key 和接口地址）。留空时占位块会留在正文里，配好后再让 Agent 画。</p>
             </div>
             <ApiConnectionTest apiKey={apiKey} baseUrl={apiBaseUrl} model={apiModel}/>
           </div>

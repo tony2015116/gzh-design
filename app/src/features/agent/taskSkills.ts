@@ -39,7 +39,8 @@ const HINTS: Record<string, RegExp> = {
   polish: /润色|改写|polish|rewrite|edit/i,
   deai: /ai\s*味|去\s*ai|humaniz|人味|自然/i,
   trim: /精简|压缩|删减|trim|shorten|concise/i,
-  structure: /排版|结构|小标题|format|layout|structure/i,
+  illustrate: /配图|插图|插画|生图|illustrat|image|picture/i,
+  typeset: /排版|结构|小标题|format|layout|typeset/i,
   titles: /标题|title|headline/i,
   digest: /摘要|导语|summary|digest|abstract/i,
   check: /检查|校对|审校|precheck|proofread|check|lint/i,
@@ -79,4 +80,35 @@ export function setTaskNote(taskId: string, note: string): Record<string, string
 export function withNote(prompt: string, note?: string): string {
   const clean = note?.trim();
   return clean ? `${prompt}\n\n另外：${clean}` : prompt;
+}
+
+/* ---------- 改过的内置提示词：每个任务一份，没改就用内置的 ---------- */
+const PROMPTS_KEY = 'luobo_task_prompts';
+
+export function loadTaskPrompts(): Record<string, string> {
+  try {
+    const value = JSON.parse(localStorage.getItem(PROMPTS_KEY) || '{}');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  } catch {
+    return {};
+  }
+}
+
+/** 改提示词；prompt 为 null 或和内置的一样时恢复内置。清空了也先记着（正在重写），运行时空的按内置的来 */
+export function setTaskPrompt(taskId: string, prompt: string | null, builtIn = ''): Record<string, string> {
+  const prompts = loadTaskPrompts();
+  const clean = prompt?.slice(0, 4000) ?? null;
+  if (clean !== null && clean.trim() !== builtIn.trim()) prompts[taskId] = clean;
+  else delete prompts[taskId];
+  try {
+    if (Object.keys(prompts).length) localStorage.setItem(PROMPTS_KEY, JSON.stringify(prompts));
+    else localStorage.removeItem(PROMPTS_KEY);
+  } catch { /* 只在本次生效 */ }
+  return prompts;
+}
+
+/** 实际要发出去的提示词：改过且不是空的用改过的 */
+export function effectivePrompt(custom: string | undefined, builtIn: string): string {
+  return custom?.trim() ? custom.trim() : builtIn;
 }

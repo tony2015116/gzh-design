@@ -778,7 +778,8 @@ function TypesetterView() {
     { id: 'export', group: '操作', label: '导出图片（长图、切片）', hint: shortcutHint('exportImage'), keywords: 'daochu export changtu', run: () => setShowImageExportPanel(true) },
     { id: 'ai-typeset', group: '操作', label: 'AI 一键排版', hint: shortcutHint('aiTypeset'), keywords: 'ai paiban', disabled: isTypesetting, run: () => void handleAITypeset() },
     { id: 'agent', group: 'AI 助手', label: showAgent ? '收起 AI 写作面板' : '打开 AI 写作（Claude Code / Codex）', keywords: 'agent claude codex daili ai xiezuo', run: toggleAgent },
-    { id: 'illustrate', group: '操作', label: '智能配图', keywords: 'peitu illustration', disabled: illustration.isPlanning, run: () => void illustration.requestPlan() },
+    // 有 Agent 时，智能配图是 AI 写作里的一个写作任务（可以改提示词、换 Skill）；没有 Agent 才用这里的老办法
+    ...(hasAgent ? [] : [{ id: 'illustrate', group: '操作', label: '智能配图', keywords: 'peitu illustration', disabled: illustration.isPlanning, run: () => void illustration.requestPlan() }]),
     ...(undoSnapshot ? [{ id: 'undo-replace', group: '操作', label: `撤销：${undoSnapshot.label}`, keywords: 'chexiao undo', run: handleUndoReplace }] : []),
     { id: 'new', group: '文章', label: '新建文章', hint: shortcutHint('newArticle'), keywords: 'xinjian new', run: () => void createArticle() },
     { id: 'new-folder', group: '文章', label: '新建文件夹', keywords: 'xinjian wenjianjia folder', run: () => { setSidebarOpen(true); void libraryAction(async () => { await folderState.create(); }, '新建文件夹失败'); } },
@@ -858,7 +859,7 @@ function TypesetterView() {
                   onSelect: toggleAgent,
                 },
               ] : []),
-              { key: 'sec-builtin', section: '排版与配图' },
+              { key: 'sec-builtin', section: hasAgent ? '排版' : '排版与配图' },
               {
                 key: 'ai-typeset',
                 label: isTypesetting ? 'AI 排版中…' : 'AI 一键排版',
@@ -867,14 +868,15 @@ function TypesetterView() {
                 disabled: isTypesetting,
                 onSelect: () => void handleAITypeset(),
               },
-              {
+              // 有 Agent 时智能配图在 AI 写作的写作任务里
+              ...(hasAgent ? [] : [{
                 key: 'illustrate',
                 label: illustration.isPlanning ? '正在规划配图…' : '智能配图',
                 hint: '按段落挑出适合配图的位置，生成场景图或信息图',
                 icon: <ImagePlus className={`mr-2.5 h-4 w-4 text-sky-500 ${illustration.isPlanning ? 'animate-pulse' : ''}`} />,
                 disabled: illustration.isPlanning,
                 onSelect: () => void illustration.requestPlan(),
-              },
+              }]),
               { key: 'sec-write', section: '我的 Skill' },
               ...skillMenuItems,
               {

@@ -52,3 +52,20 @@
 [data-app-skin="dark"] .wb-seg-btn:hover { color: #d5e6da; }
 [data-app-skin="dark"] .wb-seg-btn[aria-checked="true"] { background: #2a4033; color: #eef7f1; box-shadow: 0 1px 2px #00000040; }
 [data-app-skin="dark"] .wb-eyebrow { color: #8fa597; }
+
+/* ---------- 暗色下的悬停 / 聚焦：浅色的 hover 背景、深色的 hover 文字统一换掉，不然鼠标一放上去就发白、字看不清 ---------- */
+/* 对所有界面生效（不止 [data-ui-surface]）；文章预览和导出的内容用的是行内样式，不受影响 */
+[data-app-skin="dark"] :is(.hover\:bg-white, .hover\:bg-gray-50, .hover\:bg-gray-100, .hover\:bg-slate-50, .hover\:bg-slate-100, [class*="hover:bg-white/"], [class*="hover:bg-gray-50/"], [class*="hover:bg-gray-100/"], [class*="hover:bg-slate-50/"], [class*="hover:bg-slate-100/"]):hover,
+[data-app-skin="dark"] .enabled\:hover\:bg-gray-50:enabled:hover { background-color: #27392e; }
+[data-app-skin="dark"] :is(.hover\:bg-emerald-50, .hover\:bg-emerald-100, [class*="hover:bg-emerald-50/"]):hover { background-color: #2a4a37; }
+[data-app-skin="dark"] :is(.hover\:bg-rose-50, .hover\:bg-red-50):hover { background-color: #3d2420; }
+[data-app-skin="dark"] :is(.hover\:bg-amber-50):hover { background-color: #3a3020; }
+[data-app-skin="dark"] .focus\:bg-white:focus { background-color: #132319; }
+[data-app-skin="dark"] :is(.hover\:text-gray-700, .hover\:text-gray-800, .hover\:text-gray-900, .hover\:text-slate-700, .hover\:text-slate-800, .hover\:text-slate-900):hover { color: #e6f1ea; }
+[data-app-skin="dark"] :is(.hover\:text-gray-600, .hover\:text-slate-600):hover { color: #d5e6da; }
+[data-app-skin="dark"] :is(.hover\:text-emerald-600, .hover\:text-emerald-700, .hover\:text-emerald-800):hover { color: #9be3be; }
+[data-app-skin="dark"] :is(.hover\:text-rose-600, .hover\:text-rose-700):hover { color: #f3a08c; }
+[data-app-skin="dark"] :is(.hover\:border-gray-200, .hover\:border-gray-300, .hover\:border-slate-300, .hover\:border-slate-400):hover { border-color: #557a62; }
+/* 说明框里的蓝字、浅蓝底（比如图床设置）在暗色下几乎看不见 */
+[data-app-skin="dark"] :is([data-ui-surface], .wb-control-popover) :is(.text-sky-900, .text-sky-800, .text-sky-700, .text-blue-800, .text-blue-700) { color: #a9cdf0; }
+[data-app-skin="dark"] :is([data-ui-surface], .wb-control-popover) :is(.border-sky-100, .border-sky-200, .border-blue-100) { border-color: #2f4a5c; }
