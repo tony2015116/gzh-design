@@ -72,7 +72,8 @@ import { inlineLocalImages } from '../features/images/localImages';
 import { getWorkspace, switchWorkspace } from '../features/workspace/workspaceLibrary';
 import { CheatsheetModal } from '../components/ui/CheatsheetModal';
 import { HeaderMenu } from '../components/ui/HeaderMenu';
-import { previewMinWidth, useElementWidth, useSplitPane } from '../features/layout/splitPane';
+import { previewMinWidth, useSplitPane } from '../features/layout/splitPane';
+import { useToolbarFit } from '../features/layout/useToolbarFit';
 import { PreviewDarkLayer } from '../features/preview/PreviewDarkLayer';
 import { loadPreviewDark, savePreviewDark } from '../features/preview/previewDark';
 import { PhoneFrame } from '../features/preview/PhoneFrame';
@@ -124,17 +125,8 @@ import { saveFile } from '../services/saveFile';
 const FORMAT_PREFERENCES_STORAGE_KEY = 'ai_format_preferences';
 const LINK_FOOTNOTES_KEY = 'gzh_link_footnotes';
 
-/** 预览区工具条随宽度逐级收起：先藏「预览」，再藏分组名，再只留图标，最后折成两行 */
-const toolbarDensity = (width: number) => {
-  if (!width) return '';
-  return [
-    // 门槛按预览区工具条实测（主题、版式、方案、排版、组件、图库 + 预览切换）：再窄就会挤到一起
-    width < 760 && ' is-narrow',
-    width < 730 && ' is-compact',
-    width < 660 && ' is-tight',
-    width < 520 && ' is-wrap',
-  ].filter(Boolean).join('');
-};
+/** 预览区工具条放不下时逐级收起：先藏「预览」，再藏分组名，再只留图标，最后折成两行（实际量，见 useToolbarFit） */
+const STYLE_BAR_LEVELS = ['is-narrow', 'is-compact', 'is-tight', 'is-wrap'];
 const FORMAT_CUSTOM_NOTE_STORAGE_KEY = 'ai_format_custom_note';
 /** 窄屏（和 library-sidebar.css 的断点一致）：文章栏浮在编辑区上 */
 const isNarrowScreen = () => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1100px)').matches;
@@ -174,7 +166,7 @@ function TypesetterView() {
   const setPreviewDark = (value: boolean) => { setPreviewDarkState(value); savePreviewDark(value); };
   const wideBodyRef = useRef<HTMLDivElement>(null);
   const splitPane = useSplitPane(previewMinWidth(previewWidth));
-  const styleBar = useElementWidth<HTMLDivElement>();
+  const styleBarRef = useToolbarFit<HTMLDivElement>(STYLE_BAR_LEVELS);
   const [linkFootnotes, setLinkFootnotesState] = useState(() => {
     try { return localStorage.getItem(LINK_FOOTNOTES_KEY) !== 'off'; } catch { return true; }
   });
@@ -1088,7 +1080,7 @@ function TypesetterView() {
         <div className="wb-splitter" style={{ left: `${splitPane.split}%` }} {...splitPane.handleProps} />
 
         <section className="wb-preview-pane" aria-label="公众号预览">
-          <div ref={styleBar.ref} className={`wb-pane-bar wb-style-bar${toolbarDensity(styleBar.width)}`} aria-label="文章外观">
+          <div ref={styleBarRef} className="wb-pane-bar wb-style-bar" aria-label="文章外观">
             <div className="wb-bar-group">
               <span className="wb-bar-label" aria-hidden="true">主题</span>
               <ThemeDots active={activeTheme} onSelect={handleThemeSelect} />
