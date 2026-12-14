@@ -14,6 +14,8 @@ import {
   Layers,
   Share,
   Monitor,
+  Moon,
+  Sun,
   Pencil,
   Plus,
   Puzzle,
@@ -71,6 +73,8 @@ import { getWorkspace, switchWorkspace } from '../features/workspace/workspaceLi
 import { CheatsheetModal } from '../components/ui/CheatsheetModal';
 import { HeaderMenu } from '../components/ui/HeaderMenu';
 import { previewMinWidth, useElementWidth, useSplitPane } from '../features/layout/splitPane';
+import { PreviewDarkLayer } from '../features/preview/PreviewDarkLayer';
+import { loadPreviewDark, savePreviewDark } from '../features/preview/previewDark';
 import { PhoneFrame } from '../features/preview/PhoneFrame';
 import { useArticleLibrary } from '../features/library/useArticleLibrary';
 import { LibrarySidebar } from '../features/library/LibrarySidebar';
@@ -165,6 +169,10 @@ function TypesetterView() {
   const [agentSkillRequest, setAgentSkillRequest] = useState<{ id: string; nonce: number } | null>(null);
   const [draftSaveState, setDraftSaveState] = useState<'saving' | 'saved' | 'error'>('saving');
   const [previewWidth, setPreviewWidth] = useState<375 | 677>(375);
+  // 预览深色模式：看读者开了微信深色模式时的样子（只是预览，复制、推送的还是原来的）
+  const [previewDark, setPreviewDarkState] = useState(loadPreviewDark);
+  const setPreviewDark = (value: boolean) => { setPreviewDarkState(value); savePreviewDark(value); };
+  const wideBodyRef = useRef<HTMLDivElement>(null);
   const splitPane = useSplitPane(previewMinWidth(previewWidth));
   const styleBar = useElementWidth<HTMLDivElement>();
   const [linkFootnotes, setLinkFootnotesState] = useState(() => {
@@ -793,6 +801,7 @@ function TypesetterView() {
     { id: 'sniff', group: '外观', label: '从链接扒排版（照着公众号文章生成方案）', keywords: 'fangan shengcheng', run: () => setShowSniff(true) },
     ...DENSITIES.map((item) => ({ id: `density-${item.id}`, group: '排版密度', label: `排版密度：${item.name}${density === item.id ? '（当前）' : ''}`, keywords: `midu density ${item.hint}`, run: () => setDensity(item.id) })),
     { id: 'line-numbers', group: '编辑器', label: showLineNumbers ? '隐藏行号' : '显示行号', keywords: 'hanghao line numbers', run: () => setLineNumberPref(showLineNumbers ? 'off' : 'on') },
+    { id: 'preview-dark', group: '外观', label: previewDark ? '预览切回浅色' : '预览切到深色（微信深色模式）', keywords: 'shense anhei dark mode yulan', run: () => setPreviewDark(!previewDark) },
     { id: 'width', group: '外观', label: previewWidth === 375 ? '预览切到宽屏 677px' : '预览切到手机 375px', keywords: 'yulan kuandu preview', run: () => setPreviewWidth(previewWidth === 375 ? 677 : 375) },
     { id: 'skill-center', group: 'AI 助手', label: 'Skill 中心', keywords: 'skill', run: () => setShowSkillCenter('list') },
     { id: 'skill-new', group: 'AI 助手', label: '新建 Skill', keywords: 'skill xinjian', run: () => setShowSkillCenter('create') },
@@ -1159,6 +1168,10 @@ function TypesetterView() {
               <button aria-pressed={previewWidth === 375} onClick={() => setPreviewWidth(375)} title="手机 375px" aria-label="手机宽度预览"><Smartphone className="h-3.5 w-3.5" /></button>
               <button aria-pressed={previewWidth === 677} onClick={() => setPreviewWidth(677)} title="宽屏 677px" aria-label="宽屏预览"><Monitor className="h-3.5 w-3.5" /></button>
             </div>
+            <div className="wb-segmented wb-preview-mode" role="group" aria-label="预览颜色">
+              <button aria-pressed={!previewDark} onClick={() => setPreviewDark(false)} title="浅色" aria-label="浅色预览"><Sun className="h-3.5 w-3.5" /></button>
+              <button aria-pressed={previewDark} onClick={() => setPreviewDark(true)} title={'深色：读者开了微信深色模式时看到的样子\n只影响预览，复制、推送的还是原来的'} aria-label="深色预览（微信深色模式）"><Moon className="h-3.5 w-3.5" /></button>
+            </div>
           </div>
 
           {studio && (
@@ -1183,7 +1196,7 @@ function TypesetterView() {
           )}
           {previewWidth === 375 ? (
             <div className="wb-preview-scroll is-phone">
-              <PhoneFrame title={library.title} author={library.current?.meta.author} scrollRef={previewScrollRef} onScroll={handlePreviewScroll}>
+              <PhoneFrame title={library.title} author={library.current?.meta.author} scrollRef={previewScrollRef} onScroll={handlePreviewScroll} dark={previewDark}>
                 <div data-preview-frame data-width={375} className="wb-preview-frame is-phone">
               <Preview
                 markdown={markdown}
@@ -1204,15 +1217,17 @@ function TypesetterView() {
             <div
               ref={previewScrollRef}
               onScroll={handlePreviewScroll}
-              className="wb-preview-scroll"
+              className={`wb-preview-scroll${previewDark ? ' is-dark' : ''}`}
             >
               <FitToWidth width={previewWidth}>
               <div
                 style={{ width: `${previewWidth}px`, margin: '0 auto' }}
                 data-preview-frame
                 data-width={previewWidth}
-                className="wb-preview-frame"
+                className={`wb-preview-frame${previewDark ? ' is-dark' : ''}`}
               >
+              <div className="wb-preview-content">
+              <div ref={wideBodyRef} className="wb-preview-body">
               <Preview
                 markdown={markdown}
                 theme={activeTheme}
@@ -1225,6 +1240,9 @@ function TypesetterView() {
                 linkFootnotes={linkFootnotes}
                 sourceAnchors
               />
+              </div>
+              {previewDark && <PreviewDarkLayer hostRef={wideBodyRef} />}
+              </div>
               </div>
               </FitToWidth>
             </div>

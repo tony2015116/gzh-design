@@ -122,16 +122,17 @@ export function EditorToolbar({ onFormat, lineNumbers, onLineNumbersChange }: Ed
       {button('redo', `重做（${IS_MAC ? '⌘⇧Z' : 'Ctrl+Y'}）`, <Redo2 size={size} />, { type: 'redo' })}
       {onLineNumbersChange && (
         <>
-          <span className="md-toolbar-spacer" aria-hidden />
+          {divider('d4')}
           <button
             type="button"
-            className="md-toolbar-toggle"
+            className="md-toolbar-btn md-toolbar-btn-toggle"
             aria-pressed={Boolean(lineNumbers)}
+            aria-label={lineNumbers ? '隐藏行号' : '显示行号'}
             title={lineNumbers ? '隐藏行号（只影响编辑器，不写进文章）' : '显示行号（只影响编辑器，不写进文章）'}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onLineNumbersChange(!lineNumbers)}
           >
-            <Hash size={13} />行号
+            <Hash size={size} />
           </button>
         </>
       )}

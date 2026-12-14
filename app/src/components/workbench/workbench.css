@@ -191,6 +191,9 @@
 .md-toolbar-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:28px;border:0;border-radius:7px;background:transparent;color:var(--wb-muted);cursor:pointer}
 .md-toolbar-btn:hover,.md-toolbar-btn[aria-expanded=true]{background:var(--wb-hover);color:var(--wb-ink)}
 .md-toolbar-btn:focus-visible{outline:2px solid var(--wb-green);outline-offset:1px}
+/* 开关类的图标按钮（行号）：打开时绿色 */
+.md-toolbar-btn-toggle[aria-pressed=true]{background:var(--wb-green-soft);color:var(--wb-green)}
+.md-toolbar-btn-toggle[aria-pressed=true]:hover{background:var(--wb-green-soft);color:var(--wb-green-hover)}
 .md-toolbar-divider{flex:none;width:1px;height:16px;margin:0 6px;background:var(--wb-line)}
 .md-toolbar-menu-root{position:relative;flex:none}
 .md-toolbar-menu{position:fixed;margin-top:4px;min-width:190px;max-height:min(420px,70vh);overflow:auto;padding:5px;border:1px solid var(--wb-line);border-radius:10px;background:var(--wb-surface);box-shadow:0 14px 38px #1d33281f;z-index:60}
@@ -322,19 +325,18 @@
 [data-app-skin="dark"] .wb-keyfacts ins{color:#6fd3a0}
 [data-app-skin="dark"] .wb-keyfacts i{color:#d9b47a}
 
-/* ---------- 手机预览：微信深色模式 ---------- */
+/* ---------- 预览深色模式（微信深色模式，开关在预览工具栏；手机、宽屏共用） ---------- */
 .wb-phone-stage{position:relative}
-.wb-phone-mode{position:absolute;top:12px;left:12px;z-index:5;display:flex;flex-direction:column;gap:2px;padding:2px;border:1px solid var(--wb-line);border-radius:999px;background:var(--wb-surface);box-shadow:0 4px 14px #1d33281f}
-.wb-phone-mode button{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;color:var(--wb-muted)}
-.wb-phone-mode button:hover{color:var(--wb-ink)}
-.wb-phone-mode button[aria-checked="true"]{background:var(--wb-green-soft);color:var(--wb-green)}
-[data-app-skin="dark"] .wb-phone-mode button[aria-checked="true"]{background:#2a4033;color:#e6f1ea}
-.wb-phone-content{position:relative}
+[data-app-skin="dark"] .wb-phone-content{position:relative}
 /* 原来的预览还在原处（复制、推送、点击都用它），只是透明；上面盖着转换过的副本，副本不接鼠标 */
 .wb-phone.is-dark .wb-phone-body{opacity:0}
-.wb-phone-dark-layer{position:absolute;top:0;left:0;right:0;pointer-events:none;background:#191919}
-.wb-phone-dark-layer[data-fallback]{filter:invert(.9) hue-rotate(180deg)}
-.wb-phone-dark-layer[data-fallback] img{filter:invert(1) hue-rotate(180deg)}
+.wb-preview-content{position:relative}
+.wb-preview-frame.is-dark .wb-preview-body{opacity:0}
+.wb-preview-frame.is-dark{background:#191919}
+.wb-preview-scroll.is-dark{background:#111}
+.wb-preview-dark-layer{position:absolute;top:0;left:0;right:0;pointer-events:none;background:#191919}
+.wb-preview-dark-layer[data-fallback]{filter:invert(.9) hue-rotate(180deg)}
+.wb-preview-dark-layer[data-fallback] img{filter:invert(1) hue-rotate(180deg)}
 .wb-phone.is-dark .wb-phone-screen,.wb-phone.is-dark .wb-phone-scroll,.wb-phone.is-dark .wb-phone-home{background:#191919;color:#d0d0d0}
 .wb-phone.is-dark .wb-phone-status{background:#111;color:#e6e6e6}
 .wb-phone.is-dark .wb-phone-signal i{background:#e6e6e6}
