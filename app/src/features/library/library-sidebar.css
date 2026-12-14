@@ -1,7 +1,7 @@
 .wb-body{flex:1;min-height:0;display:flex;position:relative}
 .wb-body>.wb-editor-grid{flex:1;min-width:0}
 
-.lib-sidebar{flex:none;width:252px;display:flex;flex-direction:column;min-height:0;background:var(--wb-canvas);border-right:1px solid var(--wb-line);color:var(--wb-ink)}
+.lib-sidebar{position:relative;container-type:inline-size;flex:none;width:var(--lib-width,252px);display:flex;flex-direction:column;min-height:0;background:var(--wb-canvas);border-right:1px solid var(--wb-line);color:var(--wb-ink)}
 .lib-head{flex:none;display:flex;align-items:center;gap:4px;height:48px;padding:0 8px 0 14px}
 .lib-title{flex:1;min-width:0;display:flex;align-items:baseline;gap:6px;white-space:nowrap}
 .lib-title strong{font-size:var(--fs-md);font-weight:700;color:var(--wb-ink)}
@@ -81,5 +81,45 @@
 .lib-foot-switch:hover{color:var(--wb-text)}
 
 /* 有没审完的 Agent 改动 */
-.lib-review{flex:none;padding:0 6px;border-radius:999px;background:#fff3d6;color:#8a5a00;font-size:var(--fs-xs);line-height:18px;font-weight:600;white-space:nowrap}
+.lib-review{flex:none;min-width:18px;margin-right:4px;padding:0 5px;border-radius:999px;background:#fff3d6;color:#8a5a00;font-size:11px;line-height:17px;font-weight:700;text-align:center;white-space:nowrap}
 [data-app-skin="dark"] .lib-review{background:#3a2f17;color:#f2cf8a}
+
+/* ---------- 状态：图标的形状和颜色 ---------- */
+.lib-st{position:relative;flex:none;display:inline-flex}
+.lib-row.is-article .lib-st .lib-icon,.lib-st svg{color:var(--lib-st,var(--wb-muted))}
+.lib-st-draft{--lib-st:#8a968f}
+.lib-st-review{--lib-st:#d98a06}
+.lib-st-pushed,.lib-st-changed{--lib-st:#4a72c4}
+.lib-st-final,.lib-st-final-changed{--lib-st:#2a9460}
+.lib-st-changed::after,.lib-st-final-changed::after{content:"";position:absolute;right:-2px;top:-2px;width:6px;height:6px;border-radius:50%;background:#e8890c;box-shadow:0 0 0 1.5px var(--wb-canvas)}
+.lib-row.is-active .lib-st-changed::after,.lib-row.is-active .lib-st-final-changed::after{box-shadow:0 0 0 1.5px var(--wb-surface)}
+[data-app-skin="dark"] .lib-st-draft{--lib-st:#7f9087}
+[data-app-skin="dark"] .lib-st-review{--lib-st:#f0aa3c}
+[data-app-skin="dark"] .lib-st-pushed,[data-app-skin="dark"] .lib-st-changed{--lib-st:#86a7ee}
+[data-app-skin="dark"] .lib-st-final,[data-app-skin="dark"] .lib-st-final-changed{--lib-st:#5fcc93}
+[data-app-skin="dark"] .lib-st-changed::after,[data-app-skin="dark"] .lib-st-final-changed::after{box-shadow:0 0 0 1.5px #121d17}
+[data-app-skin="dark"] .lib-row.is-active .lib-st-changed::after,[data-app-skin="dark"] .lib-row.is-active .lib-st-final-changed::after{box-shadow:0 0 0 1.5px #1d2d23}
+.lib-row:hover .lib-review,.lib-row.is-menu .lib-review,.lib-row:focus-within .lib-review{display:none}
+
+/* ---------- 按状态筛选：默认宽度只显示图标和篇数，拖宽了显示文字 ---------- */
+.lib-filters{flex:none;display:flex;gap:3px;padding:0 6px 6px 8px;overflow-x:auto;scrollbar-width:none}
+.lib-filter{flex:none;display:inline-flex;align-items:center;gap:3px;height:22px;padding:0 6px;border:1px solid var(--wb-line);border-radius:999px;background:transparent;color:var(--wb-muted);font-size:11.5px;line-height:20px;white-space:nowrap;cursor:pointer;transition:background .12s,border-color .12s}
+.lib-filter:hover:not(:disabled){background:var(--wb-hover);color:var(--wb-ink)}
+.lib-filter:disabled{opacity:.45;cursor:default}
+.lib-filter.is-on{border-color:transparent;background:var(--wb-green);color:#fff;font-weight:600}
+.lib-filter.is-on .lib-st svg{color:#fff}
+.lib-filter-count{font-variant-numeric:tabular-nums}
+.lib-filter.is-all .lib-filter-count{margin-left:2px}
+@container (max-width:319px){
+  .lib-filter:not(.is-all) .lib-filter-label{display:none}
+  .lib-filter{padding:0 6px}
+}
+[data-app-skin="dark"] .lib-filter.is-on{background:#3f9d74;color:#0f1813}
+[data-app-skin="dark"] .lib-filter.is-on .lib-st svg{color:#0f1813}
+.lib-empty-link{padding:0;border:0;background:none;color:var(--wb-green);font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+
+/* ---------- 拖右边缘调宽窄 ---------- */
+.lib-resize{position:absolute;top:0;bottom:0;right:-4px;z-index:6;width:8px;cursor:col-resize;touch-action:none;outline:none}
+.lib-resize::after{content:"";position:absolute;top:0;bottom:0;left:3px;width:2px;background:transparent;transition:background .15s}
+.lib-resize:hover::after,.lib-resize:focus-visible::after,.lib-sidebar.is-resizing .lib-resize::after{background:var(--wb-green)}
+.lib-sidebar.is-resizing>:not(.lib-resize){pointer-events:none}

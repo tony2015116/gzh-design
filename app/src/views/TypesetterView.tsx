@@ -44,6 +44,8 @@ import { CommandPalette } from '../features/commands/CommandPalette';
 import type { Command } from '../features/commands/commands';
 import { shortcutHint, useShortcuts } from '../features/commands/shortcuts';
 import { STYLE_SCHEMES } from '../core/styleScheme';
+import { KeyFactList } from '../features/agent/KeyFactList';
+import type { ReviewKeyChange } from '../components/editor/keyFactReview';
 import { analyzeAgentEdit, analyzeAiTypesetOutput } from '../ai/aiOutputCheck';
 import { clearPendingReview, getPendingReview, pendingReviewCounts, savePendingReview } from '../features/agent/pendingReviews';
 import type { AiOutputAnalysis } from '../ai/aiOutputCheck';
@@ -190,6 +192,7 @@ function TypesetterView() {
   const hasAgent = Boolean(getAgentBridge());
   const [agentReview, setAgentReview] = useState<{ original: string; warnings: string[]; done: (accepted: boolean) => void } | null>(null);
   const [reviewLeft, setReviewLeft] = useState(0);
+  const [keyChanges, setKeyChanges] = useState<ReviewKeyChange[]>([]);
   const [showWriterProfile, setShowWriterProfile] = useState(false);
   const [isTypesetting, setIsTypesetting] = useState(false);
   const [showFormatPreferences, setShowFormatPreferences] = useState(false);
@@ -965,6 +968,10 @@ function TypesetterView() {
             if (id === library.current?.id) guardReview('复制这篇文章', run); else run();
           }}
           pendingReviews={pendingCounts}
+          onSetFinal={(id, final) => void libraryAction(async () => {
+            await library.setArticleMeta(id, { finalizedAt: final ? Date.now() : undefined });
+            pushToast('success', final ? '已标为定稿' : '已取消定稿', final ? '之后再改正文，文章栏会提示「定稿后改过」。' : undefined);
+          }, final ? '标为定稿失败' : '取消定稿失败')}
           onDownload={(article) => void downloadArticle(article)}
           workspace={workspace ? {
             name: workspace.dir.split(/[\\/]/).filter(Boolean).pop() ?? workspace.dir,
@@ -1045,6 +1052,7 @@ function TypesetterView() {
                   </span>
                 </div>
                 {agentReview.warnings.length > 0 && <p className="wb-review-warn">{agentReview.warnings.join(' ')}</p>}
+                <KeyFactList changes={keyChanges} onPick={(change) => editorRef.current?.select(change.fromB, change.toB)} />
               </div>
             )}
             <Editor
@@ -1054,6 +1062,7 @@ function TypesetterView() {
               showLineNumbers={showLineNumbers}
               reviewOriginal={agentReview?.original ?? null}
               onReviewLeft={onReviewProgress}
+              onKeyChanges={setKeyChanges}
               onScroll={handleEditorScroll}
               onUploadError={(name, reason) => pushToast('error', `「${name}」没有传到 PicGo 图床`, reason)}
             />

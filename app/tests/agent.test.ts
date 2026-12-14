@@ -333,14 +333,14 @@ test('没审完的改动按文章记着：切走再回来接着审；审完清�
   assert.deepEqual(pendingReviewCounts(), {});
 });
 
-test('数字和日期被改动时单独提醒；链接、图片地址里的数字不算', async () => {
-  const { lostFigures, analyzeAgentEdit } = await import('../src/ai/aiOutputCheck');
+test('数字和日期被改动时列出来；链接、图片地址里的数字不算', async () => {
+  const { findKeyChanges } = await import('../src/ai/keyFacts');
   const before = '2024年我们涨了35%，花了1.2万元，用时 3 天。\n\n![图](https://x.com/img/2024/09.png)\n';
-  assert.deepEqual(lostFigures(before, '2024年我们涨了30%，花了1.2万元，用时 3 天。\n'), ['35%']);
-  assert.deepEqual(lostFigures(before, '我们涨了不少，花了很多钱。\n'), ['2024年', '35%', '1.2万元', '3 天']);
-  assert.deepEqual(lostFigures(before, before.replace('我们', '团队')), []);
-  const warnings = analyzeAgentEdit(before, before.replace('35%', '53%')).warnings.map((warning) => warning.message);
-  assert.ok(warnings.some((message) => message.includes('35%')));
+  const list = (after: string) => findKeyChanges(before, after).map((change) => change.before);
+  assert.deepEqual(list('2024年我们涨了30%，花了1.2万元，用时 3 天。\n\n![图](https://x.com/img/2024/09.png)\n'), ['35%']);
+  assert.deepEqual(list('我们涨了不少，花了很多钱。\n'), ['2024年', '35%', '1.2万元', '3 天']);
+  assert.deepEqual(list(before.replace('我们', '团队')), []);
+  assert.deepEqual(list(before.replace('2024/09', '2025/01')), []);
 });
 
 test('写作任务换成自己的 Skill：绑定、解绑；Skill 被删掉就回到内置提示词；推荐像做这件事的', async () => {

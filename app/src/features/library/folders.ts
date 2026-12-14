@@ -99,9 +99,11 @@ const byName = (a: Folder, b: Folder) => (collator ? collator.compare(a.name, b.
  * 每一层：文件夹在前（按名字），文章在后（最近编辑的在前）。
  * query 不为空时只列出匹配的文章，并且自动展开它们所在的文件夹。
  */
-export function buildTree(folders: Folder[], articles: Article[], expanded: Set<string>, query = ''): TreeNode[] {
+/** keep：按状态筛选时只留下这些文章（文件夹只显示有符合的、并自动展开） */
+export function buildTree(folders: Folder[], articles: Article[], expanded: Set<string>, query = '', keep?: (article: Article) => boolean): TreeNode[] {
   const q = query.trim().toLowerCase();
-  const matches = (article: Article) => !q || article.title.toLowerCase().includes(q) || article.markdown.toLowerCase().includes(q);
+  const narrowing = Boolean(q || keep);
+  const matches = (article: Article) => (!q || article.title.toLowerCase().includes(q) || article.markdown.toLowerCase().includes(q)) && (!keep || keep(article));
   const folderOf = (article: Article) => resolveFolderId(folders, article.folderId);
 
   // 每个文件夹里（含子文件夹）有几篇（匹配的）文章
@@ -122,8 +124,8 @@ export function buildTree(folders: Folder[], articles: Article[], expanded: Set<
     const childFolders = folders.filter((folder) => resolveFolderId(folders, folder.parentId) === parentId && !trail.has(folder.id)).sort(byName);
     for (const folder of childFolders) {
       const count = counts.get(folder.id) ?? 0;
-      if (q && !count) continue;
-      const open = q ? true : expanded.has(folder.id);
+      if (narrowing && !count) continue;
+      const open = narrowing ? true : expanded.has(folder.id);
       rows.push({ kind: 'folder', folder, depth, count, expanded: open });
       if (open) visit(folder.id, depth + 1, new Set([...trail, folder.id]));
     }
