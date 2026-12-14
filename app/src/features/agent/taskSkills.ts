@@ -49,3 +49,34 @@ export function suggestsTask(taskId: string, skill: { displayName: string; descr
   const pattern = HINTS[taskId];
   return pattern ? pattern.test(`${skill.displayName}\n${skill.description}\n${skill.dir ?? ''}`) : false;
 }
+
+/* ---------- 每个任务的「补充要求」：每次点这个任务都会带上 ---------- */
+const NOTES_KEY = 'luobo_task_notes';
+
+export function loadTaskNotes(): Record<string, string> {
+  try {
+    const value = JSON.parse(localStorage.getItem(NOTES_KEY) || '{}');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && Boolean(entry[1].trim())));
+  } catch {
+    return {};
+  }
+}
+
+export function setTaskNote(taskId: string, note: string): Record<string, string> {
+  const notes = loadTaskNotes();
+  const clean = note.trim().slice(0, 500);
+  if (clean) notes[taskId] = clean;
+  else delete notes[taskId];
+  try {
+    if (Object.keys(notes).length) localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
+    else localStorage.removeItem(NOTES_KEY);
+  } catch { /* 只在本次生效 */ }
+  return notes;
+}
+
+/** 内置提示词或 Skill 的话后面接上补充要求 */
+export function withNote(prompt: string, note?: string): string {
+  const clean = note?.trim();
+  return clean ? `${prompt}\n\n另外：${clean}` : prompt;
+}
