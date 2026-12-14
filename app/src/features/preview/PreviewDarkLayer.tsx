@@ -9,12 +9,12 @@ let loading: Promise<DarkmodeModule> | null = null;
 const loadDarkmode = () => (loading ??= import('mp-darkmode').then((mod) => (mod as unknown as { default?: DarkmodeModule }).default ?? (mod as unknown as DarkmodeModule)));
 
 /**
- * 手机预览的深色模式：用微信官方的转换算法（mp-darkmode）处理正文的一份副本，盖在原来的预览上面。
+ * 预览的深色模式（手机和宽屏都用）：用微信官方的转换算法（mp-darkmode）处理正文的一份副本，盖在原来的预览上面。
  *
  * 原来的 #wechat-article-preview 一点不改（只是透明了），复制、推送、导出、同步滚动、点预览跳到原文都照常用它；
  * 副本不接鼠标，点击会落到下面的原预览上。正文变了副本跟着重做。
  */
-export function PhoneDarkLayer({ hostRef }: { hostRef: RefObject<HTMLDivElement | null> }) {
+export function PreviewDarkLayer({ hostRef }: { hostRef: RefObject<HTMLDivElement | null> }) {
   const layerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -40,7 +40,7 @@ export function PhoneDarkLayer({ hostRef }: { hostRef: RefObject<HTMLDivElement 
         Darkmode.run([copy, ...copy.querySelectorAll('*')], {
           mode: 'dark',
           needJudgeFirstPage: false,
-          cssSelectorsPrefix: '.wb-phone-dark-layer',
+          cssSelectorsPrefix: '.wb-preview-dark-layer',
           defaultDarkBgColor: DARK_BG,
           defaultDarkTextColor: DARK_TEXT,
           error: () => undefined,
@@ -65,5 +65,6 @@ export function PhoneDarkLayer({ hostRef }: { hostRef: RefObject<HTMLDivElement 
     };
   }, [hostRef]);
 
-  return <div ref={layerRef} className="wb-phone-dark-layer" aria-hidden="true" />;
+  return <div ref={layerRef} className="wb-preview-dark-layer" aria-hidden="true" />;
 }
+
