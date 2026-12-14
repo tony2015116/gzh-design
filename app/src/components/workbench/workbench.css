@@ -1,8 +1,10 @@
 /* 工作台外框：一条顶栏 + 左右两栏，每栏一条工具条。颜色全部走变量，暗色皮肤只改变量。 */
-.workbench-shell{
+/* 颜色变量：工作台本身，以及放在工作台外面（弹窗里）、但用工作台样式的部件 */
+.workbench-shell,.gallery-picker{
   --wb-green:#07896a;--wb-green-hover:#067358;--wb-green-soft:#e8f5ee;
   --wb-ink:#1d3328;--wb-text:#3f5a4a;--wb-muted:#8a9e91;--wb-line:#e3ebe5;
-  --wb-surface:#fff;--wb-canvas:#f1f5f2;--wb-hover:#f0f5f1;--wb-field:#f5f8f6;
+  --wb-surface:#fff;--wb-canvas:#f1f5f2;--wb-hover:#f0f5f1;--wb-field:#f5f8f6}
+.workbench-shell{
   display:flex;flex-direction:column;height:100dvh;min-height:0;background:var(--wb-canvas);color:var(--wb-ink);
   font-family:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif}
 

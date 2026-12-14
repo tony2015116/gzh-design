@@ -1,6 +1,7 @@
 /* Interface skin is independent from article themes and exported content. */
 :root[data-app-skin="dark"] body { background: #101914; }
-[data-app-skin="dark"] .workbench-shell {
+[data-app-skin="dark"] .workbench-shell,
+[data-app-skin="dark"] .gallery-picker {
   --wb-green: #61cda6;
   --wb-ink: #e1ece5;
   --wb-muted: #96aa9d;

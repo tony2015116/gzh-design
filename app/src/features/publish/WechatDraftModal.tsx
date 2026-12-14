@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, ExternalLink, ImagePlus, Layers, Loader2, RotateCcw, Send, Settings, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ExternalLink, ImagePlus, Layers, LayoutGrid, Loader2, RotateCcw, Send, Settings, X } from 'lucide-react';
 import { ipFromError } from './wechatConsole';
 import { WECHAT_LIMITS, type PublishReport } from './publishChecks';
 import type { ArticleMeta } from '../library/libraryModel';
 import { editedInWechat, getWechatBridge, pushToDraftBox, unwrap, type DraftInfo, type PushProgress, type PushResult } from '../../services/wechatDraft';
 import { hostCover, needsHosting, readAsDataUrl } from './coverImage';
+import { GalleryPicker } from '../gallery/GalleryPicker';
+import { COVER_GROUP, keepCoverInGallery } from '../gallery/galleryStore';
 import { useLocalImageUrl } from '../images/localImages';
 
 interface Props {
@@ -54,6 +56,8 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
   const [cover, setCover] = useState(meta.cover && (images.includes(meta.cover) || meta.cover.startsWith('data:') || meta.coverUploaded) ? meta.cover : images[0] ?? '');
   const [coverUploading, setCoverUploading] = useState(false);
   const [coverNote, setCoverNote] = useState('');
+  const [coverOk, setCoverOk] = useState('');
+  const [pickingFromGallery, setPickingFromGallery] = useState(false);
   const [progress, setProgress] = useState<PushProgress | null>(null);
   const [pushing, setPushing] = useState(false);
   const [error, setError] = useState('');
@@ -108,14 +112,17 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
   const canPush = Boolean(bridge) && connected && !pushing && !coverUploading && !fieldErrors.length && !blocking.length;
 
   /** 本机封面传到图床；传上去就换成链接并马上记进文章，传不上去就先留在本机 */
-  const hostLocalCover = async (local: string, source: Blob | string) => {
+  const hostLocalCover = async (local: string, source: Blob | string, name = '封面') => {
     setCoverUploading(true);
     setCoverNote('');
+    setCoverOk('');
     const hosted = await hostCover(source);
     setCoverUploading(false);
     if (hosted.ok) {
       setCover((current) => (current === local ? hosted.url : current));
       onSaveMeta({ cover: hosted.url, coverUploaded: true });
+      // 顺手收进图库的「封面」分组，下次「从图库选」就有了
+      if (keepCoverInGallery(hosted.url, name)) setCoverOk(`已收进图库的「${COVER_GROUP}」分组，下次可以直接「从图库选」。`);
     } else {
       setCoverNote(`图床没连上，这次封面先存在本机，推送不受影响；下次打开会再传一次。（${hosted.reason}）`);
     }
@@ -134,7 +141,7 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
     let local: string;
     try { local = await readAsDataUrl(file); } catch { setError('读取封面图片失败'); return; }
     setCover(local);
-    await hostLocalCover(local, file);
+    await hostLocalCover(local, file, file.name);
   };
 
   const push = async () => {
@@ -259,9 +266,25 @@ export function WechatDraftModal({ title: initialTitle, meta, images, report, ge
                         {coverUploading ? <><Loader2 className="h-4 w-4 animate-spin" />传到图床…</> : <><ImagePlus className="h-4 w-4" />上传封面</>}
                         <input type="file" disabled={coverUploading} accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(event) => { void pickCoverFile(event.target.files?.[0]); event.target.value = ''; }} />
                       </label>
+                      <button
+                        type="button"
+                        onClick={() => setPickingFromGallery(!pickingFromGallery)}
+                        aria-expanded={pickingFromGallery}
+                        className={`flex h-14 w-[84px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg border text-[11px] ${pickingFromGallery ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-dashed border-gray-300 text-gray-500 hover:border-emerald-400 hover:text-emerald-600'}`}
+                      >
+                        <LayoutGrid className="h-4 w-4" />从图库选
+                      </button>
                     </div>
                     <p className="mt-1.5 text-[11px] leading-4 text-gray-400">默认用正文第一张图。公众号会裁成 2.35:1 和 1:1 两种比例。</p>
                     {coverNote && <p className="mt-1 text-[11px] leading-4 text-amber-600">{coverNote}</p>}
+                    {coverOk && <p className="mt-1 text-[11px] leading-4 text-emerald-600">{coverOk}</p>}
+                    {pickingFromGallery && (
+                      <GalleryPicker
+                        current={cover}
+                        onCancel={() => setPickingFromGallery(false)}
+                        onPick={(item) => { setCover(item.url); setCoverNote(''); setCoverOk(''); setPickingFromGallery(false); }}
+                      />
+                    )}
                   </div>
                 </div>
               </section>
