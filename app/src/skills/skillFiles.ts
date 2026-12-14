@@ -24,6 +24,13 @@ export async function storeSkillFiles(id: string, files: SkillFileBytes[], bridg
   return result.ok ? null : result.error;
 }
 
+/** 读出存好的完整文件夹（备份用）；网页版或没存过返回空 */
+export async function readSkillFiles(id: string, bridge = getLocalSkillBridge()): Promise<SkillFileBytes[]> {
+  if (!bridge?.getFiles) return [];
+  const result = await bridge.getFiles(id);
+  return result.ok ? result.data.map((file) => ({ path: file.path, data: Uint8Array.from(file.data) })) : [];
+}
+
 export async function removeSkillFiles(id: string, bridge = getLocalSkillBridge()): Promise<void> {
   await bridge?.removeFiles?.(id);
 }

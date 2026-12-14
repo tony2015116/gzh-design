@@ -16,6 +16,9 @@
  * 从链接导入时存进本机 images/ 文件夹的图片（桌面版），正文用到的会一起放进备份（base64），
  * 恢复时写回 images/，同名文件已存在就不动。
  *
+ * 导入的 Skill 的完整文件夹（脚本、模板、图片，桌面版存在应用数据目录）也一起放进备份（base64），
+ * 恢复时按 Skill 写回；只有 SKILL.md 和文字资料在 localStorage 里，不带这些的话换电脑后脚本会缺。
+ *
  * 这个文件只有纯函数，不碰 IndexedDB / localStorage，方便测试。
  */
 import type { Article, ArticleVersion } from '../library/libraryModel';
@@ -27,7 +30,11 @@ export const BACKUP_VERSION = 1;
 /** 整项都是密钥的 localStorage 键 */
 export const SECRET_KEYS = ['openai_api_key'];
 /** JSON 值里含密钥字段的键：键名 → 字段名 */
-export const SECRET_FIELDS: Record<string, string[]> = { picgo_upload_config: ['key'] };
+export const SECRET_FIELDS: Record<string, string[]> = {
+  picgo_upload_config: ['key'],
+  // 切到 Magpie 前自己的那套接口：里面有 API Key
+  luobo_own_api_before_magpie: ['apiKey'],
+};
 /** 列表型的设置：合并时按 id 合并，而不是整个覆盖 */
 export const MERGEABLE_LIST_KEYS = ['wechat_custom_style_schemes_v1', 'luobo_imported_skills_v1', 'gzh_library_folders', 'gzh_gallery_v1'];
 
@@ -43,13 +50,18 @@ export interface BackupFile {
   includesSecrets: boolean;
   /** 正文用到的本机 images/ 图片：文件名 → base64 */
   images?: Record<string, string>;
+  /** Skill 的完整文件夹：Skill id → 相对路径 → base64 */
+  skillFiles?: SkillFilesMap;
 }
+
+export type SkillFilesMap = Record<string, Record<string, string>>;
 
 export interface BackupSource {
   articles: Article[];
   versions: ArticleVersion[];
   storage: Record<string, string>;
   images?: Record<string, string>;
+  skillFiles?: SkillFilesMap;
 }
 
 /** 文章和历史版本里用到的本机 images/ 图片文件名 */
@@ -97,7 +109,28 @@ export function buildBackup(source: BackupSource, options: { includeSecrets: boo
     storage: options.includeSecrets ? { ...source.storage } : stripSecrets(source.storage),
     includesSecrets: options.includeSecrets,
     ...(source.images && Object.keys(source.images).length ? { images: source.images } : {}),
+    ...(source.skillFiles && Object.keys(source.skillFiles).length ? { skillFiles: source.skillFiles } : {}),
   };
+}
+
+/** Skill 文件夹里的相对路径只能往下走 */
+export function safeSkillPath(path: string): boolean {
+  const parts = path.replace(/\\/g, '/').split('/');
+  return Boolean(path) && !path.startsWith('/') && !/^[a-z]:/i.test(path) && parts.every((part) => part && part !== '.' && part !== '..');
+}
+
+function parseSkillFiles(value: unknown): SkillFilesMap {
+  const out: SkillFilesMap = {};
+  if (!isObject(value)) return out;
+  for (const [id, files] of Object.entries(value)) {
+    if (!id || id.length > 200 || !isObject(files)) continue;
+    const kept: Record<string, string> = {};
+    for (const [path, data] of Object.entries(files)) {
+      if (typeof data === 'string' && safeSkillPath(path) && /^[a-z\d+/=]*$/i.test(data)) kept[path] = data;
+    }
+    if (Object.keys(kept).length) out[id] = kept;
+  }
+  return out;
 }
 
 export function backupFileName(date = new Date()): string {
@@ -135,6 +168,7 @@ export function parseBackup(text: string): BackupFile {
       if (typeof value === 'string' && localImageName(`images/${name}`) === name && /^[a-z\d+/=]+$/i.test(value)) images[name] = value;
     }
   }
+  const skillFiles = parseSkillFiles(data.skillFiles);
   return {
     format: BACKUP_FORMAT,
     version: data.version,
@@ -144,6 +178,7 @@ export function parseBackup(text: string): BackupFile {
     storage,
     includesSecrets: data.includesSecrets === true,
     ...(Object.keys(images).length ? { images } : {}),
+    ...(Object.keys(skillFiles).length ? { skillFiles } : {}),
   };
 }
 
@@ -160,7 +195,9 @@ export interface ImportPlan {
   storage: Record<string, string>;
   /** 要写回本机 images/ 的图片（文件名 → base64），已有的同名文件不覆盖 */
   images: Record<string, string>;
-  summary: { added: number; updated: number; keptLocal: number; settings: number; images: number };
+  /** 要写回的 Skill 完整文件夹（同一个 Skill 以备份为准） */
+  skillFiles: SkillFilesMap;
+  summary: { added: number; updated: number; keptLocal: number; settings: number; images: number; skills: number };
 }
 
 /** 两个按 id 区分的列表合并：同 id 以 incoming 为准，本地独有的保留 */
@@ -225,6 +262,7 @@ export function planImport(
     clearLibrary: mode === 'replace',
     storage,
     images: backup.images ?? {},
-    summary: { added, updated, keptLocal, settings: Object.keys(storage).length, images: Object.keys(backup.images ?? {}).length },
+    skillFiles: backup.skillFiles ?? {},
+    summary: { added, updated, keptLocal, settings: Object.keys(storage).length, images: Object.keys(backup.images ?? {}).length, skills: Object.keys(backup.skillFiles ?? {}).length },
   };
 }

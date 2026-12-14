@@ -255,7 +255,8 @@ pub fn run() {
             skills::skills_scan,
             skill_files::skill_files_from_dir,
             skill_files::skill_files_put,
-            skill_files::skill_files_remove
+            skill_files::skill_files_remove,
+            skill_files::skill_files_get
         ])
         .run(tauri::generate_context!())
         .expect("启动失败");

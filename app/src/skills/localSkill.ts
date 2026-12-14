@@ -32,6 +32,8 @@ export interface LocalSkillBridge {
   filesFromDir?(id: string, src: string): Promise<Result<void>>;
   putFiles?(id: string, files: Array<{ path: string; data: number[] }>): Promise<Result<void>>;
   removeFiles?(id: string): Promise<Result<void>>;
+  /** 读出存好的完整文件夹（备份用） */
+  getFiles?(id: string): Promise<Result<Array<{ path: string; data: number[] }>>>;
 }
 
 export interface LocalSkill extends RawLocalSkill {

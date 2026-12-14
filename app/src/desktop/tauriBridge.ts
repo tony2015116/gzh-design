@@ -141,6 +141,7 @@ function createSkillsBridge(): LocalSkillBridge {
     filesFromDir: (id, src) => settle(() => invoke<void>('skill_files_from_dir', { id, src })),
     putFiles: (id, files) => settle(() => invoke<void>('skill_files_put', { id, files })),
     removeFiles: (id) => settle(() => invoke<void>('skill_files_remove', { id })),
+    getFiles: (id) => settle(() => invoke<Array<{ path: string; data: number[] }>>('skill_files_get', { id })),
   };
 }
 

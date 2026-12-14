@@ -4,6 +4,8 @@ import { draftKeys } from '../../services/draftScope';
 import { saveFile } from '../../services/saveFile';
 import { backupFileName, buildBackup, parseBackup, planImport, referencedImageNames, type BackupFile, type ImportMode, type ImportPlan } from './backup';
 import { getLocalImagesBridge, listLocalImages } from '../images/localImages';
+import { readSkillFiles, storeSkillFiles } from '../../skills/skillFiles';
+import type { SkillFilesMap } from './backup';
 
 function toBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -23,6 +25,23 @@ async function readReferencedImages(names: string[]): Promise<Record<string, str
   return images;
 }
 
+/** 导入过的 Skill 的完整文件夹（桌面版）；读不到的跳过 */
+async function readAllSkillFiles(storage: Record<string, string>): Promise<SkillFilesMap> {
+  let ids: string[] = [];
+  try {
+    const list = JSON.parse(storage.luobo_imported_skills_v1 || '[]');
+    ids = Array.isArray(list) ? list.map((item) => item?.id).filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return {};
+  }
+  const out: SkillFilesMap = {};
+  for (const id of ids) {
+    const files = await readSkillFiles(id).catch(() => []);
+    if (files.length) out[id] = Object.fromEntries(files.map((file) => [file.path, toBase64(file.data)]));
+  }
+  return out;
+}
+
 function readStorage(): Record<string, string> {
   const entries: Record<string, string> = {};
   for (let i = 0; i < localStorage.length; i++) {
@@ -35,13 +54,15 @@ function readStorage(): Record<string, string> {
 }
 
 /** 导出全部数据并下载，返回统计 */
-export async function exportAllData(includeSecrets: boolean): Promise<{ articles: number; versions: number; settings: number; images: number; bytes: number } | null> {
+export async function exportAllData(includeSecrets: boolean): Promise<{ articles: number; versions: number; settings: number; images: number; skills: number; bytes: number } | null> {
   const { articles, versions } = await exportLibrary();
   const images = await readReferencedImages(referencedImageNames(articles, versions));
-  const backup = buildBackup({ articles, versions, storage: readStorage(), images }, { includeSecrets });
+  const storage = readStorage();
+  const skillFiles = await readAllSkillFiles(storage);
+  const backup = buildBackup({ articles, versions, storage, images, skillFiles }, { includeSecrets });
   const text = JSON.stringify(backup);
   if (await saveFile(text, backupFileName(), 'application/json;charset=utf-8') === 'cancelled') return null;
-  return { articles: articles.length, versions: versions.length, settings: Object.keys(backup.storage).length, images: Object.keys(images).length, bytes: new Blob([text]).size };
+  return { articles: articles.length, versions: versions.length, settings: Object.keys(backup.storage).length, images: Object.keys(images).length, skills: Object.keys(skillFiles).length, bytes: new Blob([text]).size };
 }
 
 export async function readBackupFile(file: File): Promise<BackupFile> {
@@ -68,6 +89,11 @@ export async function applyImport(plan: ImportPlan): Promise<void> {
       const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
       await bridge.write(name, bytes).catch(() => undefined);
     }
+  }
+  // Skill 的完整文件夹写回应用数据目录（网页版没有，跳过）
+  for (const [id, files] of Object.entries(plan.skillFiles)) {
+    const list = Object.entries(files).map(([path, base64]) => ({ path, data: Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)) }));
+    await storeSkillFiles(id, list).catch(() => null);
   }
   try {
     for (const [key, value] of Object.entries(plan.storage)) localStorage.setItem(key, value);
