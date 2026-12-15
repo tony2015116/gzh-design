@@ -4,8 +4,7 @@
  * 编辑器只需要提供几个最基本的操作（EditorAdapter），textarea 和 CodeMirror 都能用同一套逻辑。
  * 占位文字里带序号（上传中 2/5），用户能看到进度；某张失败只删掉那一张的占位并报告原因，不影响其余。
  */
-import { storeArticleImage } from '../../services/articleImageStore';
-import { prepareImage } from '../../services/imagePrepare';
+import { prepareForArticle, storeArticleImage } from '../../services/articleImageStore';
 
 export interface EditorAdapter {
   /** 当前正文 */
@@ -46,7 +45,7 @@ export async function insertImages(
 ): Promise<number> {
   if (!files.length) return 0;
   const upload = options.upload ?? ((blob: Blob) => storeArticleImage(blob));
-  const prepare = options.prepare ?? prepareImage;
+  const prepare = options.prepare ?? prepareForArticle;
   const batch = Math.random().toString(36).slice(2, 8);
   const placeholders = files.map((_, index) => `![上传中 ${index + 1}/${files.length}...](uploading-${batch}-${index})`);
 

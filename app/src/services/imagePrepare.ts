@@ -108,3 +108,42 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
     reader.readAsDataURL(blob);
   });
 }
+
+/* ---------------- 存进本机 images/ 的原图 ---------------- */
+
+/** 本机原图的宽度上限：再宽的照片缩到这个宽（高度跟着等比，长图不受影响） */
+export const LOCAL_MAX_WIDTH = 2560;
+/** 宽度没超、但体积超过这个的照片，用高质量 JPG 重存一次 */
+export const LOCAL_MAX_BYTES = 5 * 1024 * 1024;
+/** 只处理照片；截图（PNG）、动图、矢量图原样保存 */
+const LOCAL_PHOTO_TYPES = new Set(['image/jpeg', 'image/webp']);
+
+export type LocalSizing = { action: 'keep' } | { action: 'encode'; width: number; height: number };
+
+/**
+ * 存进本机前要不要处理（规则 A）：
+ * - 宽超过 2560 的照片 → 缩到 2560 宽；
+ * - 大于 5 MB 的照片 → 用高质量 JPG 重存，不缩尺寸；
+ * - 截图、PNG、动图 → 不动。
+ */
+export function localSizing(facts: ImageFacts, compress: 'auto' | 'original'): LocalSizing {
+  if (compress === 'original' || !LOCAL_PHOTO_TYPES.has(facts.mime)) return { action: 'keep' };
+  if (facts.width > LOCAL_MAX_WIDTH) {
+    return { action: 'encode', width: LOCAL_MAX_WIDTH, height: Math.max(1, Math.round(facts.height * (LOCAL_MAX_WIDTH / facts.width))) };
+  }
+  if (facts.bytes > LOCAL_MAX_BYTES) return { action: 'encode', width: facts.width, height: facts.height };
+  return { action: 'keep' };
+}
+
+/** 按规则 A 处理要存进本机的原图；解析不了、或者重存反而更大，就用原文件 */
+export async function prepareLocalOriginal(file: Blob, compress: 'auto' | 'original'): Promise<Blob> {
+  if (compress === 'original' || !LOCAL_PHOTO_TYPES.has(file.type)) return file;
+  const img = await decode(file).catch(() => null);
+  if (!img) return file;
+  const plan = localSizing({ width: img.naturalWidth, height: img.naturalHeight, bytes: file.size, mime: file.type }, compress);
+  if (plan.action === 'keep') return file;
+  const out = await encode(img, plan.width, plan.height, 'image/jpeg', 0.92).catch(() => null);
+  if (!out) return file;
+  const shrunk = plan.width < img.naturalWidth;
+  return shrunk || out.size < file.size ? out : file;
+}

@@ -1,5 +1,6 @@
 /**
- * PicGo 没开时先存进本机 images/ 的文章配图（见 services/articleImageStore），PicGo 能用了以后自动传上去：
+ * 选了「插入时同时传到图床」时：PicGo 没开时先存进本机 images/ 的文章配图（见 services/articleImageStore），PicGo 能用了以后自动传上去。
+ * 选了「先存在本机」（默认）时什么都不做：本机路径就是正文的样子。
  *
  * - 当前文章里有待同步的图时，每 20 秒（以及切回窗口时）敲一下 PicGo 的心跳接口；
  * - 在线就逐张上传，把正文里的 images/xxx 换成图床链接（只换地址，别的字不动；images/ 里的原图留着）；
@@ -9,6 +10,7 @@ import { useEffect, useRef } from 'react';
 import { checkPicgoConfig, loadPicgoConfig, uploadImageBlob } from '../../services/imageUpload';
 import { pendingImagesIn, removePendingImages, LOCAL_FALLBACK_EVENT } from '../../services/articleImageStore';
 import { prepareImage } from '../../services/imagePrepare';
+import { loadImageStoreMode } from '../../services/imageStoreMode';
 import { readLocalImage } from './localImages';
 import { uploadLocalImages } from './uploadEmbedded';
 
@@ -56,7 +58,8 @@ export function usePicgoSync({ markdown, getLatest, apply, notify }: {
   const retryAt = useRef(0);
   const warned = useRef(false);
   const told = useRef(false);
-  const hasPending = pendingImagesIn(markdown).length > 0;
+  // 选了「先存在本机」就不自动把正文里的本机路径换成图床链接；待同步的图留着，换回「插入时同时传到图床」再传
+  const hasPending = loadImageStoreMode() === 'picgo' && pendingImagesIn(markdown).length > 0;
 
   // 有图存到本机时提示一次
   useEffect(() => {

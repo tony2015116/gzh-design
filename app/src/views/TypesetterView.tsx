@@ -13,6 +13,8 @@ import {
   ClipboardCopy,
   Layers,
   Share,
+  FileDown,
+  FileText,
   Monitor,
   Moon,
   Sun,
@@ -68,7 +70,9 @@ import { Preview } from '../components/preview/Preview';
 import { createScrollSync, type ScrollSyncController } from '../features/layout/scrollSync';
 import { waitForPreviewSettled } from '../components/preview/previewSync';
 import { buildWechatCopyRoot, copyWechatArticle } from '../core/wechatExport';
-import { inlineLocalImages } from '../features/images/localImages';
+import { getLocalImagesBridge, inlineLocalImages, localNameOfSrc } from '../features/images/localImages';
+import { PicgoOfflineDialog } from '../features/images/PicgoOfflineDialog';
+import { PicgoOfflineError, defaultHostDeps, hostLocalImages, localImageNamesIn, replaceLocalRefs, type HostResult } from '../services/hostedLinks';
 import { getWorkspace, switchWorkspace } from '../features/workspace/workspaceLibrary';
 import { CheatsheetModal } from '../components/ui/CheatsheetModal';
 import { HeaderMenu } from '../components/ui/HeaderMenu';
@@ -600,7 +604,49 @@ function TypesetterView() {
     return scheme;
   };
 
-  const handleCopy = async () => {
+  /** 「本机图片传到图床」的结果，分点说清楚 */
+  const hostedSummary = (result: HostResult, scope: string) => {
+    const total = result.uploaded + result.reused;
+    const lines: string[] = [];
+    if (total) lines.push(`· 本机图片 ${total} 张：${[result.uploaded ? `新传 ${result.uploaded} 张` : '', result.reused ? `以前传过的 ${result.reused} 张直接用` : ''].filter(Boolean).join('，')}`);
+    if (result.failed.length) lines.push(`· 有 ${result.failed.length} 张没传上去：${result.failed[0].reason}`);
+    lines.push(`· 只换了${scope}，你的正文还是本机图片`);
+    return lines;
+  };
+
+  /** 复制 / 导出 Markdown（图床链接）：本机图片先传到 PicGo，给出去的那份里全是图床链接，正文不改 */
+  const exportHostedMarkdown = async (target: 'copy' | 'file', options: { force?: boolean } = {}) => {
+    const source = latestMarkdown.current;
+    const names = getLocalImagesBridge() ? localImageNamesIn(source) : [];
+    let output = source;
+    let lines: string[] = [];
+    if (names.length && !options.force) {
+      try {
+        const result = await hostLocalImages(names, defaultHostDeps());
+        output = replaceLocalRefs(source, result.links);
+        lines = hostedSummary(result, '导出的这份');
+      } catch (error) {
+        if (error instanceof PicgoOfflineError) { setPicgoPrompt({ kind: 'markdown', count: error.pending, target }); return; }
+        pushToast('error', '图片没传上去', error instanceof Error ? error.message : String(error));
+        return;
+      }
+    }
+    const left = localImageNamesIn(output).length;
+    if (left && options.force) lines = [`· 还有 ${left} 张是本机路径（PicGo 没连上）`, '· 打开 PicGo 后再导出一次就会换成图床链接'];
+    if (target === 'copy') {
+      try { await navigator.clipboard.writeText(output); } catch { pushToast('error', '复制失败', '请重试，或检查剪贴板权限。'); return; }
+      pushToast(left ? 'info' : 'success', '已复制 Markdown（图床链接）', lines.join('\n') || '· 正文里没有本机图片，原样复制');
+    } else {
+      const saved = await saveFile(output, markdownFileName(library.current?.title || '文章'), 'text/markdown;charset=utf-8');
+      if (saved === 'cancelled') return;
+      pushToast(left ? 'info' : 'success', '已导出 Markdown（图床链接）', lines.join('\n') || '· 正文里没有本机图片，原样导出');
+    }
+  };
+
+  // 复制、导出图床版时 PicGo 不在线：问用户怎么办
+  const [picgoPrompt, setPicgoPrompt] = useState<{ kind: 'copy' | 'markdown'; count: number; target?: 'copy' | 'file' } | null>(null);
+
+  const handleCopy = async (options: { force?: boolean } = {}) => {
     const element = document.getElementById('wechat-article-preview');
     if (!element) {
       pushToast('info', '请先打开公众号预览', '切换到公众号预览后，再复制排版内容。');
@@ -610,9 +656,27 @@ function TypesetterView() {
     const built = buildWechatCopyRoot(element);
     const { root } = built;
     let { issues } = built;
-    // 本机 images/ 里的图：复制前换成内嵌图片，粘贴出去才看得到
+    // 本机 images/ 里的图：先传到 PicGo，只换复制出去的这份（正文不改）
+    let hosted: HostResult | null = null;
+    const images = [...root.querySelectorAll<HTMLImageElement>('img')];
+    const localNames = images.map((image) => localNameOfSrc(image.getAttribute('src') || '')).filter((name): name is string => Boolean(name));
+    if (localNames.length && getLocalImagesBridge() && !options.force) {
+      try {
+        hosted = await hostLocalImages(localNames, defaultHostDeps());
+      } catch (error) {
+        if (error instanceof PicgoOfflineError) { setPicgoPrompt({ kind: 'copy', count: error.pending }); return; }
+        throw error;
+      }
+      for (const image of images) {
+        const name = localNameOfSrc(image.getAttribute('src') || '');
+        if (name && hosted.links[name]) { image.setAttribute('src', hosted.links[name]); image.removeAttribute('srcset'); }
+      }
+    }
+    // 没传上去的（或者选了「仍然复制」）：换成内嵌图片，至少粘贴到别处看得到
     const local = await inlineLocalImages(root);
-    if (local.inlined && !local.failed) issues = issues.filter((issue) => issue.rule !== 'local-image-source');
+    const stillLocal = images.some((image) => localNameOfSrc(image.getAttribute('src') || ''));
+    if (!stillLocal && !local.failed) issues = issues.filter((issue) => issue.rule !== 'local-image-source');
+    const hostLines = hosted ? hostedSummary(hosted, '复制出去的内容') : [];
     if (issues.length) console.warn('[公众号兼容检查]', issues);
     const method = await copyWechatArticle(root);
     if (method === 'failed') {
@@ -624,7 +688,8 @@ function TypesetterView() {
       return;
     }
     const important = issues.filter(issue => issue.level === 'error' || issue.rule.endsWith('-image-source'));
-    if (important.length) pushToast('info', '已复制，请核对内容', important.slice(0, 2).map(issue => issue.message).join('；'));
+    if (hostLines.length && !important.length) pushToast(hosted?.failed.length ? 'info' : 'success', '已复制正文', hostLines.join('\n'));
+    else if (important.length) pushToast('info', '已复制，请核对内容', [important.slice(0, 2).map(issue => issue.message).join('；'), ...hostLines].join('\n'));
     else if (blockingIssues(publishReport).length) {
       const pending = blockingIssues(publishReport);
       pushToast('info', `已复制，发布前还有 ${pending.length} 项要看一下`, pending.slice(0, 2).map((issue) => issue.title).join('；') + '。点编辑区右上角查看。');
@@ -796,6 +861,8 @@ function TypesetterView() {
   /** 命令面板里的全部命令：常用操作、Skill、风格方案、主题色、版式 */
   const buildCommands = (): Command[] => [
     { id: 'copy', group: '操作', label: '复制到公众号', hint: shortcutHint('copy'), keywords: 'fuzhi copy', run: () => guardReview('复制', () => void handleCopy()) },
+    { id: 'copy-md-hosted', group: '操作', label: '复制 Markdown（图床链接）', keywords: 'fuzhi markdown tuchuang picgo zhihu boke', run: () => void exportHostedMarkdown('copy') },
+    { id: 'export-md-hosted', group: '操作', label: '导出 Markdown（图床链接）', keywords: 'daochu markdown tuchuang picgo md', run: () => void exportHostedMarkdown('file') },
     { id: 'publish', group: '操作', label: '推送到公众号草稿箱', hint: shortcutHint('publish'), keywords: 'tuisong caogao publish draft', run: () => guardReview('推送', () => setShowDraftPush(true)) },
     { id: 'draft-box', group: '操作', label: '查看公众号草稿箱', keywords: 'caogaoxiang draft', run: () => setShowDraftBox(true) },
     { id: 'gallery', group: '操作', label: showGallery ? '收起图库' : '打开图库（常用图片、动图）', keywords: 'tuku tupian dongtu gif gallery', run: toggleGallery },
@@ -934,14 +1001,29 @@ function TypesetterView() {
             icon={<Share className="mr-1.5 h-4 w-4" />}
             ariaLabel="导出"
             buttonClassName="wb-button"
-            menuClassName="w-60"
+            menuClassName="w-80"
             items={[
               {
                 key: 'copy',
                 label: '复制正文',
                 shortcut: shortcutHint('copy'),
+                ...(getLocalImagesBridge() ? { hint: '本机图片先传到 PicGo，正文不变' } : {}),
                 icon: <ClipboardCopy className="mr-2.5 h-4 w-4 text-slate-500" />,
                 onSelect: () => guardReview('复制', () => void handleCopy()),
+              },
+              {
+                key: 'copy-md-hosted',
+                label: '复制 Markdown（图床链接）',
+                hint: '给知乎、博客、GitHub 这类认 Markdown 的地方',
+                icon: <FileText className="mr-2.5 h-4 w-4 text-slate-500" />,
+                onSelect: () => void exportHostedMarkdown('copy'),
+              },
+              {
+                key: 'export-md-hosted',
+                label: '导出 Markdown（图床链接）',
+                hint: '存成 .md 文件，图片全是图床链接',
+                icon: <FileDown className="mr-2.5 h-4 w-4 text-slate-500" />,
+                onSelect: () => void exportHostedMarkdown('file'),
               },
               {
                 key: 'export-image',
@@ -1308,6 +1390,16 @@ function TypesetterView() {
       </WorkbenchShell>
 
       {showPalette && <CommandPalette commands={buildCommands()} onClose={() => setShowPalette(false)} />}
+      {picgoPrompt && (
+        <PicgoOfflineDialog
+          kind={picgoPrompt.kind}
+          count={picgoPrompt.count}
+          onClose={() => setPicgoPrompt(null)}
+          onRetry={() => { const prompt = picgoPrompt; setPicgoPrompt(null); if (prompt.kind === 'copy') void handleCopy(); else void exportHostedMarkdown(prompt.target ?? 'file'); }}
+          onForce={() => { const prompt = picgoPrompt; setPicgoPrompt(null); if (prompt.kind === 'copy') void handleCopy({ force: true }); else void exportHostedMarkdown(prompt.target ?? 'file', { force: true }); }}
+          onPush={() => { setPicgoPrompt(null); guardReview('推送', () => setShowDraftPush(true)); }}
+        />
+      )}
       {showApplyStyle && (
         <ApplyStyleDialog
           currentId={library.current?.id}

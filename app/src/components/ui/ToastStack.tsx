@@ -65,7 +65,7 @@ export function ToastStack({ items, onDismiss, position = 'top' }: ToastStackPro
               <div className="min-w-0 flex-1">
                 <div className="text-[13px] font-semibold tracking-[0.01em]">{item.title}</div>
                 {item.message && (
-                  <div className="mt-1 text-[13px] leading-6 text-slate-600">{item.message}</div>
+                  <div className="mt-1 whitespace-pre-line text-[13px] leading-6 text-slate-600">{item.message}</div>
                 )}
               </div>
 

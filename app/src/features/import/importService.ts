@@ -3,8 +3,7 @@
  * 纯转换逻辑在 importFromUrl.ts / wechatToMarkdown.ts。
  */
 import { getWechatBridge, sniffMime, unwrap, type DesktopWebBridge } from '../../services/wechatDraft';
-import { storeArticleImage } from '../../services/articleImageStore';
-import { prepareImage } from '../../services/imagePrepare';
+import { prepareForArticle, storeArticleImage } from '../../services/articleImageStore';
 import { getLocalImagesBridge, listLocalImages, saveLocalImage } from '../images/localImages';
 import {
   READER_REQUEST_TIMEOUT,
@@ -125,7 +124,7 @@ export async function importFromUrl(input: string, options: { images: ImageMode;
       if (!extensionForMime(blob.type)) throw new Error(`不支持的图片格式${blob.type ? `：${blob.type}` : ''}`);
       return saveLocalImage(imageFileName(article.title, index, blob.type, taken), blob);
     }
-    : async (blob: Blob) => storeArticleImage(blob.type === 'image/gif' ? blob : await prepareImage(blob).catch(() => blob));
+    : async (blob: Blob) => storeArticleImage(blob.type === 'image/gif' ? blob : await prepareForArticle(blob).catch(() => blob));
 
   const stored = await storeImages(article.markdown, {
     download,

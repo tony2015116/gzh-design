@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { CheckCircle2, Loader2, PlugZap, XCircle } from 'lucide-react';
 import { checkPicgoConfig, type PicgoConfig } from '../../services/imageUpload';
+import { getLocalImagesBridge } from '../../features/images/localImages';
+import { loadImageStoreMode, loadLocalCompress, saveImageStoreMode, saveLocalCompress, type ImageStoreMode, type LocalCompress } from '../../services/imageStoreMode';
 
 const inputClass = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-[13px] outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500';
 
@@ -52,14 +54,83 @@ const PICGO_STEPS = [
   <>回到这里点<b>「测试连接」</b>，通过就可以用了。</>,
 ];
 
+const Bullets = ({ items, className = '' }: { items: React.ReactNode[]; className?: string }) => (
+  <ul className={`mt-1 list-disc space-y-0.5 pl-[18px] text-xs leading-5 text-gray-600 marker:text-gray-400 ${className}`}>
+    {items.map((item, index) => <li key={index}>{item}</li>)}
+  </ul>
+);
+
+const STORE_OPTIONS: Array<{ id: ImageStoreMode; title: string; note: string; points: string[] }> = [
+  {
+    id: 'local',
+    title: '先存在本机',
+    note: '（推荐）',
+    points: ['粘贴、拖入、AI 配图 → 存进文章文件夹的 images/', '正文里写本机路径，图片一直在你手里', '复制正文、导出图床版时 → 才传到 PicGo', '推草稿箱 → 不需要 PicGo'],
+  },
+  {
+    id: 'picgo',
+    title: '插入时同时传到图床',
+    note: '（以前的做法）',
+    points: ['插图就上传，正文里直接是图床链接', 'PicGo 没开时先存本机，连上后自动补传', '适合：常把文章发到其他平台'],
+  },
+];
+
+/** 桌面版：文章配图存本机还是插入时就传图床；本机原图要不要压缩 */
+function ImageStoreSection() {
+  const [mode, setMode] = useState<ImageStoreMode>(loadImageStoreMode);
+  const [compress, setCompress] = useState<LocalCompress>(loadLocalCompress);
+  return (
+    <section className="rounded-lg border border-emerald-100 bg-emerald-50/60 p-3" aria-label="文章配图怎么存">
+      <p className="text-[13px] font-semibold text-gray-800">文章配图怎么存</p>
+      <fieldset className="mt-1.5 space-y-2">
+        {STORE_OPTIONS.map((option) => (
+          <label key={option.id} className="flex cursor-pointer items-start gap-2">
+            <input type="radio" name="image-store-mode" checked={mode === option.id} onChange={() => { setMode(option.id); saveImageStoreMode(option.id); }} className="mt-1 accent-emerald-600" />
+            <span className="min-w-0">
+              <span className="text-[13px] font-semibold text-gray-800">{option.title}</span>
+              <span className="text-xs text-gray-500">{option.note}</span>
+              <Bullets items={option.points} />
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <div className="mt-3 border-t border-emerald-100 pt-2.5">
+        <label className="flex items-center gap-2">
+          <span className="whitespace-nowrap text-[13px] font-semibold text-gray-800">本机原图</span>
+          <select value={compress} onChange={(event) => { const next = event.target.value as LocalCompress; setCompress(next); saveLocalCompress(next); }} className="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700">
+            <option value="auto">太大的照片自动压缩（推荐）</option>
+            <option value="original">原样保存</option>
+          </select>
+        </label>
+        {compress === 'auto'
+          ? <Bullets items={['宽超过 2560 像素的照片 → 缩到 2560 宽', '大于 5 MB 的照片 → 用高质量 JPG 重存，不缩尺寸', '截图、PNG、动图 → 不动']} />
+          : <Bullets items={['手机原图一张可能 5～10 MB，文章文件夹会越来越大', '推草稿箱、复制时仍会自动压到公众号能收的大小']} />}
+      </div>
+    </section>
+  );
+}
+
 export function PicgoSettings({ value, onChange }: { value: PicgoConfig; onChange: (next: PicgoConfig) => void }) {
+  const desktop = Boolean(getLocalImagesBridge());
   return (
     <div className="space-y-4">
+      {desktop && <ImageStoreSection />}
       <section className="picgo-guide rounded-lg border border-emerald-100 bg-emerald-50/60 p-3">
-        <p className="text-[13px] font-semibold text-gray-800">图片怎么上传</p>
-        <p className="mt-1 text-xs leading-5 text-gray-600">
-          粘贴的截图、Agent 放进文章的图片、「萝卜代画」画好的图，都交给本机正在运行的 PicGo 传到你的图床，正文里只留图片链接。PicGo 没打开时图片不会插入，会提示原因。
-        </p>
+        {desktop ? (
+          <>
+            <p className="text-[13px] font-semibold text-gray-800">要用图床时：连上 PicGo</p>
+            <p className="mt-1 text-xs leading-5 text-gray-600">用到 PicGo 的地方：</p>
+            <Bullets items={['复制正文', '导出 Markdown（图床链接）', '选了「插入时同时传到图床」']} />
+            <p className="mt-1 text-xs leading-5 text-gray-600">只推草稿箱的话可以不装。</p>
+          </>
+        ) : (
+          <>
+            <p className="text-[13px] font-semibold text-gray-800">图片怎么上传</p>
+            <p className="mt-1 text-xs leading-5 text-gray-600">
+              粘贴的截图、Agent 放进文章的图片、「萝卜代画」画好的图，都交给本机正在运行的 PicGo 传到你的图床，正文里只留图片链接。PicGo 没打开时图片不会插入，会提示原因。
+            </p>
+          </>
+        )}
         <ol className="mt-2.5 space-y-1.5">
           {PICGO_STEPS.map((step, index) => (
             <li key={index} className="flex gap-2 text-xs leading-5 text-gray-700">
