@@ -31,6 +31,17 @@ export async function readSkillFiles(id: string, bridge = getLocalSkillBridge())
   return result.ok ? result.data.map((file) => ({ path: file.path, data: Uint8Array.from(file.data) })) : [];
 }
 
+/** 同上，但读失败时把原因带出来（备份时要告诉用户哪个 Skill 没放进去） */
+export async function readSkillFilesChecked(id: string, bridge = getLocalSkillBridge()): Promise<{ files: SkillFileBytes[]; error?: string }> {
+  if (!bridge?.getFiles) return { files: [] };
+  try {
+    const result = await bridge.getFiles(id);
+    return result.ok ? { files: result.data.map((file) => ({ path: file.path, data: Uint8Array.from(file.data) })) } : { files: [], error: result.error };
+  } catch (error) {
+    return { files: [], error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 export async function removeSkillFiles(id: string, bridge = getLocalSkillBridge()): Promise<void> {
   await bridge?.removeFiles?.(id);
 }

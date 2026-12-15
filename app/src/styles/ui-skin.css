@@ -70,3 +70,14 @@
 /* 说明框里的蓝字、浅蓝底（比如图床设置）在暗色下几乎看不见 */
 [data-app-skin="dark"] :is([data-ui-surface], .wb-control-popover) :is(.text-sky-900, .text-sky-800, .text-sky-700, .text-blue-800, .text-blue-700) { color: #a9cdf0; }
 [data-app-skin="dark"] :is([data-ui-surface], .wb-control-popover) :is(.border-sky-100, .border-sky-200, .border-blue-100) { border-color: #2f4a5c; }
+
+/* 提醒、出错在深色下也要看得出来（备份报告、导出提醒等）：琥珀色的提醒框不能和成功的绿色框一个颜色 */
+[data-app-skin="dark"] :is([data-ui-surface], .wb-control-popover) .bg-amber-50.border-amber-200 { background-color: #332c1b; }
+[data-app-skin="dark"] :is([data-ui-surface], .wb-control-popover) .border-amber-200 { border-color: #6b5a26; }
+[data-app-skin="dark"] :is([data-ui-surface], .wb-control-popover) .border-emerald-200 { border-color: #2f5a43; }
+[data-app-skin="dark"] :is([data-ui-surface], .wb-control-popover) :is(.text-amber-900, .text-amber-800) { color: #f1d48a; }
+[data-app-skin="dark"] :is([data-ui-surface], .wb-control-popover) .text-emerald-900 { color: #a6e3c4; }
+[data-app-skin="dark"] :is([data-ui-surface], .wb-control-popover) :is(.text-red-700, .text-red-600) { color: #ff9b91; }
+[data-app-skin="dark"] :is([data-ui-surface], .wb-control-popover) .bg-red-50 { background-color: #3a2222; }
+[data-app-skin="dark"] :is([data-ui-surface], .wb-control-popover) .border-red-200 { border-color: #6b3434; }
+[data-app-skin="dark"] :is([data-ui-surface], .wb-control-popover) .bg-white\/70 { background-color: #ffffff14; }
