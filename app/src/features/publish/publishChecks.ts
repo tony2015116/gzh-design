@@ -140,7 +140,7 @@ export function runPublishChecks(markdown: string, meta: PublishMeta = {}): Publ
     issues.push({ id: 'image-local', level: 'error', title: `${local.length} 张图片是本机地址`, detail: '公众号读不到本机文件。请换成网络图片，或者在「文章图片」里更换链接。', line: local[0].line });
   }
   if (workspace.length) {
-    issues.push({ id: 'image-workspace', level: 'warning', title: `${workspace.length} 张图片存在本机 images 文件夹`, detail: '推送到草稿箱会自动上传；复制时会带成内嵌图片，粘贴后如果公众号后台没显示，在「文章图片」里一键传到 PicGo。', line: workspace[0].line });
+    issues.push({ id: 'image-workspace', level: 'info', title: `${workspace.length} 张图片存在本机 images 文件夹`, detail: '推草稿箱会自己传到公众号；复制时先传到 PicGo，只换复制出去的那份，正文不改。PicGo 没开时复制前会提示。', line: workspace[0].line });
   }
   if (embedded.length) {
     issues.push({ id: 'image-embedded', level: 'warning', title: `${embedded.length} 张图片嵌在正文里（Base64）`, detail: '复制粘贴到公众号时可能不显示。打开 PicGo 后在「文章图片」里一键上传；推送到草稿箱会自动上传，不受影响。', line: embedded[0].line });

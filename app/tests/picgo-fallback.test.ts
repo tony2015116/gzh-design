@@ -10,7 +10,7 @@ Object.assign(globalThis, {
   },
 });
 
-test('PicGo 用不了：文章配图先存进 images/，记成待同步；能用时直接返回图床链接', async () => {
+test('插入时同时传到图床：PicGo 用不了时先存进 images/，记成待同步；能用时直接返回图床链接', async () => {
   const { storeArticleImage, loadPendingImages, pendingImagesIn } = await import('../src/services/articleImageStore');
   store.clear();
   const png = new Blob(['x'], { type: 'image/png' });
@@ -20,6 +20,7 @@ test('PicGo 用不了：文章配图先存进 images/，记成待同步；能用
   const path = await storeArticleImage(png, {
     upload: async () => { throw new Error('PicGo 连接不上'); },
     bridge: {} as never,
+    mode: 'picgo',
     save: async (name) => { saved.push(name); return `images/${name}`; },
   });
   assert.match(path, /^images\/luobo-\d{8}-\d{6}-[a-z0-9]+\.png$/);

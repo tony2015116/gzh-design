@@ -1,0 +1,18 @@
+/* 复制、导出图床版时 PicGo 不在线的提示（在工作台外面，自己带颜色） */
+.po-dialog{--po-line:#e2e9e5;--po-paper:#fff;--po-ink:#1f2a24;--po-muted:#5b6b62;--po-marker:#9aa8a0;--po-hover:#f6f8f7;--po-green:#0f8a5a;
+  margin:auto;width:480px;max-width:calc(100vw - 28px);border:1px solid var(--po-line);border-radius:14px;padding:20px 22px 18px;background:var(--po-paper);color:var(--po-ink);box-shadow:0 20px 60px #0f1a1440;font-size:13.5px;line-height:1.7}
+.po-dialog::backdrop{background:#0f1a1466;backdrop-filter:blur(2px)}
+.po-dialog h2{margin:0 0 8px;font-size:16px;font-weight:650}
+.po-dialog p{margin:0 0 4px}
+.po-dialog ul{margin:0;padding-left:18px;list-style:disc;color:var(--po-muted);font-size:12.5px}
+.po-dialog ol{margin:2px 0 0;padding-left:18px;list-style:decimal}
+.po-dialog li::marker{color:var(--po-marker)}
+.po-dialog li b{color:var(--po-ink);font-weight:600}
+.po-dialog footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:16px}
+.po-dialog footer button{height:32px;padding:0 12px;border:1px solid var(--po-line);border-radius:8px;background:var(--po-paper);color:var(--po-ink);font-size:13px;cursor:pointer}
+.po-dialog footer button:hover{background:var(--po-hover)}
+.po-dialog footer .is-primary{border-color:var(--po-green);background:var(--po-green);color:#fff;font-weight:600}
+.po-dialog footer .is-primary:hover{background:#0c7a4f}
+[data-app-skin="dark"] .po-dialog{--po-line:#304637;--po-paper:#19261e;--po-ink:#d5e3d8;--po-muted:#9aaf9f;--po-marker:#6d8577;--po-hover:#22352a;--po-green:#3fbf83}
+[data-app-skin="dark"] .po-dialog footer .is-primary{color:#0d1a13}
+[data-app-skin="dark"] .po-dialog footer .is-primary:hover{background:#4fd093}

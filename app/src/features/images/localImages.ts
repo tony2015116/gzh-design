@@ -122,6 +122,15 @@ export function cachedLocalImage(src: string): string | null | undefined {
   return name ? urls.get(localImagePath(name)) : undefined;
 }
 
+/** 预览里的图片地址（images/xxx，或者读好以后换成的 blob:）→ 本机文件名；不是本机图片返回 null */
+export function localNameOfSrc(src: string): string | null {
+  const direct = localImageName(src);
+  if (direct) return direct;
+  if (!/^blob:/i.test(src)) return null;
+  for (const [path, url] of urls) if (url === src) return localImageName(path);
+  return null;
+}
+
 /** 把正文里已经读好的本机图片换成 blob: 地址；行数和位置都不变，预览的行号对得上 */
 export function resolveLocalImages(markdown: string): string {
   if (!markdown.includes('images/')) return markdown;
