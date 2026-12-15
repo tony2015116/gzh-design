@@ -14,7 +14,7 @@ const formatBytes = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 
 const INCLUDED = [
   '文章和历史版本',
   '文件夹、待审的 AI 改动',
-  '风格方案、主题色、排版偏好',
+  '风格方案、我的版式、主题色、排版偏好',
   '文风、改文流程',
   '写作任务：自定义任务、改过的提示词',
   '图库清单（分组、标签）',
@@ -318,7 +318,7 @@ export function DataBackupPanel() {
             )}
             <p className="text-gray-500">
               将新增 {plan.summary.added} 篇{plan.summary.updated ? `、更新 ${plan.summary.updated} 篇` : ''}{plan.summary.keptLocal ? `，${plan.summary.keptLocal} 篇本机更新、保留本机的` : ''}{plan.summary.skills ? `，写回 ${plan.summary.skills} 个 Skill 的完整文件夹` : ''}；
-              设置以备份为准（风格方案和 Skill {mode === 'replace' ? '以备份为准' : '合并'}）。
+              设置以备份为准（风格方案、我的版式和 Skill {mode === 'replace' ? '以备份为准' : '合并'}）。
             </p>
             {imagePlan && (
               <p className="text-gray-500">

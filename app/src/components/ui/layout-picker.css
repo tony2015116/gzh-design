@@ -1,0 +1,56 @@
+/* 预览工具栏的「版式」菜单（在工作台里，用 --wb-* 颜色；深色界面跟着变） */
+.lp-root{position:relative;display:inline-flex}
+.lp-trigger{display:inline-flex;align-items:center;gap:4px;height:var(--h-icon,30px);max-width:140px;padding:0 6px 0 8px;border:0;border-radius:6px;background:transparent;color:var(--wb-text);font-size:var(--fs-md,14px);font-weight:500;cursor:pointer}
+.lp-trigger:hover,.lp-trigger[aria-expanded=true]{background:var(--wb-hover)}
+.lp-trigger:focus-visible{outline:none;box-shadow:0 0 0 2px #9fd3bb}
+.lp-trigger-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.lp-pop{position:absolute;top:calc(100% + 6px);left:0;z-index:60;width:300px;max-height:min(560px,calc(100vh - 8rem));overflow-y:auto;padding:8px;border:1px solid var(--wb-line);border-radius:12px;background:var(--wb-surface);box-shadow:0 18px 50px #0f1a1426;color:var(--wb-text);font-size:13px}
+.lp-group{margin:6px 8px 4px;font-size:11.5px;font-weight:600;color:var(--wb-muted)}
+.lp-row{position:relative;display:flex;align-items:center;gap:4px;border-radius:8px}
+.lp-row:hover{background:var(--wb-hover)}
+.lp-row.is-active{background:var(--wb-green-soft)}
+.lp-pick{display:flex;flex:1;min-width:0;align-items:center;gap:8px;padding:7px 8px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.lp-row.is-active .lp-pick{color:var(--wb-green);font-weight:600}
+.lp-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lp-base{flex:none;font-size:11.5px;font-weight:400;color:var(--wb-muted)}
+.lp-check{flex:none;color:var(--wb-green)}
+.lp-icon{flex:none;display:grid;place-items:center;width:24px;height:24px;margin-right:4px;border:1px solid transparent;border-radius:6px;background:none;color:var(--wb-muted);cursor:pointer}
+.lp-icon:hover,.lp-icon.is-open{border-color:var(--wb-line);background:var(--wb-surface);color:var(--wb-ink)}
+.lp-hide{opacity:0}
+.lp-row:hover .lp-hide,.lp-hide:focus-visible{opacity:1}
+/* ⋯ 展开在这一行下面（菜单本身会滚动，往外弹会被裁掉，靠右时也会出屏） */
+.lp-menu{display:flex;flex-direction:column;margin:2px 4px 6px 16px;padding:4px;border:1px solid var(--wb-line);border-radius:8px;background:var(--wb-canvas,var(--wb-surface))}
+.lp-menu button{padding:6px 10px;border:0;border-radius:6px;background:none;color:var(--wb-text);font:inherit;text-align:left;cursor:pointer}
+.lp-menu button:hover{background:var(--wb-hover)}
+.lp-menu .is-danger{color:#dc2626}
+.lp-sep{height:1px;margin:6px 4px;background:var(--wb-line)}
+.lp-hint{margin:4px 8px 6px;font-size:11.5px;line-height:1.6;color:var(--wb-muted)}
+.lp-link{padding:0;border:0;background:none;color:var(--wb-green);font:inherit;text-decoration:underline;cursor:pointer}
+.lp-save{display:flex;width:100%;align-items:center;gap:8px;padding:8px;border:0;border-radius:8px;background:none;color:var(--wb-green);font:inherit;font-weight:600;text-align:left;cursor:pointer}
+.lp-save:hover{background:var(--wb-hover)}
+.lp-save:disabled{opacity:.5;cursor:default}
+
+/* 存 / 改名 / 更新 / 删除 的对话框（在工作台外面显示，自己带颜色） */
+.lp-dialog{--lp-line:#e2e9e5;--lp-paper:#fff;--lp-ink:#1f2a24;--lp-muted:#5b6b62;--lp-marker:#9aa8a0;--lp-hover:#f6f8f7;--lp-green:#0f8a5a;--lp-field:#fff;
+  margin:auto;width:460px;max-width:calc(100vw - 28px);border:1px solid var(--lp-line);border-radius:14px;padding:20px 22px 18px;background:var(--lp-paper);color:var(--lp-ink);box-shadow:0 20px 60px #0f1a1440;font-size:13.5px;line-height:1.7}
+.lp-dialog::backdrop{background:#0f1a1466;backdrop-filter:blur(2px)}
+.lp-dialog h2{margin:0 0 10px;font-size:16px;font-weight:650}
+.lp-dialog label{display:block;margin-bottom:4px;font-size:12.5px;color:var(--lp-muted)}
+.lp-dialog input{width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid var(--lp-line);border-radius:8px;background:var(--lp-field);color:var(--lp-ink);font-size:13.5px}
+.lp-dialog input:focus{outline:none;border-color:var(--lp-green);box-shadow:0 0 0 3px #0f8a5a22}
+.lp-sub{margin:12px 0 0;font-size:12.5px;color:var(--lp-muted)}
+.lp-points{margin:4px 0 0;padding-left:18px;list-style:disc;font-size:12.5px;line-height:1.8;color:var(--lp-muted)}
+.lp-points li::marker{color:var(--lp-marker)}
+.lp-points b{color:var(--lp-ink);font-weight:600}
+.lp-dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.lp-dialog footer button{height:32px;padding:0 14px;border:1px solid var(--lp-line);border-radius:8px;background:var(--lp-paper);color:var(--lp-ink);font-size:13px;cursor:pointer}
+.lp-dialog footer button:hover{background:var(--lp-hover)}
+.lp-dialog footer .is-primary{border-color:var(--lp-green);background:var(--lp-green);color:#fff;font-weight:600}
+.lp-dialog footer .is-primary:hover{background:#0c7a4f}
+.lp-dialog footer .is-danger{border-color:#dc2626;background:#dc2626;color:#fff;font-weight:600}
+.lp-dialog footer .is-danger:hover{background:#b91c1c}
+.lp-dialog footer button:disabled{opacity:.45;cursor:default}
+[data-app-skin="dark"] .lp-dialog{--lp-line:#304637;--lp-paper:#19261e;--lp-ink:#d5e3d8;--lp-muted:#9aaf9f;--lp-marker:#6d8577;--lp-hover:#22352a;--lp-green:#3fbf83;--lp-field:#14201a}
+[data-app-skin="dark"] .lp-dialog footer .is-primary{color:#0d1a13}
+[data-app-skin="dark"] .lp-menu .is-danger{color:#ff9b91}
