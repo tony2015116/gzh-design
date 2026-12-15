@@ -15,6 +15,7 @@ mod images;
 mod workspace;
 mod skills;
 mod skill_files;
+mod snapshots;
 
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
@@ -256,7 +257,11 @@ pub fn run() {
             skill_files::skill_files_from_dir,
             skill_files::skill_files_put,
             skill_files::skill_files_remove,
-            skill_files::skill_files_get
+            skill_files::skill_files_get,
+            snapshots::snapshot_save,
+            snapshots::snapshot_list,
+            snapshots::snapshot_read,
+            snapshots::snapshot_open_dir
         ])
         .run(tauri::generate_context!())
         .expect("启动失败");

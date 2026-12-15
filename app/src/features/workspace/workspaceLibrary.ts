@@ -216,17 +216,26 @@ export class WorkspaceLibrary {
     return { articles, versions };
   };
 
-  /** 从备份恢复：同一篇（id 相同）覆盖正文，其余新建文件；工作区里原有的文件不删 */
-  importLibrary = async (articles: Article[], versions: ArticleVersion[]): Promise<void> => {
+  /**
+   * 从备份恢复：同一篇（id 相同）覆盖正文，其余新建文件；工作区里原有的文件不删。
+   * 一篇写不进去不拦住其他的，返回没写进去的和原因（导入结果里要列出来）。
+   */
+  importLibrary = async (articles: Article[], versions: ArticleVersion[]): Promise<ImportFailure[]> => {
+    const failed: ImportFailure[] = [];
+    const ok = new Set<string>();
     for (const article of articles) {
       const existing = this.articles.get(article.id);
       try {
         await this.putArticle(existing ? { ...existing, markdown: article.markdown, meta: article.meta } : article);
+        ok.add(article.id);
       } catch (error) {
-        if (!(error instanceof WorkspaceConflict)) throw error;
+        failed.push({ id: article.id, title: article.title, reason: error instanceof WorkspaceConflict ? '硬盘上的文件刚被别的程序改过，没有覆盖' : error instanceof Error ? error.message : String(error) });
       }
     }
-    for (const version of versions) await this.addVersion(version);
+    for (const version of versions) {
+      try { await this.addVersion(version); } catch { /* 历史版本写不进去不影响正文；算在对账里 */ }
+    }
+    return failed;
   };
 
   /** 作者选了「保留编辑器里的」：以硬盘上现在的为底，下次写回直接覆盖 */
@@ -321,6 +330,8 @@ export class WorkspaceLibrary {
 let instance: WorkspaceLibrary | null = null;
 
 /** 当前打开的工作区（没有就是 null：网页版、或者桌面版还没选） */
+export interface ImportFailure { id: string; title: string; reason: string }
+
 export function getWorkspace(): WorkspaceLibrary | null {
   return instance?.active ? instance : null;
 }

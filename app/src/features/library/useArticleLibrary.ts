@@ -16,7 +16,8 @@ import {
   type ArticleVersion,
 } from './libraryModel';
 
-const CURRENT_KEY = 'gzh_current_article';
+/** 上次打开的是哪篇（导入备份后要指向一篇真的在的，见 backupService） */
+export const CURRENT_KEY = 'gzh_current_article';
 const SYNC_DELAY = 1200;
 export const NEW_ARTICLE_TEMPLATE = '# 新文章\n\n';
 

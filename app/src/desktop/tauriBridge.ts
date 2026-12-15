@@ -9,6 +9,7 @@
  * - 文件下载：<a download> 在 WebView2 里不可靠，改成「另存为」对话框（save_file 命令），见 saveFile.ts。
  */
 import { invoke } from '@tauri-apps/api/core';
+import type { SnapshotBridge, SnapshotInfo } from '../features/backup/snapshots';
 import { listen } from '@tauri-apps/api/event';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { openUrl } from '@tauri-apps/plugin-opener';
@@ -129,7 +130,17 @@ function createBridges(fetchImpl: typeof window.fetch, apiBase: string) {
   const web: DesktopWebBridge = {
     fetchPage: (url) => settle(() => fetchPageHtml(fetchImpl, url)),
   };
-  return { wechat, web, agent: createAgentBridge(), images: createImagesBridge(), workspace: createWorkspaceBridge(), skills: createSkillsBridge() };
+  return { wechat, web, agent: createAgentBridge(), images: createImagesBridge(), workspace: createWorkspaceBridge(), skills: createSkillsBridge(), snapshots: createSnapshotsBridge() };
+}
+
+/** 导入前留底：命令在 src-tauri/src/snapshots.rs */
+function createSnapshotsBridge(): SnapshotBridge {
+  return {
+    save: (name, json) => settle(() => invoke<void>('snapshot_save', { name, json })),
+    list: () => settle(() => invoke<SnapshotInfo[]>('snapshot_list')),
+    read: (name) => settle(() => invoke<string>('snapshot_read', { name })),
+    openDir: () => settle(() => invoke<void>('snapshot_open_dir')),
+  };
 }
 
 /** 从本机文件夹导入 Skill：命令在 src-tauri/src/skills.rs */
