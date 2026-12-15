@@ -38,7 +38,7 @@ export const SECRET_FIELDS: Record<string, string[]> = {
   luobo_own_api_before_magpie: ['apiKey'],
 };
 /** 列表型的设置：合并时按 id 合并，而不是整个覆盖 */
-export const MERGEABLE_LIST_KEYS = ['wechat_custom_style_schemes_v1', 'luobo_imported_skills_v1', 'gzh_library_folders', 'gzh_gallery_v1'];
+export const MERGEABLE_LIST_KEYS = ['wechat_custom_style_schemes_v1', 'luobo_imported_skills_v1', 'gzh_library_folders', 'gzh_gallery_v1', 'luobo_custom_layouts_v1'];
 
 export interface BackupFile {
   format: typeof BACKUP_FORMAT;

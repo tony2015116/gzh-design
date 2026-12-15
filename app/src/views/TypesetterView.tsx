@@ -114,6 +114,8 @@ import { removeSkillFiles } from '../skills/skillFiles';
 import { markdownFileName } from '../features/library/libraryModel';
 import { ImageExportPanel } from '../components/ui/ImageExportPanel';
 import { ToastStack } from '../components/ui/ToastStack';
+import { LayoutPicker } from '../components/ui/LayoutPicker';
+import { applyLayout, loadCustomLayouts, loadHiddenLayouts } from '../core/customLayouts';
 import { TypographyControl } from '../components/ui/TypographyControl';
 import { ComponentStyleControl } from '../components/ui/ComponentStyleControl';
 import { StyleSchemeControl } from '../components/ui/StyleSchemeControl';
@@ -897,7 +899,8 @@ function TypesetterView() {
       id: `scheme-${scheme.id}`, group: '套用风格方案', label: scheme.name, keywords: `fangan scheme ${scheme.description}`, run: () => handleApplyStyleScheme(scheme),
     })),
     ...Object.values(THEMES).map((theme) => ({ id: `theme-${theme.id}`, group: '主题色', label: theme.name, keywords: 'zhutise theme', run: () => handleThemeSelect(theme) })),
-    ...Object.values(LAYOUT_STYLES).map((layout) => ({ id: `layout-${layout.id}`, group: '版式', label: layout.name, keywords: 'banshi layout', run: () => handleLayoutSelect(layout) })),
+    ...loadCustomLayouts().map((layout) => ({ id: `layout-custom-${layout.id}`, group: '版式', label: `${layout.name}（我的版式）`, keywords: 'banshi layout wode', run: () => applySelection(applyLayout(currentStyleSelection, layout)) })),
+    ...Object.values(LAYOUT_STYLES).filter((layout) => !loadHiddenLayouts().includes(layout.id)).map((layout) => ({ id: `layout-${layout.id}`, group: '版式', label: layout.name, keywords: 'banshi layout', run: () => handleLayoutSelect(layout) })),
     { id: 'backup', group: '设置与帮助', label: '备份与迁移：导出 / 导入全部数据', keywords: 'beifen daochu daoru backup qianyi', run: () => { settings.setSettingsTab('data'); setShowSettings(true); } },
     { id: 'settings', group: '设置与帮助', label: '工作台设置', hint: shortcutHint('settings'), keywords: 'shezhi settings', run: () => setShowSettings(true) },
     { id: 'cheatsheet', group: '设置与帮助', label: '语法速查', hint: shortcutHint('cheatsheet'), keywords: 'yufa help', run: () => setShowCheatsheet(true) },
@@ -1192,17 +1195,11 @@ function TypesetterView() {
               <ThemeDots active={activeTheme} onSelect={handleThemeSelect} />
               <span className="wb-bar-divider" aria-hidden="true" />
               <span className="wb-bar-label" aria-hidden="true">版式</span>
-              <select
-                value={activeLayoutStyle.id}
-                aria-label="文章版式"
-                title="文章版式"
-                onChange={(event) => handleLayoutSelect(LAYOUT_STYLES[event.target.value])}
-                className="wb-bar-select"
-              >
-                {Object.values(LAYOUT_STYLES).map((style) => (
-                  <option key={style.id} value={style.id}>{style.name}</option>
-                ))}
-              </select>
+              <LayoutPicker
+                selection={currentStyleSelection}
+                onBuiltin={(layoutId) => handleLayoutSelect(LAYOUT_STYLES[layoutId])}
+                onCustom={(layout) => applySelection(applyLayout(currentStyleSelection, layout))}
+              />
               <span className="wb-bar-divider" aria-hidden="true" />
               <span className="wb-bar-break" aria-hidden="true" />
               <StyleSchemeControl
