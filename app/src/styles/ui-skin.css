@@ -37,8 +37,6 @@
 [data-app-skin="dark"] :is([data-ui-surface], .wb-control-popover) :is(.hover\:bg-emerald-50:hover, .hover\:bg-emerald-100:hover) { background-color: #2a4a37; }
 [data-app-skin="dark"] :is([data-ui-surface], .wb-control-popover) :is(.text-emerald-800, .text-emerald-700, .text-emerald-600, .text-amber-700) { color: #88d5ae; }
 [data-app-skin="dark"] :is([data-ui-surface], .wb-control-popover) :is(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), textarea, select) { background-color: #132319; color: #d2e5d9; border-color: #3c5a46; }
-[data-app-skin="dark"] .ui-toast { background: #203d2d; background-image: none; border-color: #406c51; color: #e0f2e6; }
-[data-app-skin="dark"] .ui-toast .text-slate-600 { color: #bbd3c3; }
 
 [data-app-skin="dark"] .wb-primary-button { background: #178362; border-color: #178362; color: #f1fff8; }
 [data-app-skin="dark"] .wb-primary-button:hover { background: #1c9670; border-color: #1c9670; }
