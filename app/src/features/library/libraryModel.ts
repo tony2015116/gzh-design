@@ -1,4 +1,5 @@
 /** 文章库的纯逻辑：标题推断、什么时候存历史版本、版本清理。存储见 libraryStore.ts。 */
+import type { ArticleStyle } from './articleStyle';
 
 export interface ArticleMeta {
   author?: string;
@@ -25,6 +26,8 @@ export interface ArticleMeta {
   draftPushedAt?: number;
   /** 标为「已定稿」的时间；取消定稿就删掉 */
   finalizedAt?: number;
+  /** 这篇自己的排版（见 articleStyle.ts）；老文章没有，第一次打开时记下当时的排版 */
+  style?: ArticleStyle;
 }
 
 /**

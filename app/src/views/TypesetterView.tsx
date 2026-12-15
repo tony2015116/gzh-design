@@ -74,6 +74,9 @@ import { CheatsheetModal } from '../components/ui/CheatsheetModal';
 import { HeaderMenu } from '../components/ui/HeaderMenu';
 import { previewMinWidth, useSplitPane } from '../features/layout/splitPane';
 import { useToolbarFit } from '../features/layout/useToolbarFit';
+import { useArticleStyleBinding } from './workbench/useArticleStyleBinding';
+import { ApplyStyleDialog } from '../features/library/ApplyStyleDialog';
+import { articleStyleLabel, takeArticleStyleTip } from '../features/library/articleStyle';
 import { PreviewDarkLayer } from '../features/preview/PreviewDarkLayer';
 import { loadPreviewDark, savePreviewDark } from '../features/preview/previewDark';
 import { PhoneFrame } from '../features/preview/PhoneFrame';
@@ -285,6 +288,26 @@ function TypesetterView() {
     setStudio(null);
     setStudioPick(null);
   };
+
+  // 排版跟着文章存：打开哪篇就是哪篇的排版；新建的文章沿用当前这套
+  const [showApplyStyle, setShowApplyStyle] = useState(false);
+  useArticleStyleBinding({
+    library,
+    value: studioValue,
+    apply: applyStudioValue,
+    onBound: (style, changed) => {
+      if (!changed) return;
+      // 「自己调」和「编辑方案」都是对着上一篇的排版开的，换了文章就收起来
+      if (studio) closeStudio();
+      setEditingSchemeId(null);
+      if (takeArticleStyleTip()) pushToast('info', `已换成这篇的排版：${articleStyleLabel(style)}`, '现在每篇文章记住自己的排版，切换文章会跟着换。');
+    },
+  });
+  const applyStyleToArticles = (ids: string[]) => libraryAction(async () => {
+    for (const id of ids) await library.setArticleStyle(id, studioValue);
+    setShowApplyStyle(false);
+    pushToast('success', `已应用到 ${ids.length} 篇文章`, articleStyleLabel(studioValue));
+  }, '应用排版失败');
   /** 图库和 Agent 一样固定在最右侧；和「自己调」占同一个位置 */
   const toggleGallery = () => {
     if (!showGallery && studio) closeStudio();
@@ -794,6 +817,7 @@ function TypesetterView() {
     ...DENSITIES.map((item) => ({ id: `density-${item.id}`, group: '排版密度', label: `排版密度：${item.name}${density === item.id ? '（当前）' : ''}`, keywords: `midu density ${item.hint}`, run: () => setDensity(item.id) })),
     { id: 'line-numbers', group: '编辑器', label: showLineNumbers ? '隐藏行号' : '显示行号', keywords: 'hanghao line numbers', run: () => setLineNumberPref(showLineNumbers ? 'off' : 'on') },
     { id: 'preview-dark', group: '外观', label: previewDark ? '预览切回浅色' : '预览切到深色（微信深色模式）', keywords: 'shense anhei dark mode yulan', run: () => setPreviewDark(!previewDark) },
+    { id: 'apply-style', group: '外观', label: '把这篇的排版应用到其他文章', keywords: 'paiban yingyong qita wenzhang tongbu style', run: () => setShowApplyStyle(true) },
     { id: 'width', group: '外观', label: previewWidth === 375 ? '预览切到宽屏 677px' : '预览切到手机 375px', keywords: 'yulan kuandu preview', run: () => setPreviewWidth(previewWidth === 375 ? 677 : 375) },
     { id: 'skill-center', group: 'AI 助手', label: 'Skill 中心', keywords: 'skill', run: () => setShowSkillCenter('list') },
     { id: 'skill-new', group: 'AI 助手', label: '新建 Skill', keywords: 'skill xinjian', run: () => setShowSkillCenter('create') },
@@ -1116,6 +1140,7 @@ function TypesetterView() {
                 onResetEditing={handleResetEditingStyleScheme}
                 onImport={handleImportCustomStyleSchemes}
                 onSniff={() => setShowSniff(true)}
+                onApplyToOthers={() => setShowApplyStyle(true)}
                 onStudio={() => openStudio()}
                 onExport={handleExportCustomStyleSchemes}
               />
@@ -1283,6 +1308,15 @@ function TypesetterView() {
       </WorkbenchShell>
 
       {showPalette && <CommandPalette commands={buildCommands()} onClose={() => setShowPalette(false)} />}
+      {showApplyStyle && (
+        <ApplyStyleDialog
+          currentId={library.current?.id}
+          articles={library.articles}
+          style={studioValue}
+          onApply={(ids) => void applyStyleToArticles(ids)}
+          onClose={() => setShowApplyStyle(false)}
+        />
+      )}
       {showSniff && (
         <SniffSchemeDialog
           base={currentStyleSelection}
