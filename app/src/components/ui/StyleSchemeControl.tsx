@@ -44,6 +44,8 @@ interface StyleSchemeControlProps {
   onSniff?: () => void;
   /** 打开「自己调」侧栏 */
   onStudio?: () => void;
+  /** 排版跟着文章存时：打开「应用到其他文章」 */
+  onApplyToOthers?: () => void;
 }
 
 /* ---------------- 分组 ---------------- */
@@ -200,6 +202,7 @@ export function StyleSchemeControl({
   onImport,
   onExport,
   onSniff,
+  onApplyToOthers,
   onStudio,
 }: StyleSchemeControlProps) {
   const [open, setOpen] = useState(false);
@@ -277,6 +280,12 @@ export function StyleSchemeControl({
 
       {open && (
         <div className="lb-mars scheme-pop wb-control-popover" role="dialog" aria-label="文章主题">
+          {onApplyToOthers && (
+            <div className="scheme-own">
+              <p>改排版只影响<b>这篇文章</b>，切到别的文章会换成它自己的。<br />新建的文章沿用当前这套。</p>
+              <button type="button" className="m-btn" onClick={() => { setOpen(false); onApplyToOthers(); }}>应用到其他文章…</button>
+            </div>
+          )}
           <div className="scheme-head">
             <span className="eyebrow">文章主题</span>
             <button type="button" className="m-btn" onClick={() => setCreating((current) => !current)}>

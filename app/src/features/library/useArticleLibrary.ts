@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as store from './libraryBackend';
+import type { ArticleStyle } from './articleStyle';
 import { getWorkspace, WorkspaceConflict } from '../workspace/workspaceLibrary';
 import { isDraftFresh } from '../../services/draftStorage';
 import {
@@ -108,7 +109,9 @@ export function useArticleLibrary({ getMarkdown, onExternalChange }: Options) {
     if (conflictRef.current?.articleId === article.id) return;
     const markdown = getMarkdownRef.current();
     if (markdown !== article.markdown) {
-      const next: Article = { ...article, markdown, title: article.titleLocked ? article.title : deriveTitle(markdown), updatedAt: Date.now() };
+      // 附加信息以最新的为准（等输入停下的这段时间里，排版可能刚改过）
+      const base = currentRef.current?.id === article.id ? currentRef.current : article;
+      const next: Article = { ...base, markdown, title: article.titleLocked ? article.title : deriveTitle(markdown), updatedAt: Date.now() };
       try {
         await store.putArticle(next);
       } catch (e) {
@@ -338,6 +341,23 @@ export function useArticleLibrary({ getMarkdown, onExternalChange }: Options) {
     await refresh();
   }, [updateMeta, refresh]);
 
+  /**
+   * 只改一篇的排版：不碰正文、不改编辑时间、不挪它在列表里的位置。
+   * 不走 updateMeta：那会先把编辑器里的正文写回当前文章——刚切换文章的那一下，编辑器里还是上一篇的正文。
+   */
+  const setArticleStyle = useCallback(async (id: string, style: ArticleStyle) => {
+    const isCurrent = currentRef.current?.id === id;
+    const article = isCurrent ? currentRef.current : await store.getArticle(id);
+    if (!article) return;
+    const next: Article = { ...article, meta: { ...article.meta, style } };
+    // 先改内存里的：这时如果正好有一次正文同步，会带上新的排版
+    if (isCurrent) currentRef.current = next;
+    await store.putArticle(next);
+    const meta = ((await store.getArticle(id)) ?? next).meta;
+    if (currentRef.current?.id === id) setCurrentArticle({ ...currentRef.current, meta });
+    setArticles((list) => list.map((item) => (item.id === id ? { ...item, meta } : item)));
+  }, []);
+
   const versions = useCallback(async () => {
     const article = currentRef.current;
     if (!article) return [];
@@ -364,6 +384,7 @@ export function useArticleLibrary({ getMarkdown, onExternalChange }: Options) {
     move,
     updateMeta,
     setArticleMeta,
+    setArticleStyle,
     versions,
     refresh,
   };
