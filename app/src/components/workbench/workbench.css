@@ -329,7 +329,7 @@
 
 /* ---------- 预览深色模式（微信深色模式，开关在预览工具栏；手机、宽屏共用） ---------- */
 .wb-phone-stage{position:relative}
-[data-app-skin="dark"] .wb-phone-content{position:relative}
+.wb-phone-content{position:relative}
 /* 原来的预览还在原处（复制、推送、点击都用它），只是透明；上面盖着转换过的副本，副本不接鼠标 */
 .wb-phone.is-dark .wb-phone-body{opacity:0}
 .wb-preview-content{position:relative}
