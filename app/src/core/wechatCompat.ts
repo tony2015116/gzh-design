@@ -24,7 +24,8 @@ type Token =
   | { kind: 'text'; text: string }
   | { kind: 'other'; raw: string };
 
-const TOKEN_REGEX = /<!--[\s\S]*?-->|<![^>]*>|<\/?[a-zA-Z][^>]*>|[^<]+|</g;
+// 标签里引号内的值可以带 >（如 alt="A > B"），所以标签按「非引号字符 / 双引号串 / 单引号串」逐段匹配，不能用 [^>]*
+const TOKEN_REGEX = /<!--[\s\S]*?-->|<![^>]*>|<\/?[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>|[^<]+|</g;
 const ATTR_REGEX = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
 
 function tokenize(html: string): Token[] {
@@ -213,7 +214,18 @@ const RAW_RULES: Array<{ level: WechatIssueLevel; rule: string; regex: RegExp; m
   { level: 'warning', rule: 'float', regex: /float\s*:\s*(left|right)/i, message: 'float 在公众号里表现不稳定' },
   { level: 'warning', rule: 'gradient-background', regex: /background(-image)?\s*:[^;"]*gradient\(/i, message: '渐变背景可能触发公众号深色模式检测（darkmode-no-gradient），文字底色建议用纯色' },
   { level: 'warning', rule: 'white-space-pre', regex: /white-space\s*:\s*pre/i, message: 'white-space:pre 会把源码缩进和换行原样渲染成大块空白' },
+  { level: 'error', rule: 'unsupported-tag', regex: /<(svg|iframe|video|audio|canvas|object|embed|form|input|button|select|textarea)[\s>/]/i, message: '公众号编辑器不支持 svg / iframe / 音视频 / 表单类标签，粘贴后会被删掉' },
+  { level: 'warning', rule: 'flex-list-item', regex: /<li\b[^>]*display\s*:\s*(inline-)?flex/i, message: '公众号会改写 <li> 的内部结构，li 上的 flex 布局粘贴后容易错位' },
+  { level: 'warning', rule: 'flex-gap', regex: /(^|[;"\s])(row-|column-)?gap\s*:/i, message: 'flex 的 gap 在较旧的手机微信里不生效，间距建议改用 margin' },
+  { level: 'warning', rule: 'box-shadow', regex: /box-shadow\s*:/i, message: '阴影在部分手机微信里不显示，不要靠它区分内容' },
+  { level: 'warning', rule: 'transform', regex: /(^|[;"\s])transform\s*:/i, message: 'transform 在公众号里表现不稳定，可能被忽略' },
 ];
+
+/**
+ * 内置组件按设计就会用到的写法（渐变、阴影、旋转、浮动）：复制时不拿来打扰用户，只在控制台和 Skill 校验里出现。
+ * 其余 warning 多半来自用户自己写的内容（手写 HTML、半角标点），复制成功时要让用户看到。
+ */
+export const BY_DESIGN_WARNINGS = new Set(['gradient-background', 'box-shadow', 'transform', 'float']);
 
 /** 合规检查：对 toWechatCompatibleHtml 的产物跑，ERROR 表示粘贴后大概率出问题 */
 export function validateWechatHtml(html: string): WechatIssue[] {

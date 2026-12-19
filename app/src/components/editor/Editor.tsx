@@ -34,6 +34,7 @@ import { tags } from '@lezer/highlight';
 import { insertImages, pickImageFiles, type EditorAdapter } from '../../features/images/insertImages';
 import type { SyncEditor } from '../../features/layout/scrollSync';
 import { GALLERY_DRAG_TYPE } from '../../features/gallery/dragType';
+import { richPasteToMarkdown } from '../../features/import/pasteHtml';
 
 export interface EditorHandle extends SyncEditor {
   getValue(): string;
@@ -289,7 +290,23 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ va
           }),
           EditorView.domEventHandlers({
             paste(event, view) {
-              const files = pickImageFiles(event.clipboardData?.files);
+              const data = event.clipboardData;
+              // 从网页、公众号、文档复制的富文本：转成 Markdown 再粘，标题、加粗、链接、图片、列表都保留。
+              // 有纯文本才算文字内容（只复制一张图片时纯文本是空的，走下面的图片流程）
+              const plain = data?.getData('text/plain') ?? '';
+              const markdown = plain.trim() ? richPasteToMarkdown(data?.getData('text/html') ?? '', plain) : null;
+              if (markdown) {
+                event.preventDefault();
+                const { from, to } = view.state.selection.main;
+                view.dispatch({
+                  changes: { from, to, insert: markdown },
+                  selection: { anchor: from + markdown.length },
+                  scrollIntoView: true,
+                  userEvent: 'input.paste',
+                });
+                return true;
+              }
+              const files = pickImageFiles(data?.files);
               if (!files.length) return false;
               event.preventDefault();
               const { from, to } = view.state.selection.main;
