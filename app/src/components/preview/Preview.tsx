@@ -34,7 +34,8 @@ import type { TypographyConfig } from '../../core/typography';
 import { DEFAULT_COMPONENT_STYLE_CONFIG } from '../../core/componentStyle';
 import type { ComponentStyleConfig } from '../../core/componentStyle';
 import type { BlockComponent } from '../../core/types';
-import { PREVIEW_PENDING_ATTR } from './previewSync';
+import { PREVIEW_ERROR_ATTR, PREVIEW_PENDING_ATTR } from './previewSync';
+import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { applyElementStyle, elementStyleKey, hasElementStyle, type ElementStyleConfig } from '../../core/elementStyle';
 
 interface PreviewProps {
@@ -124,7 +125,7 @@ const PreviewInner: React.FC<PreviewProps> = ({
       case 'code_block':
         return <CodeBlock key={comp.id} content={comp.content as string} language={comp.metadata?.language} theme={theme} layoutStyle={layoutStyle} componentStyle={componentStyle} />;
       case 'table':
-        return <TableComponent key={comp.id} headers={comp.metadata?.headers} rows={comp.content as string[][]} theme={theme} layoutStyle={layoutStyle} />;
+        return <TableComponent key={comp.id} headers={comp.metadata?.headers} aligns={comp.metadata?.aligns} rows={comp.content as string[][]} theme={theme} layoutStyle={layoutStyle} />;
       case 'bar_chart':
         return <BarChart key={comp.id} title={comp.metadata?.title} note={comp.metadata?.note} items={comp.metadata?.items || []} percent={Boolean(comp.metadata?.percent)} theme={theme} layoutStyle={layoutStyle} />;
       case 'compare':
@@ -146,7 +147,10 @@ const PreviewInner: React.FC<PreviewProps> = ({
 
   const isDark = layoutStyle.id === 'dark';
   const resolvedFontFamily = resolveTypographyFontStack(typography.fontFamilyId, layoutStyle.id);
+  const paper = elementStyle?.paper ?? (isDark ? '#0F172A' : '#ffffff');
   const typographyVariables = {
+    // 纸色：需要「挖空」边框的装饰（如古典引用的『』角标）用它当底色，换纸色、深色版式时不会露出白块
+    '--paper': paper,
     '--body-font-size': `${typography.bodySize}px`,
     '--body-line-height': typography.lineHeight,
     '--paragraph-spacing': `${typography.paragraphSpacing}px`,
@@ -164,7 +168,7 @@ const PreviewInner: React.FC<PreviewProps> = ({
       style={{
         maxWidth: '677px',
         margin: '0 auto',
-        background: elementStyle?.paper ?? (isDark ? '#0F172A' : '#ffffff'),
+        background: paper,
         fontFamily: resolvedFontFamily,
         color: elementStyle?.bodyColor ?? (isDark ? '#CBD5E1' : '#374151'),
         lineHeight: 1.75,
@@ -189,5 +193,22 @@ const PreviewInner: React.FC<PreviewProps> = ({
   );
 };
 
+const PreviewWithBoundary: React.FC<PreviewProps> = (props) => (
+  <ErrorBoundary
+    // memo 保证只有参数变了才会走到这里；参数一变（正文、样式改了）就再试一次
+    resetKey={props}
+    onError={(error) => console.error('[预览渲染出错]', error)}
+    fallback={(error) => (
+      <div {...{ [PREVIEW_ERROR_ATTR]: '' }} style={{ maxWidth: '677px', margin: '0 auto', padding: '24px', color: '#991B1B', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '12px', fontSize: '14px', lineHeight: 1.7 }}>
+        <strong>这部分预览没能渲染出来</strong>
+        <div style={{ marginTop: '6px', color: '#7F1D1D' }}>正文没有丢，编辑区照常可用。改一下最近编辑的内容（常见是自定义组件的写法）就会自动重试。</div>
+        <div style={{ marginTop: '6px', fontSize: '12px', color: '#B91C1C', wordBreak: 'break-all' }}>{error.message}</div>
+      </div>
+    )}
+  >
+    <PreviewInner {...props} />
+  </ErrorBoundary>
+);
+
 // 工作台里与正文无关的状态（弹窗、提示、菜单）变化时不必重渲染整篇预览
-export const Preview = memo(PreviewInner);
+export const Preview = memo(PreviewWithBoundary);

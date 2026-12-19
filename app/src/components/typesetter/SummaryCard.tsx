@@ -34,9 +34,9 @@ export const SummaryCard: React.FC<SummaryCardProps> = ({
   const renderItems = (bulletColor: string, bulletShape = 'circle') => {
     if (!items || items.length === 0) return null;
     return (
-      <ul style={{ margin: 0, padding: 0, listStyleType: 'none', color: '#4B5563', fontSize: '14px', lineHeight: 1.9, textAlign: 'left', display: 'inline-block' }}>
+      <section style={{ margin: 0, padding: 0, color: '#4B5563', fontSize: '14px', lineHeight: 1.9, textAlign: 'left', display: 'inline-block' }}>
         {items.map((item, index) => (
-          <li key={index} style={{ marginBottom: '8px' }}>
+          <p key={index} style={{ marginBottom: '8px' }}>
             <span style={{
               display: 'inline-block',
               width: bulletShape === 'circle' ? '6px' : bulletShape === 'square' ? '6px' : 'auto',
@@ -51,32 +51,33 @@ export const SummaryCard: React.FC<SummaryCardProps> = ({
               {bulletShape === 'text' ? '❖' : ''}
             </span>
             <span dangerouslySetInnerHTML={{ __html: item }} />
-          </li>
+          </p>
         ))}
-      </ul>
+      </section>
     );
   };
 
   const renderMinimalistItems = () => {
     if (!items || items.length === 0) return null;
     return (
-      <ul style={{ margin: '0 auto', padding: 0, listStyleType: 'none', color: '#374151', fontSize: '14px', lineHeight: 1.7, textAlign: 'left', display: 'inline-block', maxWidth: '100%' }}>
+      <section style={{ margin: '0 auto', padding: 0, color: '#374151', fontSize: '14px', lineHeight: 1.7, textAlign: 'left', display: 'inline-block', maxWidth: '100%' }}>
         {items.map((item, index) => (
-          <li key={index} style={{ marginBottom: index === items.length - 1 ? 0 : '10px', display: 'flex', alignItems: 'flex-start' }}>
+          // 不用 li + flex：公众号会改写 li 的内部结构。用悬挂缩进让折行和首行文字对齐
+          <p key={index} style={{ margin: 0, marginBottom: index === items.length - 1 ? 0 : '10px', paddingLeft: '16px', textIndent: '-16px' }}>
             <span style={{
               display: 'inline-block',
               width: '6px',
               height: '6px',
               borderRadius: '50%',
               background: theme.primary,
-              marginTop: '9px',
               marginRight: '10px',
-              flexShrink: 0,
+              verticalAlign: 'middle',
+              textIndent: 0,
             }} />
-            <span style={{ flex: 1 }} dangerouslySetInnerHTML={{ __html: item }} />
-          </li>
+            <span dangerouslySetInnerHTML={{ __html: item }} />
+          </p>
         ))}
-      </ul>
+      </section>
     );
   };
 
@@ -103,14 +104,14 @@ export const SummaryCard: React.FC<SummaryCardProps> = ({
           )}
           <p style={{ fontSize: '14px', color: '#E5E7EB', marginBottom: '20px', lineHeight: 1.8, ...customBodyStyle }} dangerouslySetInnerHTML={{ __html: content }} />
           {items && items.length > 0 && (
-            <ul style={{ margin: 0, padding: 0, listStyleType: 'none', color: '#D1D5DB', fontSize: '14px', lineHeight: 1.9, ...customBodyStyle }}>
+            <section style={{ margin: 0, padding: 0, color: '#D1D5DB', fontSize: '14px', lineHeight: 1.9, ...customBodyStyle }}>
               {items.map((item, index) => (
-                <li key={index} style={{ marginBottom: '8px' }}>
+                <p key={index} style={{ marginBottom: '8px' }}>
                   <span style={{ color: theme.primary, marginRight: '8px', fontFamily: 'monospace' }}>[{index + 1}]</span>
                   <span dangerouslySetInnerHTML={{ __html: item }} />
-                </li>
+                </p>
               ))}
-            </ul>
+            </section>
           )}
         </section>
       );
@@ -162,14 +163,14 @@ export const SummaryCard: React.FC<SummaryCardProps> = ({
           )}
           <p style={{ fontSize: '14px', color: '#CBD5E1', marginBottom: '20px', lineHeight: 1.8, ...customBodyStyle }} dangerouslySetInnerHTML={{ __html: content }} />
           {items && items.length > 0 && (
-            <ul style={{ margin: 0, padding: 0, listStyleType: 'none', color: '#94A3B8', fontSize: '14px', lineHeight: 1.9, ...customBodyStyle }}>
+            <section style={{ margin: 0, padding: 0, color: '#94A3B8', fontSize: '14px', lineHeight: 1.9, ...customBodyStyle }}>
               {items.map((item, index) => (
-                <li key={index} style={{ marginBottom: '8px' }}>
+                <p key={index} style={{ marginBottom: '8px' }}>
                   <span style={{ color: theme.secondary, marginRight: '8px', fontWeight: 'bold' }}>•</span>
                   <span dangerouslySetInnerHTML={{ __html: item }} />
-                </li>
+                </p>
               ))}
-            </ul>
+            </section>
           )}
         </section>
       );

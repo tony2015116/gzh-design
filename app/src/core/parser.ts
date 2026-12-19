@@ -274,14 +274,15 @@ md.block.ruler.before(
 );
 
 // 代码块逐行用 <br/> 连接（不用 white-space:pre，公众号里会渲染出大块空白），
-// 行首缩进换成不折叠的空格，否则缩进会被 HTML 吞掉
+// 缩进和对齐用的连续空格换成不折叠的空格，否则会被 HTML 吞掉
 function renderCodeLines(code: string): string {
   return code
     .replace(/\n$/, '')
     .split('\n')
     .map((line) => {
       const escaped = line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      return escaped.replace(/^[ \t]+/, (indent) => indent.replace(/\t/g, '    ').replace(/ /g, '&nbsp;'));
+      // 行首缩进和行内连续空格（对齐用的）都换成不折叠的空格；单个空格保留，长行在需要时还能在词间折行
+      return escaped.replace(/\t/g, '    ').replace(/^ +| {2,}/g, (spaces) => '&nbsp;'.repeat(spaces.length));
     })
     .join('<br/>');
 }
@@ -819,20 +820,27 @@ export const parseMarkdownToJSON = (
     if (token.type === 'table_open') {
        let headers: string[] = [];
        const rows: string[][] = [];
+       // 列对齐（|:-:|--:|）：markdown-it 写在 th/td 的 style 上，取表头那一行的
+       let aligns: Array<'left' | 'center' | 'right' | ''> = [];
        i++;
        while (i < tokens.length && tokens[i].type !== 'table_close') {
           if (tokens[i].type === 'tr_open') {
              let isHeader = false;
              const rowData: string[] = [];
+             const rowAligns: typeof aligns = [];
              i++;
              while (i < tokens.length && tokens[i].type !== 'tr_close') {
                 if (tokens[i].type === 'th_open') isHeader = true;
+                if (tokens[i].type === 'th_open' || tokens[i].type === 'td_open') {
+                   const align = /text-align:\s*(left|center|right)/.exec(tokens[i].attrGet('style') || '')?.[1];
+                   rowAligns.push((align as 'left' | 'center' | 'right' | undefined) ?? '');
+                }
                 if (tokens[i].type === 'inline') {
                    rowData.push(md.renderInline(tokens[i].content, env));
                 }
                 i++;
              }
-             if (isHeader) headers = rowData;
+             if (isHeader) { headers = rowData; aligns = rowAligns; }
              else rows.push(rowData);
           }
           i++;
@@ -841,7 +849,7 @@ export const parseMarkdownToJSON = (
           id: '',
           type: 'table',
           content: rows,
-          metadata: { headers }
+          metadata: aligns.some(Boolean) ? { headers, aligns } : { headers }
        });
        i++;
        continue;

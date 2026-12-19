@@ -68,8 +68,9 @@ import {
 } from '../services/draftStorage';
 import { Preview } from '../components/preview/Preview';
 import { createScrollSync, type ScrollSyncController } from '../features/layout/scrollSync';
-import { waitForPreviewSettled } from '../components/preview/previewSync';
+import { PREVIEW_ERROR_ATTR, waitForPreviewSettled } from '../components/preview/previewSync';
 import { buildWechatCopyRoot, copyWechatArticle } from '../core/wechatExport';
+import { BY_DESIGN_WARNINGS } from '../core/wechatCompat';
 import { getLocalImagesBridge, inlineLocalImages, localNameOfSrc } from '../features/images/localImages';
 import { PicgoOfflineDialog } from '../features/images/PicgoOfflineDialog';
 import { PicgoOfflineError, defaultHostDeps, hostLocalImages, localImageNamesIn, replaceLocalRefs, type HostResult } from '../services/hostedLinks';
@@ -649,12 +650,31 @@ function TypesetterView() {
   const [picgoPrompt, setPicgoPrompt] = useState<{ kind: 'copy' | 'markdown'; count: number; target?: 'copy' | 'file' } | null>(null);
 
   const handleCopy = async (options: { force?: boolean } = {}) => {
+    // 任何一步意外出错都要告诉用户：调用方是 void handleCopy()，异常不提示的话，用户会以为剪贴板里是新内容
+    try {
+      await copyToWechat(options);
+    } catch (error) {
+      console.error('[复制到公众号]', error);
+      pushToast('error', '复制没有完成', `${error instanceof Error ? error.message : String(error)}\n剪贴板里还是之前的内容，请重试；仍不行可以改用「推送到公众号草稿箱」。`);
+    }
+  };
+
+  const copyToWechat = async (options: { force?: boolean }) => {
     const element = document.getElementById('wechat-article-preview');
     if (!element) {
-      pushToast('info', '请先打开公众号预览', '切换到公众号预览后，再复制排版内容。');
+      if (document.querySelector(`[${PREVIEW_ERROR_ATTR}]`)) pushToast('error', '预览出错了，先不复制', '预览区有一部分没能渲染出来，按提示修正正文后再复制。');
+      else pushToast('info', '请先打开公众号预览', '切换到公众号预览后，再复制排版内容。');
+      return;
+    }
+    if (!latestMarkdown.current.trim()) {
+      pushToast('info', '正文是空的', '先在左边写点内容，再复制到公众号。');
       return;
     }
     await waitForPreviewSettled(element);
+    if (!element.textContent?.trim() && !element.querySelector('img')) {
+      pushToast('info', '预览里没有可复制的内容', '正文可能只有注释或被过滤掉的 HTML，检查一下左边的内容。');
+      return;
+    }
     const built = buildWechatCopyRoot(element);
     const { root } = built;
     let { issues } = built;
@@ -682,20 +702,24 @@ function TypesetterView() {
     if (issues.length) console.warn('[公众号兼容检查]', issues);
     const method = await copyWechatArticle(root);
     if (method === 'failed') {
-      pushToast('error', '复制失败', '请重试，或检查浏览器剪贴板权限。');
+      pushToast('error', '复制失败', '剪贴板没有写进去，请重试或检查剪贴板权限。\n也可以改用「推送到公众号草稿箱」，不经过剪贴板。');
       return;
     }
     if (method === 'text') {
-      pushToast('info', '已复制纯文本', '当前浏览器未能复制富文本，剪贴板中不含排版样式。');
+      pushToast('info', '只复制了纯文本', '这个环境没能写入富文本，粘到公众号会没有排版样式。\n可以改用「推送到公众号草稿箱」，或换 Chrome / Edge 打开网页版再复制。');
       return;
     }
     const important = issues.filter(issue => issue.level === 'error' || issue.rule.endsWith('-image-source'));
-    if (hostLines.length && !important.length) pushToast(hosted?.failed.length ? 'info' : 'success', '已复制正文', hostLines.join('\n'));
-    else if (important.length) pushToast('info', '已复制，请核对内容', [important.slice(0, 2).map(issue => issue.message).join('；'), ...hostLines].join('\n'));
+    // 用户自己内容里的兼容提示（手写 HTML、半角标点等）；内置样式按设计用到的写法不打扰
+    const hints = issues.filter(issue => issue.level === 'warning' && !issue.rule.endsWith('-image-source') && !BY_DESIGN_WARNINGS.has(issue.rule));
+    const hintLine = hints.length ? [`另有 ${hints.length} 条小提示：${hints[0].message}`] : [];
+    if (hostLines.length && !important.length) pushToast(hosted?.failed.length ? 'info' : 'success', '已复制正文', [...hostLines, ...hintLine].join('\n'));
+    else if (important.length) pushToast('info', '已复制，请核对内容', [important.slice(0, 2).map(issue => issue.message).join('；'), ...hostLines, ...hintLine].join('\n'));
     else if (blockingIssues(publishReport).length) {
       const pending = blockingIssues(publishReport);
-      pushToast('info', `已复制，发布前还有 ${pending.length} 项要看一下`, pending.slice(0, 2).map((issue) => issue.title).join('；') + '。点编辑区右上角查看。');
+      pushToast('info', `已复制，发布前还有 ${pending.length} 项要看一下`, [pending.slice(0, 2).map((issue) => issue.title).join('；') + '。点编辑区右上角查看。', ...hintLine].join('\n'));
     }
+    else if (hintLine.length) pushToast('success', '复制成功', ['公众号富文本已复制到剪贴板。', ...hintLine].join('\n'));
     else pushToast('success', '复制成功', '公众号富文本已复制到剪贴板。');
     writerProfile.learnFromEdits(latestMarkdown.current);
   };

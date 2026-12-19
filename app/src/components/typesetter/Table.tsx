@@ -8,11 +8,13 @@ import type { LayoutStyle } from '../../core/style';
 export interface TableComponentProps {
   headers: string[];
   rows: string[][];
+  /** 每列对齐（来自 |:-:|--:|），空串表示跟随版式 */
+  aligns?: Array<'left' | 'center' | 'right' | ''>;
   theme?: Theme;
   layoutStyle?: LayoutStyle;
 }
 
-export const TableComponent: React.FC<TableComponentProps> = ({ headers, rows, theme = DEFAULT_THEME, layoutStyle = DEFAULT_LAYOUT_STYLE }) => {
+export const TableComponent: React.FC<TableComponentProps> = ({ headers, rows, aligns = [], theme = DEFAULT_THEME, layoutStyle = DEFAULT_LAYOUT_STYLE }) => {
   if (!headers || !rows) return null;
 
   const getStyle = () => {
@@ -39,7 +41,11 @@ export const TableComponent: React.FC<TableComponentProps> = ({ headers, rows, t
 
   const s = getStyle();
 
+  const alignOf = (column: number): React.CSSProperties => (aligns[column] ? { textAlign: aligns[column] as 'left' | 'center' | 'right' } : {});
+
+  // 外面包一层可左右滑动的容器：列多时手机上不会挤成逐字换行；表头不折行，列宽至少放得下表头
   return (
+    <section style={{ overflowX: 'auto', marginBottom: 'var(--paragraph-spacing)' }}>
     <table style={{ 
       width: '100%', 
       borderCollapse: layoutStyle.id === 'cute' ? 'separate' : 'collapse',
@@ -47,7 +53,7 @@ export const TableComponent: React.FC<TableComponentProps> = ({ headers, rows, t
       textAlign: 'left', 
       fontSize: 'var(--body-font-size)',
       lineHeight: 'var(--body-line-height)',
-      marginBottom: 'var(--paragraph-spacing)',
+      margin: 0,
       fontFamily: 'var(--body-font-family)',
       borderRadius: layoutStyle.id === 'cute' ? '12px' : '0',
       overflow: 'hidden',
@@ -56,7 +62,7 @@ export const TableComponent: React.FC<TableComponentProps> = ({ headers, rows, t
       <thead>
         <tr>
           {headers.map((hc, i) => (
-            <th key={i} style={{ padding: '10px 12px', ...s.th }} dangerouslySetInnerHTML={{ __html: hc }} />
+            <th key={i} style={{ padding: '10px 12px', whiteSpace: 'nowrap', ...s.th, ...alignOf(i) }} dangerouslySetInnerHTML={{ __html: hc }} />
           ))}
         </tr>
       </thead>
@@ -64,11 +70,12 @@ export const TableComponent: React.FC<TableComponentProps> = ({ headers, rows, t
         {rows.map((row, i) => (
           <tr key={i} style={{ background: layoutStyle.id === 'minimalist' && i % 2 !== 0 ? '#F9FAFB' : 'transparent' }}>
             {row.map((cell, j) => (
-              <td key={j} style={{ padding: '10px 12px', ...s.td }} dangerouslySetInnerHTML={{ __html: cell }} />
+              <td key={j} style={{ padding: '10px 12px', ...s.td, ...alignOf(j) }} dangerouslySetInnerHTML={{ __html: cell }} />
             ))}
           </tr>
         ))}
       </tbody>
     </table>
+    </section>
   );
 };

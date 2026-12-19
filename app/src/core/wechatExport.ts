@@ -385,6 +385,7 @@ export const copyWechatHtmlBySelection = (copyRoot: HTMLElement) => {
 
   copyRoot.removeAttribute('id');
   copyRoot.setAttribute('aria-hidden', 'true');
+  copyRoot.setAttribute('data-wechat-copy-root', '');
   Object.assign(copyRoot.style, {
     position: 'fixed',
     left: '0',
