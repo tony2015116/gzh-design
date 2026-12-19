@@ -22,6 +22,7 @@ import { AuthorCard } from '../typesetter/AuthorCard';
 import { Footnotes } from '../typesetter/Footnotes';
 import { BarChart } from '../typesetter/BarChart';
 import { Compare } from '../typesetter/Compare';
+import { HtmlBlock } from '../typesetter/HtmlBlock';
 import { DEFAULT_THEME } from '../../core/theme';
 import type { Theme } from '../../core/theme';
 import { DEFAULT_LAYOUT_STYLE, DEFAULT_IMAGE_STYLE } from '../../core/style';
@@ -134,6 +135,8 @@ const PreviewInner: React.FC<PreviewProps> = ({
         return <TocCard key={comp.id} title={comp.metadata?.title} items={comp.metadata?.items || []} theme={theme} layoutStyle={layoutStyle} componentStyle={componentStyle} />;
       case 'author_card':
         return <AuthorCard key={comp.id} name={comp.metadata?.name} avatar={comp.metadata?.avatar} content={comp.content} cta={comp.metadata?.cta} theme={theme} layoutStyle={layoutStyle} componentStyle={componentStyle} />;
+      case 'html':
+        return <HtmlBlock key={comp.id} content={comp.content} />;
       case 'footnotes':
         return <Footnotes key={comp.id} items={comp.content} theme={theme} layoutStyle={layoutStyle} />;
       default:

@@ -295,6 +295,115 @@ function renderInlineLines(content: string, env: ParserEnv): string {
     .join('<br/>');
 }
 
+/* ---------------- 列表、引用里的嵌套块 ----------------
+ * 公众号里原生 ul/ol 会被编辑器改写，所以列表一律拍成一行一个 <p>（见 List.tsx），
+ * 但层级、起始编号、同一项里的多段文字不能丢；引用里的代码、列表、嵌套引用同理不能丢。
+ */
+
+/** 列表里的一行：一个列表项（多段文字用 <br/> 连在一起），按出现顺序拍平，层级记在 depth 上 */
+export interface ListLine {
+  html: string;
+  /** 0 = 顶层 */
+  depth: number;
+  ordered: boolean;
+  /** 有序列表的实际编号（尊重 `3.` 这样的起始号）；无序列表也按位置记一个 */
+  index: number;
+}
+
+// 嵌在列表项、引用里的代码：用 display:block 的 span 而不是 section，放进 <p> 里也是合法结构
+const NESTED_CODE_STYLE = "display: block; margin: 6px 0; padding: 8px 12px; background: rgba(127,127,127,0.10); border-radius: 4px; font-family: Menlo, Consolas, 'Courier New', monospace; font-size: 12px; line-height: 1.6; font-style: normal; font-weight: normal; letter-spacing: 0; text-align: left; word-break: break-all;";
+const NESTED_QUOTE_STYLE = 'display: block; margin: 6px 0; padding-left: 12px; border-left: 3px solid rgba(127,127,127,0.35);';
+
+const nestedCodeHtml = (code: string) => `<span style="${NESTED_CODE_STYLE}">${renderCodeLines(code)}</span>`;
+
+const isListOpen = (token: Token) => token.type === 'bullet_list_open' || token.type === 'ordered_list_open';
+
+/**
+ * 从 tokens[start]（bullet_list_open / ordered_list_open）开始收集整棵列表，
+ * 把每一项按顺序推进 out；返回列表结束后的下一个下标。
+ */
+function collectList(tokens: Token[], start: number, env: ParserEnv, depth: number, out: ListLine[]): number {
+  const open = tokens[start];
+  const ordered = open.type === 'ordered_list_open';
+  const closeType = ordered ? 'ordered_list_close' : 'bullet_list_close';
+  const startAttr = open.attrGet('start');
+  const first = startAttr === null || startAttr === '' || Number.isNaN(Number(startAttr)) ? 1 : Number(startAttr);
+  let count = 0;
+  let i = start + 1;
+  while (i < tokens.length && !(tokens[i].type === closeType && tokens[i].level === open.level)) {
+    if (tokens[i].type !== 'list_item_open') { i++; continue; }
+    const itemLevel = tokens[i].level;
+    const line: ListLine = { html: '', depth, ordered, index: first + count++ };
+    out.push(line);
+    const parts: string[] = [];
+    i++;
+    while (i < tokens.length && !(tokens[i].type === 'list_item_close' && tokens[i].level === itemLevel)) {
+      const token = tokens[i];
+      if (isListOpen(token)) {
+        i = collectList(tokens, i, env, depth + 1, out);
+        continue;
+      }
+      if (token.type === 'inline') parts.push(md.renderInline(token.content, env));
+      else if (token.type === 'fence' || token.type === 'code_block') parts.push(nestedCodeHtml(token.content));
+      else if (token.type === 'html_block') {
+        const html = sanitizeArticleHtml(token.content).trim();
+        if (html) parts.push(html);
+      }
+      i++;
+    }
+    line.html = parts.join('<br/>');
+    i++; // list_item_close
+  }
+  return i + 1; // 跳过 list_close
+}
+
+/** 引用里一行列表的前缀：缩进 + 编号或圆点 */
+function quoteListLine(line: ListLine, env: ParserEnv): string {
+  const primary = env.theme?.primary || '#059669';
+  const indent = '&nbsp;'.repeat(line.depth * 4);
+  const marker = line.ordered ? `${line.index}.` : (line.depth > 0 ? '◦' : '•');
+  return `${indent}<span style="color: ${primary}; font-weight: bold; margin-right: 6px;">${marker}</span>${line.html}`;
+}
+
+/**
+ * 从 tokens[start]（blockquote_open）开始收集引用内容，返回 HTML 和引用结束后的下一个下标。
+ * 普通文字之间用 <br/> 分行（和以前一样）；代码、嵌套引用是 display:block 的 span，前后不再补 <br/>。
+ */
+function collectBlockquote(tokens: Token[], start: number, env: ParserEnv): { html: string; next: number } {
+  const openLevel = tokens[start].level;
+  const parts: Array<{ html: string; block: boolean }> = [];
+  let i = start + 1;
+  while (i < tokens.length && !(tokens[i].type === 'blockquote_close' && tokens[i].level === openLevel)) {
+    const token = tokens[i];
+    if (token.type === 'blockquote_open') {
+      const nested = collectBlockquote(tokens, i, env);
+      if (nested.html) parts.push({ html: `<span style="${NESTED_QUOTE_STYLE}">${nested.html}</span>`, block: true });
+      i = nested.next;
+      continue;
+    }
+    if (isListOpen(token)) {
+      const lines: ListLine[] = [];
+      i = collectList(tokens, i, env, 0, lines);
+      lines.forEach((line) => parts.push({ html: quoteListLine(line, env), block: false }));
+      continue;
+    }
+    if (token.type === 'inline') parts.push({ html: md.renderInline(token.content, env), block: false });
+    else if (token.type === 'fence' || token.type === 'code_block') parts.push({ html: nestedCodeHtml(token.content), block: true });
+    else if (token.type === 'html_block') {
+      const html = sanitizeArticleHtml(token.content).trim();
+      if (html) parts.push({ html: `<span style="display: block;">${html}</span>`, block: true });
+    }
+    i++;
+  }
+  let html = '';
+  parts.forEach((part, index) => {
+    const previous = parts[index - 1];
+    if (previous && !previous.block && !part.block) html += '<br/>';
+    html += part.html;
+  });
+  return { html: html.trim(), next: i + 1 };
+}
+
 function extractMarkdownImages(content: string, env: ParserEnv) {
   const images: Array<{ src: string; alt: string }> = [];
 
@@ -600,6 +709,17 @@ export const parseMarkdownToJSON = (
         i++;
         continue;
       }
+      // 不是自定义组件的原生 HTML：过滤后原样输出，不能静默丢掉（注释、全被过滤掉的空壳才跳过）
+      const html = sanitizeArticleHtml(token.content).trim();
+      if (html) {
+        emit({
+          id: '',
+          type: 'html',
+          content: html,
+        });
+      }
+      i++;
+      continue;
     }
 
     if (token.type === 'hr') {
@@ -662,46 +782,26 @@ export const parseMarkdownToJSON = (
     }
 
     if (token.type === 'blockquote_open') {
-      // Find the closing blockquote
-      let blockquoteContent = '';
-      i++;
-      while (i < tokens.length && tokens[i].type !== 'blockquote_close') {
-         if (tokens[i].type === 'inline') {
-             blockquoteContent += md.renderInline(tokens[i].content, env) + '<br/>';
-         }
-         i++;
-      }
-      // Remove trailing <br/>
-      if (blockquoteContent.endsWith('<br/>')) {
-        blockquoteContent = blockquoteContent.slice(0, -5);
-      }
+      const quote = collectBlockquote(tokens, i, env);
       emit({
         id: '',
         type: 'quote',
-        content: blockquoteContent.trim(),
+        content: quote.html,
       });
-      i++;
+      i = quote.next;
       continue;
     }
 
-    if (token.type === 'bullet_list_open' || token.type === 'ordered_list_open') {
-      const isOrdered = token.type === 'ordered_list_open';
-      const listItems: string[] = [];
-      i++;
-      while (i < tokens.length && !tokens[i].type.endsWith('list_close')) {
-         if (tokens[i].type === 'inline') {
-             listItems.push(md.renderInline(tokens[i].content, env));
-         }
-         i++;
-      }
-      // Combine into a JSON structure for lists
+    if (isListOpen(token)) {
+      const lines: ListLine[] = [];
+      const next = collectList(tokens, i, env, 0, lines);
       emit({
         id: '',
         type: 'list',
-        content: JSON.stringify(listItems),
-        metadata: { ordered: isOrdered },
+        content: JSON.stringify(lines),
+        metadata: { ordered: token.type === 'ordered_list_open' },
       });
-      i++;
+      i = next;
       continue;
     }
 

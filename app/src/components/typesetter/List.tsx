@@ -4,27 +4,38 @@ import type { Theme } from '../../core/theme';
 import { DEFAULT_LAYOUT_STYLE } from '../../core/style';
 import { SWISS } from './swissTone';
 import type { LayoutStyle } from '../../core/style';
+import type { ListLine } from '../../core/parser';
 
 interface ListProps {
-  items: string[];
+  /** 解析器给的是 ListLine[]；旧的 string[]（单层、从 1 编号）也照样认 */
+  items: Array<string | ListLine>;
   ordered?: boolean;
   theme?: Theme;
   layoutStyle?: LayoutStyle;
 }
 
-export const ListComponent: React.FC<ListProps> = ({ items, ordered = false, theme = DEFAULT_THEME, layoutStyle = DEFAULT_LAYOUT_STYLE }) => {
+/** 每深一层往右缩进的距离 */
+const INDENT_PX = 20;
+
+const normalizeLines = (items: Array<string | ListLine>, ordered: boolean): ListLine[] => items.map((item, index) => (
+  typeof item === 'string' ? { html: item, depth: 0, ordered, index: index + 1 } : item
+));
+
+export const ListComponent: React.FC<ListProps> = ({ items: rawItems, ordered = false, theme = DEFAULT_THEME, layoutStyle = DEFAULT_LAYOUT_STYLE }) => {
+  const items = normalizeLines(rawItems, ordered);
+  const indent = (line: ListLine, base = 0) => `${base + line.depth * INDENT_PX}px`;
   if (layoutStyle.id === 'swiss') {
     // 有序列表用等宽两位编号，无序列表用小方块
     return (
       <section style={{ marginBottom: 'var(--paragraph-spacing)' }}>
-        {items.map((item, index) => (
-          <p key={index} style={{ margin: '0 0 8px 0', paddingLeft: '26px', textIndent: '-26px', color: SWISS.ink, fontSize: 'var(--body-font-size)', lineHeight: 'var(--body-line-height)', textAlign: 'justify' }}>
-            {ordered ? (
-              <span style={{ display: 'inline-block', width: '26px', textIndent: 0, fontFamily: SWISS.mono, fontSize: '12px', fontWeight: 700, color: theme.primary }}>{String(index + 1).padStart(2, '0')}</span>
+        {items.map((line, index) => (
+          <p key={index} style={{ margin: '0 0 8px 0', paddingLeft: indent(line, 26), textIndent: '-26px', color: SWISS.ink, fontSize: 'var(--body-font-size)', lineHeight: 'var(--body-line-height)', textAlign: 'justify' }}>
+            {line.ordered ? (
+              <span style={{ display: 'inline-block', width: '26px', textIndent: 0, fontFamily: SWISS.mono, fontSize: '12px', fontWeight: 700, color: theme.primary }}>{String(line.index).padStart(2, '0')}</span>
             ) : (
-              <span style={{ display: 'inline-block', width: '26px', textIndent: 0 }}><span style={{ display: 'inline-block', width: '6px', height: '6px', background: SWISS.ink, verticalAlign: 'middle' }}>&#8203;</span></span>
+              <span style={{ display: 'inline-block', width: '26px', textIndent: 0 }}><span style={{ display: 'inline-block', width: '6px', height: '6px', boxSizing: 'border-box', background: line.depth > 0 ? 'transparent' : SWISS.ink, border: line.depth > 0 ? `1px solid ${SWISS.ink}` : 'none', verticalAlign: 'middle' }}>&#8203;</span></span>
             )}
-            <span dangerouslySetInnerHTML={{ __html: item }} />
+            <span dangerouslySetInnerHTML={{ __html: line.html }} />
           </p>
         ))}
       </section>
@@ -34,12 +45,12 @@ export const ListComponent: React.FC<ListProps> = ({ items, ordered = false, the
   if (layoutStyle.id === 'magazine') {
     return (
       <section style={{ marginBottom: 'var(--paragraph-spacing)', paddingLeft: '8px', fontFamily: 'var(--body-font-family)' }}>
-        {items.map((item, index) => (
-          <p key={index} style={{ margin: '0 0 8px 0', color: '#374151', fontSize: 'var(--body-font-size)', lineHeight: 'var(--body-line-height)', textAlign: 'justify' }}>
-            <span style={{ color: theme.primary, marginRight: '8px', fontWeight: ordered ? 'normal' : 'bold' }}>
-              {ordered ? `${index + 1}.` : '—'}
+        {items.map((line, index) => (
+          <p key={index} style={{ margin: '0 0 8px 0', paddingLeft: indent(line), color: '#374151', fontSize: 'var(--body-font-size)', lineHeight: 'var(--body-line-height)', textAlign: 'justify' }}>
+            <span style={{ color: theme.primary, marginRight: '8px', fontWeight: line.ordered ? 'normal' : 'bold' }}>
+              {line.ordered ? `${line.index}.` : (line.depth > 0 ? '·' : '—')}
             </span>
-            <span dangerouslySetInnerHTML={{ __html: item }} />
+            <span dangerouslySetInnerHTML={{ __html: line.html }} />
           </p>
         ))}
       </section>
@@ -49,12 +60,12 @@ export const ListComponent: React.FC<ListProps> = ({ items, ordered = false, the
   if (layoutStyle.id === 'dark') {
     return (
       <section style={{ marginBottom: 'var(--paragraph-spacing)', paddingLeft: '8px' }}>
-        {items.map((item, index) => (
-          <p key={index} style={{ margin: '0 0 8px 0', color: '#CBD5E1', fontSize: 'var(--body-font-size)', lineHeight: 'var(--body-line-height)', textAlign: 'justify' }}>
+        {items.map((line, index) => (
+          <p key={index} style={{ margin: '0 0 8px 0', paddingLeft: indent(line), color: '#CBD5E1', fontSize: 'var(--body-font-size)', lineHeight: 'var(--body-line-height)', textAlign: 'justify' }}>
             <span style={{ color: theme.secondary, marginRight: '8px', fontWeight: 'bold' }}>
-              {ordered ? `${index + 1}.` : '•'}
+              {line.ordered ? `${line.index}.` : (line.depth > 0 ? '◦' : '•')}
             </span>
-            <span dangerouslySetInnerHTML={{ __html: item }} />
+            <span dangerouslySetInnerHTML={{ __html: line.html }} />
           </p>
         ))}
       </section>
@@ -76,15 +87,15 @@ export const ListComponent: React.FC<ListProps> = ({ items, ordered = false, the
 
   return (
     <section style={{ marginBottom: 'var(--paragraph-spacing)', paddingLeft: layoutStyle.id === 'tech' ? '0' : '8px', fontFamily: 'var(--body-font-family)' }}>
-      {items.map((item, index) => (
-        <p key={index} style={{ margin: '0 0 8px 0', color: '#4B5563', fontSize: 'var(--body-font-size)', lineHeight: 'var(--body-line-height)', textAlign: 'justify' }}>
+      {items.map((line, index) => (
+        <p key={index} style={{ margin: '0 0 8px 0', paddingLeft: indent(line), color: '#4B5563', fontSize: 'var(--body-font-size)', lineHeight: 'var(--body-line-height)', textAlign: 'justify' }}>
           <span style={{ 
             color: theme.primary, 
             marginRight: '8px', 
             fontWeight: 'bold',
             fontFamily: layoutStyle.id === 'tech' ? 'monospace' : 'inherit'
-          }}>{ordered ? `${index + 1}.` : bullet}</span>
-          <span dangerouslySetInnerHTML={{ __html: item }} />
+          }}>{line.ordered ? `${line.index}.` : (line.depth > 0 ? '◦' : bullet)}</span>
+          <span dangerouslySetInnerHTML={{ __html: line.html }} />
         </p>
       ))}
     </section>

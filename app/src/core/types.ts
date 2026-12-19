@@ -21,7 +21,8 @@ export type ComponentType =
   | 'table'
   | 'footnotes'
   | 'bar_chart'
-  | 'compare';
+  | 'compare'
+  | 'html';
 
 export interface BlockComponent {
   /** 稳定 id（同时是 React key），见 core/blockIdentity.ts */
