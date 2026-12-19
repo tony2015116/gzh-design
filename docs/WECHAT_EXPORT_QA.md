@@ -1,34 +1,45 @@
 # 公众号复制导出检查
 
-检查日期：2026-11-14。
+最后更新：2026-12-19。
 
-## 本轮修改
+这份文档记录「复制到公众号」这条链路现在怎么验证、验证到了哪一步、还差什么。
 
-- Markdown 引用链接保留目标地址；复制时把相对图片与链接地址转为绝对地址。
-- 预格式 HTML 保留空行与缩进，富文本剪贴板路径不再删除换行。
-- 统一网站与 Skill 源码中的复制流程：选区复制、富文本剪贴板、纯文本降级。纯文本降级和完全失败分别提示，不再把 HTML 源码作为正文复制并声称富文本成功。
-- 本机、临时图片地址及预览中已加载失败的图片在复制后提醒核对。仍在加载的图片不会提前判定失败；提醒不代表链接已被上传或修复。
+## 导出链路
 
-## 已验证
+1. `app/src/core/parser.ts`：Markdown → 组件块。列表、引用递归解析（嵌套列表、引用里的代码和列表都保留）；不是组件的原生 HTML 经 `core/safeHtml.ts` 过滤后输出。
+2. `app/src/components/typesetter/*`：每个块按版式渲染成内联样式的 HTML，列表用 `<p>` 模拟，不用 `ul/ol`。
+3. `app/src/core/wechatExport.ts`：复制前的 DOM 预处理（滑动卡、长图卡改写，相对地址转绝对地址），外包一层带底色和字体的 `section`。
+4. `app/src/core/wechatCompat.ts`：兼容规整（`div→section`、去掉 class/id、展开 CSS 变量、文字包 `span leaf`、带底色的 `strong` 把盒样式挪到外层）和合规校验。
+5. 剪贴板：优先选区复制，失败退回 `ClipboardItem` 富文本，再退回纯文本。每一种结果都有对应提示。
 
-- `cd server; npm test`：27项测试通过，包含预格式空白与链接目标回归。
-- `cd app; npm run build:server`：通过，保留既有主包超过500kB提示。
-- `wechatExport.ts`、`wechatCompat.ts`、`copyClient.ts` 定向ESLint通过。排版页原有lint问题未包含在这项结论中。
-- `node server/test/wechat-copy-browser.mjs`：隔离SQLite与Chrome验证标题、强调、引用、列表、表格、代码、图片地址、链接目标、纯文本降级、剪贴板拒绝及失败图片提醒。剪贴板API使用测试替身，只捕获应用自己的内容，未改写操作系统剪贴板。
-- 真实文章《我又花了上亿Token攒了一个设计skill，开源了。》导出文字与18张图片链接、顺序保留。677px与375px实际渲染截图已查看，手机无横向溢出，无页面运行异常。
+网站和 Skill 共用 2–4 步（Skill 的 `scripts/renderer.bundle.mjs`、`scripts/copy-client.js` 由 `npm run build:skill` 从网站源码生成）。
 
-## 尚未通过的部分
+## 自动验证
 
-- 真实文章的18张飞书图片在独立浏览器中全部加载失败。来源是原稿里的链接；本轮未改写原文、替换图片或上传图床。图片显示验收仍待完成。
-- 尚未在真实微信公众号后台粘贴，不能据此承诺平台清洗后的样式、外链可点击性或图片转存效果。
-- 此次仅修改网站与共享源码，未重打包或发布Skill、未部署服务器、未推送GitHub。
+在 `app/` 目录下：
 
-## 产物
+| 命令 | 内容 |
+|---|---|
+| `npm test` | 全部单元测试，包括下面两组 |
+| `tests/export-snapshot.test.ts` | **导出快照**：8 个版式各把 `tests/fixtures/export-sample.md`（覆盖全部元素和组件）渲染成复制用的 HTML，和 `tests/__snapshots__/export-<版式>.html` 逐字比对；同时要求没有兼容 ERROR、关键文字一个都不少 |
+| `tests/nested-blocks.test.ts`、`tests/p1-export.test.ts` | 嵌套列表与引用、原生 HTML、属性里带 `>`、校验规则、代码空格、表格对齐、图注、富文本粘贴等回归用例 |
+| `npx tsc -b` | 类型检查 |
+| `npm run build:skill` 后 `node ../skills/luobo-gzh-design/scripts/typeset.mjs --input ../skills/luobo-gzh-design/examples/demo.md --out /tmp/demo.html` | Skill 端渲染与兼容校验，退出码 2 表示有 ERROR |
 
-- `output/wechat-copy/article.html`：真实文章导出的本地HTML。
-- `output/wechat-copy/article-desktop-top.png`、`article-mobile-top.png`：原尺寸首屏截图。
-- `output/wechat-copy/article-desktop.png`、`article-mobile.png`：全文截图，含本次实际加载失败的图片状态。
-- `output/wechat-copy/clipboard.html`、`clipboard.txt`：合成测试文章捕获的富文本与纯文本。
-- `output/wechat-copy/report.json`：机器可读检查报告。
+**改了样式之后**：快照测试会失败并指出是哪个版式。确认是有意的改动后，运行 `UPDATE_SNAPSHOTS=1 npm test` 重新生成，在 diff 里逐处核对再提交。
 
-测试只写入临时数据库，未调用收费RedFox或模型接口。测试浏览器和临时服务已关闭，保留原有5173开发服务。
+## 校验规则
+
+`validateWechatHtml` 的 ERROR 表示粘贴后大概率出问题：`<style>`/`<script>`/`<link>`、`div`、class/id、CSS 变量、`position` 定位、`@` 规则、`display:grid`、没包 `span leaf` 的文字、`svg`/`iframe`/音视频/表单类标签。
+
+WARNING 只提醒：渐变底色、`float`、`white-space:pre`、中文后的半角标点、`li` 上的 flex、flex `gap`、阴影、`transform`。其中渐变、阴影、`transform`、`float` 是内置样式按设计会用到的（`BY_DESIGN_WARNINGS`），复制时不提示用户；其余 warning 多半来自用户自己的内容，复制成功的提示里会带上。
+
+## 还没有验证的
+
+自动验证只保证「我们生成的 HTML 符合已知规则、和上一版一致」，**不能代替真机粘贴**。下面这些还需要人工过一遍，做完把日期和结论补在这里：
+
+- [ ] 公众号 PC 编辑器粘贴：8 个版式各粘一次 `export-sample.md`，看标题、列表缩进、引用、代码块（是否能左右滑动、长行是否超出边框）、表格（列多时能否左右滑动）、图注、卡片
+- [ ] 手机预览（iOS、Android 各一）：同上，重点看 flex 图组、滑动卡、阴影
+- [ ] 微信深色模式：古典引用角标、加粗强调的渐变底是否看得清
+- [ ] 外链：开了「外链转脚注」和没开两种情况
+- [ ] 桌面版（Windows WebView2、macOS WKWebView）：复制提示、从网页粘贴富文本转 Markdown、预览出错时的兜底提示

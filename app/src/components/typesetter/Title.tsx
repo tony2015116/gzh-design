@@ -47,7 +47,7 @@ export const Title: React.FC<TitleProps> = ({ content, num, sub, theme = DEFAULT
     case 'classic':
       return (
         <section style={{ marginBottom: '16px', textAlign: 'center', fontFamily: '"Songti SC", "SimSun", STSong, serif' }}>
-          <span style={{ display: 'block', fontSize: '22px', color: '#111827', fontWeight: 'var(--heading-font-weight, 700)', letterSpacing: '2px', position: 'relative' }}>
+          <span style={{ display: 'block', fontSize: '22px', color: '#111827', fontWeight: 'var(--heading-font-weight, 700)', letterSpacing: '2px' }}>
             <span dangerouslySetInnerHTML={{ __html: content }} />
           </span>
           {sub && <span style={{ display: 'inline-block', fontSize: '13px', color: '#FFF', background: theme.primary, padding: '2px 8px', marginTop: '12px', letterSpacing: '2px' }} dangerouslySetInnerHTML={{ __html: sub }} />}

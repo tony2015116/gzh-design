@@ -24,6 +24,12 @@ const normalizeLines = (items: Array<string | ListLine>, ordered: boolean): List
 export const ListComponent: React.FC<ListProps> = ({ items: rawItems, ordered = false, theme = DEFAULT_THEME, layoutStyle = DEFAULT_LAYOUT_STYLE }) => {
   const items = normalizeLines(rawItems, ordered);
   const indent = (line: ListLine, base = 0) => `${base + line.depth * INDENT_PX}px`;
+  // 悬挂缩进：符号放进定宽的格子，折行后的第二行和首行文字对齐，不会顶到符号下面。
+  // 有序列表的格子按本列表最大编号的位数算，9 和 10 两项的文字也能对齐。宽度用 px（公众号会去掉 calc）
+  const maxIndex = Math.max(1, ...items.filter((line) => line.ordered).map((line) => line.index));
+  const markerWidth = (line: ListLine) => (line.ordered ? String(maxIndex).length * 9 + 14 : 22);
+  const hang = (line: ListLine): React.CSSProperties => ({ paddingLeft: indent(line, markerWidth(line)), textIndent: `-${markerWidth(line)}px` });
+  const markerBox = (line: ListLine): React.CSSProperties => ({ display: 'inline-block', width: `${markerWidth(line)}px`, textIndent: 0 });
   if (layoutStyle.id === 'swiss') {
     // 有序列表用等宽两位编号，无序列表用小方块
     return (
@@ -46,8 +52,8 @@ export const ListComponent: React.FC<ListProps> = ({ items: rawItems, ordered = 
     return (
       <section style={{ marginBottom: 'var(--paragraph-spacing)', paddingLeft: '8px', fontFamily: 'var(--body-font-family)' }}>
         {items.map((line, index) => (
-          <p key={index} style={{ margin: '0 0 8px 0', paddingLeft: indent(line), color: '#374151', fontSize: 'var(--body-font-size)', lineHeight: 'var(--body-line-height)', textAlign: 'justify' }}>
-            <span style={{ color: theme.primary, marginRight: '8px', fontWeight: line.ordered ? 'normal' : 'bold' }}>
+          <p key={index} style={{ margin: '0 0 8px 0', ...hang(line), color: '#374151', fontSize: 'var(--body-font-size)', lineHeight: 'var(--body-line-height)', textAlign: 'justify' }}>
+            <span style={{ ...markerBox(line), color: theme.primary, fontWeight: line.ordered ? 'normal' : 'bold' }}>
               {line.ordered ? `${line.index}.` : (line.depth > 0 ? '·' : '—')}
             </span>
             <span dangerouslySetInnerHTML={{ __html: line.html }} />
@@ -61,8 +67,8 @@ export const ListComponent: React.FC<ListProps> = ({ items: rawItems, ordered = 
     return (
       <section style={{ marginBottom: 'var(--paragraph-spacing)', paddingLeft: '8px' }}>
         {items.map((line, index) => (
-          <p key={index} style={{ margin: '0 0 8px 0', paddingLeft: indent(line), color: '#CBD5E1', fontSize: 'var(--body-font-size)', lineHeight: 'var(--body-line-height)', textAlign: 'justify' }}>
-            <span style={{ color: theme.secondary, marginRight: '8px', fontWeight: 'bold' }}>
+          <p key={index} style={{ margin: '0 0 8px 0', ...hang(line), color: '#CBD5E1', fontSize: 'var(--body-font-size)', lineHeight: 'var(--body-line-height)', textAlign: 'justify' }}>
+            <span style={{ ...markerBox(line), color: theme.secondary, fontWeight: 'bold' }}>
               {line.ordered ? `${line.index}.` : (line.depth > 0 ? '◦' : '•')}
             </span>
             <span dangerouslySetInnerHTML={{ __html: line.html }} />
@@ -88,10 +94,10 @@ export const ListComponent: React.FC<ListProps> = ({ items: rawItems, ordered = 
   return (
     <section style={{ marginBottom: 'var(--paragraph-spacing)', paddingLeft: layoutStyle.id === 'tech' ? '0' : '8px', fontFamily: 'var(--body-font-family)' }}>
       {items.map((line, index) => (
-        <p key={index} style={{ margin: '0 0 8px 0', paddingLeft: indent(line), color: '#4B5563', fontSize: 'var(--body-font-size)', lineHeight: 'var(--body-line-height)', textAlign: 'justify' }}>
+        <p key={index} style={{ margin: '0 0 8px 0', ...hang(line), color: '#4B5563', fontSize: 'var(--body-font-size)', lineHeight: 'var(--body-line-height)', textAlign: 'justify' }}>
           <span style={{ 
+            ...markerBox(line),
             color: theme.primary, 
-            marginRight: '8px', 
             fontWeight: 'bold',
             fontFamily: layoutStyle.id === 'tech' ? 'monospace' : 'inherit'
           }}>{line.ordered ? `${line.index}.` : (line.depth > 0 ? '◦' : bullet)}</span>
