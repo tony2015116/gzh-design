@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { CircleHelp, Command, History, Maximize2, Minimize2, PanelLeftClose, PenTool, PanelLeftOpen, Settings } from 'lucide-react';
+import { BookOpen, CircleHelp, History, Maximize2, Minimize2, PanelLeftClose, PenTool, PanelLeftOpen, Search, Settings } from 'lucide-react';
 import './workbench.css';
 import { shortcutHint } from '../../features/commands/shortcuts';
+import { HeaderMenu } from '../ui/HeaderMenu';
 
 interface WorkbenchShellProps {
   children: ReactNode;
@@ -100,8 +101,18 @@ export function WorkbenchShell({ children, actions, title, onHistory, draftState
           <span className="wb-appbar-divider" aria-hidden="true" />
           {onHistory && <button className="wb-icon-button" onClick={onHistory} aria-label="历史版本" title={`历史版本（${shortcutHint('history')}）`}><History size={16} /></button>}
           <button className="wb-icon-button" onClick={() => void (focusMode ? leaveFocus() : enterFocus())} disabled={focusBusy} aria-label={focusMode ? '退出专注全屏' : '进入专注全屏'} aria-pressed={focusMode} title={focusMode ? '退出专注全屏（Esc）' : '专注全屏'}>{focusMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
-          {onCommand && <button className="wb-icon-button" onClick={onCommand} aria-label="命令面板" title={`命令面板：搜索全部功能（${shortcutHint('palette')}）`}><Command size={16} /></button>}
-          <button className="wb-icon-button" onClick={onHelp} aria-label="语法与帮助" title={`语法与帮助（${shortcutHint('cheatsheet')}）`}><CircleHelp size={16} /></button>
+          {/* 「搜索全部功能」和「语法与帮助」合成一个问号菜单，顶栏右侧只留三个图标 */}
+          <HeaderMenu
+            label=""
+            icon={<CircleHelp size={16} />}
+            ariaLabel="帮助与搜索功能"
+            buttonClassName="wb-icon-button wb-help-button"
+            menuClassName="w-56"
+            items={[
+              ...(onCommand ? [{ key: 'palette', label: '搜索全部功能', shortcut: shortcutHint('palette'), icon: <Search />, onSelect: onCommand }] : []),
+              { key: 'cheatsheet', label: '语法与帮助', shortcut: shortcutHint('cheatsheet'), icon: <BookOpen />, onSelect: onHelp },
+            ]}
+          />
           <button className="wb-icon-button" onClick={onSettings} aria-label="工作台设置" title={`工作台设置（${shortcutHint('settings')}）`}><Settings size={16} /></button>
         </div>
       </header>

@@ -4,11 +4,17 @@ import { splitToastMessage } from './toastMessage';
 
 export type ToastTone = 'success' | 'error' | 'info';
 
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 export interface ToastItem {
   id: string;
   tone: ToastTone;
   title: string;
   message?: string;
+  action?: ToastAction;
 }
 
 interface ToastStackProps {
@@ -49,6 +55,11 @@ export function ToastStack({ items, onDismiss, position = 'top' }: ToastStackPro
               <div className="ui-toast-title">{item.title}</div>
               {item.message && <ToastMessage text={item.message} />}
             </div>
+            {item.action && (
+              <button type="button" className="ui-toast-action" onClick={() => { onDismiss(item.id); item.action?.run(); }}>
+                {item.action.label}
+              </button>
+            )}
             <button type="button" onClick={() => onDismiss(item.id)} className="ui-toast-close" title="关闭通知" aria-label="关闭通知">
               <X className="h-3.5 w-3.5" />
             </button>

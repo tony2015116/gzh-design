@@ -303,7 +303,7 @@ export function LibrarySidebar(props: Props) {
         : menuItem('download', <Download size={15} />, '下载 .md 文件', () => props.onDownload(article)),
       <div key="d1" className="lib-menu-divider" />,
       confirmDelete
-        ? menuItem('delete', <Trash2 size={15} />, props.workspace ? '确认删除？文件会放进回收站' : '确认删除？连同历史版本，不能恢复', () => props.onDelete(article.id), { danger: true })
+        ? menuItem('delete', <Trash2 size={15} />, props.workspace ? '确认删除？文件会放进回收站' : '确认删除？删除后 6 秒内可以撤销', () => props.onDelete(article.id), { danger: true })
         : menuItem('delete', <Trash2 size={15} />, '删除', () => setConfirmDelete(true), { danger: true, keepOpen: true }),
     ];
   };

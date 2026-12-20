@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ListChecks, RotateCcw, Wand2, X } from 'lucide-react';
+import { ListChecks, RotateCcw, Undo2, Wand2, X } from 'lucide-react';
 
 import {
   DEFAULT_FORMAT_PREFERENCES,
@@ -65,6 +65,8 @@ export function FormatPreferenceModal({
 }: FormatPreferenceModalProps) {
   const isDefault = isDefaultFormatPreferences(value) && !customNote.trim();
   const [parseFeedback, setParseFeedback] = useState('');
+  /** 恢复默认前的设置：恢复后按钮变成「撤销」，点一下改回去 */
+  const [beforeReset, setBeforeReset] = useState<{ value: FormatPreferences; note: string } | null>(null);
 
   const handleOrganize = () => {
     const { preferences, rest } = parseFormatRequest(customNote);
@@ -175,8 +177,18 @@ export function FormatPreferenceModal({
         </div>
 
         <div className="flex items-center justify-between border-t border-slate-200/80 bg-slate-50/80 px-6 py-4">
+          {beforeReset && isDefault ? (
+            <button
+              onClick={() => { onChange(beforeReset.value); onCustomNoteChange(beforeReset.note); setBeforeReset(null); }}
+              className="inline-flex items-center gap-1.5 text-[13px] text-slate-500 transition-colors hover:text-slate-800"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+              已恢复默认 · 撤销
+            </button>
+          ) : (
           <button
             onClick={() => {
+              setBeforeReset({ value, note: customNote });
               onChange(DEFAULT_FORMAT_PREFERENCES);
               onCustomNoteChange('');
               setParseFeedback('');
@@ -187,6 +199,7 @@ export function FormatPreferenceModal({
             <RotateCcw className="h-3.5 w-3.5" />
             恢复默认
           </button>
+          )}
           <div className="flex items-center gap-3">
             <button
               onClick={onClose}

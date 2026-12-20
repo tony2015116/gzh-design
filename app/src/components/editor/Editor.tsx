@@ -93,7 +93,7 @@ const theme = EditorView.theme({
   '.cm-content': { padding: '22px 24px 22px 8px', caretColor: 'var(--wb-text)' },
   '.cm-gutters': { backgroundColor: 'var(--wb-surface)', border: 'none', color: '#b5c4ba', fontSize: '11px' },
   '.cm-lineNumbers .cm-gutterElement': { padding: '0 6px 0 14px', minWidth: '34px' },
-  '.cm-activeLine': { backgroundColor: 'rgba(16, 120, 92, 0.045)' },
+  '.cm-activeLine': { backgroundColor: 'rgba(29, 51, 40, 0.025)' },
   '.cm-selectionBackground, &.cm-focused .cm-selectionBackground, ::selection': { backgroundColor: 'rgba(16, 120, 92, 0.18) !important' },
   '.cm-placeholder': { color: '#9ca3af' },
   '.cm-searchMatch': { backgroundColor: 'rgba(250, 204, 21, 0.35)' },

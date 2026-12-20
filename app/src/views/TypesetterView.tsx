@@ -24,6 +24,8 @@ import {
   Sparkles,
   Wand2,
   ImagePlus,
+  PenLine,
+  Eye,
 } from 'lucide-react';
 
 import { buildAgentTypesetExtra, buildAgentTypesetPrompt, getAITypesetMarkdown } from '../ai/formatter';
@@ -128,6 +130,7 @@ import type { StudioValue } from '../features/studio/studioFields';
 import { SECTION_TITLES, type StudioSectionId } from '../core/elementStyle';
 import { DEFAULT_THEME, THEMES, getTheme } from '../core/theme';
 import { saveFile } from '../services/saveFile';
+import { confirmDialog } from '../components/ui/confirm';
 
 
 const FORMAT_PREFERENCES_STORAGE_KEY = 'ai_format_preferences';
@@ -421,10 +424,53 @@ function TypesetterView() {
       editorRef.current?.select(2, 5);
     }, 50);
   }, '新建文章失败');
+  /**
+   * 删除先「藏起来」6 秒，提示条上可以撤销；6 秒后才真正删。
+   * 删的是当前文章时先切到另一篇；只剩这一篇时没有别的可切，照旧立即删除。
+   * 6 秒内关掉应用，文章不会被删（宁可留着也不误删）。
+   */
+  const [hiddenArticleIds, setHiddenArticleIds] = useState<string[]>([]);
+  /** 窄屏时显示哪一栏 */
+  const [narrowPane, setNarrowPane] = useState<'edit' | 'preview'>('edit');
+  const deleteTimers = useRef(new Map<string, number>());
+  useEffect(() => () => { deleteTimers.current.forEach((timer) => window.clearTimeout(timer)); }, []);
+  const visibleArticles = useMemo(
+    () => (hiddenArticleIds.length ? library.articles.filter((article) => !hiddenArticleIds.includes(article.id)) : library.articles),
+    [library.articles, hiddenArticleIds],
+  );
   const deleteArticle = (id: string) => libraryAction(async () => {
-    const next = await library.remove(id);
-    if (next) showArticle(next);
-    pushToast('success', '文章已删除');
+    const title = library.articles.find((article) => article.id === id)?.title ?? '';
+    if (id === library.current?.id) {
+      const other = visibleArticles.find((article) => article.id !== id);
+      if (!other) {
+        const next = await library.remove(id);
+        if (next) showArticle(next);
+        pushToast('success', '文章已删除');
+        return;
+      }
+      const article = await library.switchTo(other.id);
+      if (article) showArticle(article);
+    }
+    const unhide = () => setHiddenArticleIds((current) => current.filter((item) => item !== id));
+    setHiddenArticleIds((current) => [...current, id]);
+    deleteTimers.current.set(id, window.setTimeout(() => {
+      deleteTimers.current.delete(id);
+      void libraryAction(async () => {
+        const next = await library.remove(id);
+        if (next) showArticle(next);
+      }, '删除失败').finally(unhide);
+    }, 6000));
+    pushToast('success', title ? `「${title}」已删除` : '文章已删除', undefined, {
+      duration: 6000,
+      action: {
+        label: '撤销',
+        run: () => {
+          window.clearTimeout(deleteTimers.current.get(id));
+          deleteTimers.current.delete(id);
+          unhide();
+        },
+      },
+    });
   }, '删除失败');
   const restoreVersion = (version: ArticleVersion) => {
     replaceMarkdownWithUndo(version.markdown, '恢复历史版本');
@@ -1096,7 +1142,7 @@ function TypesetterView() {
       {sidebarOpen && <div className="lib-backdrop" aria-hidden onClick={() => setSidebarOpenState(false)} />}
       {sidebarOpen && (
         <LibrarySidebar
-          articles={library.articles}
+          articles={visibleArticles}
           folders={folderState.folders}
           currentId={library.current?.id}
           error={library.error}
@@ -1141,9 +1187,14 @@ function TypesetterView() {
       )}
       <main
         ref={splitPane.containerRef}
-        className={`wb-editor-grid${splitPane.dragging ? ' is-resizing' : ''}`}
+        className={`wb-editor-grid${splitPane.dragging ? ' is-resizing' : ''} show-${narrowPane}`}
         style={{ gridTemplateColumns: `minmax(0, ${splitPane.split}fr) minmax(0, ${100 - splitPane.split}fr)` }}
       >
+        {/* 窄屏（≤ 900px）一次只放一栏，用这两个标签切换；宽屏时整条隐藏 */}
+        <div className="wb-narrow-tabs" role="tablist" aria-label="编辑或预览">
+          <button type="button" role="tab" aria-selected={narrowPane === 'edit'} onClick={() => setNarrowPane('edit')}><PenLine className="h-3.5 w-3.5" />编辑</button>
+          <button type="button" role="tab" aria-selected={narrowPane === 'preview'} onClick={() => setNarrowPane('preview')}><Eye className="h-3.5 w-3.5" />预览</button>
+        </div>
         <section className="wb-editor-pane" aria-label="正文编辑">
           <input
             ref={fileInputRef}
@@ -1297,8 +1348,8 @@ function TypesetterView() {
               <span className="wb-scheme-editing-actions">
                 <button type="button" onClick={handleResetEditingStyleScheme} disabled={!editingDirty}>恢复</button>
                 <button type="button" onClick={handleSaveEditingStyleScheme} disabled={!editingDirty} className="is-primary">保存</button>
-                <button type="button" onClick={() => {
-                  if (editingDirty && !window.confirm('还有修改没保存，确定结束编辑吗？没保存的修改仍然显示在预览里，但不会写进方案。')) return;
+                <button type="button" onClick={async () => {
+                  if (editingDirty && !(await confirmDialog({ title: '还有修改没保存，结束编辑吗？', message: '没保存的修改仍然显示在预览里，但不会写进方案。', confirmLabel: '结束编辑' }))) return;
                   setEditingSchemeId(null);
                 }}>完成编辑</button>
               </span>
