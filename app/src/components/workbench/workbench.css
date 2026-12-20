@@ -121,6 +121,9 @@
 .wb-split-button{display:flex;align-items:stretch}
 .wb-split-button>.wb-primary-button{border-top-right-radius:0;border-bottom-right-radius:0}
 .wb-split-button .wb-split-toggle{padding:0 8px;border-top-left-radius:0;border-bottom-left-radius:0;border-left:1px solid #ffffff40}
+/* 推草稿：描边次按钮，和箭头拼成一组 */
+.wb-push-split>.wb-button{border-top-right-radius:0;border-bottom-right-radius:0}
+.wb-push-split .wb-split-toggle{border-left:0}
 
 /* 手机预览外框（只是界面，不进复制内容） */
 .wb-preview-scroll.is-phone{overflow:hidden;display:flex;padding:20px 16px}
@@ -166,13 +169,11 @@
 
 /* 工具条里的分组名（主题 / 版式 / 预览），窄了就收起 */
 .wb-bar-label{flex:none;margin:0 6px 0 4px;font-size:var(--fs-sm);color:var(--wb-muted);white-space:nowrap}
-.wb-bar-label-end{margin-left:auto}
 .wb-style-bar .wb-bar-select{background:var(--wb-field);padding:0 4px 0 9px}
 .wb-style-bar .wb-bar-select:hover{background:var(--wb-hover)}
 .wb-bar-divider{flex:none}
 /* 注意：工具条和预览区上不能加 overflow:hidden 或 container-type，否则下拉面板会被裁掉或压在下面 */
 .wb-style-bar>.wb-bar-group{flex:1 1 auto;min-width:0}
-.wb-style-bar.is-narrow .wb-bar-label-end{display:none}
 .wb-style-bar.is-compact .wb-bar-label{display:none}
 
 /* 更窄时：方案 / 排版 / 组件只留图标（文字收成 0 号字，图标尺寸不受影响），再窄就折成两行 */
@@ -184,18 +185,16 @@
 .wb-bar-break{display:none}
 .wb-style-bar.is-wrap .wb-bar-break{display:block;flex-basis:100%;height:0}
 .wb-style-bar.is-wrap{justify-content:flex-start}
-.wb-style-bar.is-wrap>.wb-segmented{margin-left:auto}
-.wb-style-bar.is-wrap>.wb-segmented+.wb-segmented{margin-left:6px}
 
 /* 编辑区格式工具栏 */
-.md-toolbar{flex:none;display:flex;align-items:center;gap:2px;height:38px;padding:0 10px;border-bottom:1px solid var(--wb-line);background:var(--wb-surface);overflow-x:auto;scrollbar-width:none;position:relative;z-index:20}
+.md-toolbar{flex:none;display:flex;align-items:center;gap:2px;height:44px;padding:0 10px;border-bottom:1px solid var(--wb-line);background:var(--wb-surface);overflow-x:auto;scrollbar-width:none;position:relative;z-index:20}
 .md-toolbar::-webkit-scrollbar{display:none}
 .md-toolbar-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:28px;border:0;border-radius:7px;background:transparent;color:var(--wb-muted);cursor:pointer}
 .md-toolbar-btn:hover,.md-toolbar-btn[aria-expanded=true]{background:var(--wb-hover);color:var(--wb-ink)}
 .md-toolbar-btn:focus-visible{outline:2px solid var(--wb-green);outline-offset:1px}
-/* 开关类的图标按钮（行号）：打开时绿色 */
-.md-toolbar-btn-toggle[aria-pressed=true]{background:var(--wb-green-soft);color:var(--wb-green)}
-.md-toolbar-btn-toggle[aria-pressed=true]:hover{background:var(--wb-green-soft);color:var(--wb-green-hover)}
+/* 开关类的图标按钮（行号）：打开时灰底。绿色只留给主按钮和选中态 */
+.md-toolbar-btn-toggle[aria-pressed=true]{background:var(--sunken);color:var(--wb-text)}
+.md-toolbar-btn-toggle[aria-pressed=true]:hover{background:var(--sunken-strong);color:var(--wb-ink)}
 .md-toolbar-divider{flex:none;width:1px;height:16px;margin:0 6px;background:var(--wb-line)}
 .md-toolbar-menu-root{position:relative;flex:none}
 .md-toolbar-menu{position:fixed;margin-top:4px;min-width:190px;max-height:min(420px,70vh);overflow:auto;padding:5px;border:1px solid var(--wb-line);border-radius:10px;background:var(--wb-surface);box-shadow:0 14px 38px #1d33281f;z-index:60}
@@ -350,3 +349,40 @@
 .wb-phone.is-dark .wb-phone-account{color:#7d90a9}
 .wb-phone.is-dark .wb-phone-footer{border-top-color:#262626;color:#8c8c8c}
 .wb-phone.is-dark .wb-phone-home span{background:#e6e6e6}
+
+/* ---- 顶栏层级：只有「复制到公众号」是实心按钮，其余退成幽灵 / 描边 ---- */
+.wb-actions .wb-ai-button,
+.wb-actions>.relative>.wb-button{border-color:transparent;background:transparent}
+.wb-actions .wb-ai-button:hover,
+.wb-actions>.relative>.wb-button:hover,
+.wb-actions>.relative>.wb-button[aria-expanded="true"]{background:var(--wb-hover);border-color:transparent}
+.wb-copy-button{padding:0 16px}
+/* 正常保存时只留小圆点和灰字，保存中 / 失败才有底色 */
+.wb-draft-state.is-saved{background:transparent;padding-left:2px}
+
+/* ---- 编辑区：文件栏并进格式栏后，「文章图片」做成同款图标按钮靠右 ---- */
+.md-toolbar .article-images-trigger{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:28px;padding:0;border:0;border-radius:7px;background:transparent;box-shadow:none;color:var(--wb-muted);font-size:0;gap:0;cursor:pointer}
+.md-toolbar .article-images-trigger:hover{background:var(--wb-hover);color:var(--wb-ink)}
+.md-toolbar .article-images-trigger svg{width:15px;height:15px}
+
+/* ---- 预览：视图切换浮在画布右上角 ---- */
+.wb-preview-stage{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.wb-view-pill{position:absolute;top:12px;right:14px;z-index:6;display:flex;flex-direction:column;gap:4px;padding:3px;border:1px solid var(--line);border-radius:9px;background:color-mix(in srgb,var(--wb-surface) 85%,transparent);backdrop-filter:blur(6px);box-shadow:var(--shadow-1)}
+.wb-view-pill .wb-segmented{flex-direction:column;padding:0;background:transparent}
+.wb-view-pill .wb-segmented+.wb-segmented{padding-top:4px;border-top:1px solid var(--line-hair)}
+.wb-preview-stage:not(.is-phone) .wb-preview-scroll{padding-right:60px}
+@media(max-width:450px){.wb-view-pill{top:8px;right:8px}.wb-preview-stage:not(.is-phone) .wb-preview-scroll{padding-right:52px}}
+
+/* 格式栏里带下拉的按钮：图标后面跟一个小箭头；「组件」带文字 */
+.md-toolbar-btn-menu{width:auto;gap:1px;padding:0 5px 0 7px}
+.md-toolbar-btn-menu.has-text{gap:4px;padding:0 6px 0 8px}
+.md-toolbar-btn-text{font-size:var(--fs-sm);font-weight:500}
+.md-toolbar-chevron{opacity:.55}
+.md-toolbar-menu-item svg{flex:none;color:var(--wb-muted)}
+/* 撤销 / 重做有快捷键，降一级颜色 */
+.md-toolbar-btn[aria-label^="撤销"],.md-toolbar-btn[aria-label^="重做"]{color:var(--text-3)}
+.wb-style-bar .wb-bar-divider{margin:0 3px}
+.md-toolbar.is-compact .md-toolbar-btn-text{display:none}
+.md-toolbar.is-compact .md-toolbar-btn-menu.has-text{gap:1px;padding:0 5px 0 7px}
+.md-toolbar.is-tight .md-toolbar-divider{margin:0 2px}
+.md-toolbar.is-tight{padding:0 6px}
