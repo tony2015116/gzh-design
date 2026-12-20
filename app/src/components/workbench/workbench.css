@@ -409,3 +409,9 @@
   .wb-editor-grid .wb-editor-pane,.wb-editor-grid .wb-preview-pane{flex:1;height:auto;min-height:0;border-bottom:0}
   .wb-editor-grid.show-preview .wb-editor-pane,.wb-editor-grid.show-edit .wb-preview-pane{display:none}
 }
+
+/* 预览区窄到手机两侧放不下悬浮的视图切换（397 + 两侧各约 60px）时，右边让出位置，手机跟着缩小，不再被按钮压住 */
+.wb-preview-stage{container:preview-stage / inline-size}
+@container preview-stage (max-width:520px){
+  .wb-preview-scroll.is-phone{padding-right:60px}
+}
