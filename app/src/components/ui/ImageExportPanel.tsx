@@ -79,7 +79,7 @@ export function ImageExportPanel({ elementId, onClose }: ImageExportPanelProps) 
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm animate-in fade-in duration-150" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div data-ui-surface role="dialog" aria-modal="true" aria-labelledby="image-export-title" className="flex h-[min(86vh,820px)] w-[min(960px,100%)] flex-col overflow-hidden rounded-[20px] bg-white shadow-2xl ring-1 ring-black/5 animate-in zoom-in-95 duration-150">
+      <div data-ui-surface role="dialog" aria-modal="true" aria-labelledby="image-export-title" className="flex h-[min(86vh,820px)] w-[min(960px,100%)] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 animate-in zoom-in-95 duration-150">
         {/* 顶栏：标题、模式、比例、关闭 */}
         <header className="flex flex-none flex-wrap items-center gap-3 border-b border-gray-100 px-5 py-3">
           <h2 id="image-export-title" className="shrink-0 text-[15px] font-bold text-gray-900">导出图片</h2>

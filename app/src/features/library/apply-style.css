@@ -1,6 +1,6 @@
 /* 「把这篇的排版应用到其他文章」对话框（在工作台外面，自己带颜色） */
 .as-dialog{--as-line:#e2e9e5;--as-paper:#fff;--as-ink:#1f2a24;--as-muted:#6b7a72;--as-soft:#f3f6f4;--as-hover:#f6f8f7;--as-green:#0f8a5a;--as-green-soft:#e8f5ee;--as-warn-bg:#fdf6e3;--as-warn:#8a6d1f;
-  margin:auto;width:480px;max-width:calc(100vw - 28px);max-height:86dvh;border:1px solid var(--as-line);border-radius:14px;padding:20px 22px 18px;background:var(--as-paper);color:var(--as-ink);box-shadow:0 20px 60px #0f1a1440;font-size:13.5px}
+  margin:auto;width:480px;max-width:calc(100vw - 28px);max-height:86dvh;border:1px solid var(--as-line);border-radius:var(--r-lg);padding:20px 22px 18px;background:var(--as-paper);color:var(--as-ink);box-shadow:0 20px 60px #0f1a1440;font-size:13.5px}
 .as-dialog[open]{display:flex;flex-direction:column}
 .as-dialog::backdrop{background:#0f1a1466;backdrop-filter:blur(2px)}
 .as-dialog header{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -19,7 +19,7 @@
 .as-final{flex:none;padding:1px 6px;border-radius:4px;background:var(--as-green-soft);color:var(--as-green);font-size:11px}
 .as-cur{flex:none;display:flex;align-items:center;gap:6px;max-width:44%;color:var(--as-muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .as-empty{margin:8px 0;color:var(--as-muted)}
-.as-note{margin:10px 0 0;padding:8px 10px;border-radius:7px;background:var(--as-warn-bg);color:var(--as-warn);font-size:12px;line-height:1.6}
+.as-note{margin:10px 0 0;padding:8px 10px;border-radius:var(--r-sm);background:var(--as-warn-bg);color:var(--as-warn);font-size:12px;line-height:1.6}
 .as-dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
 .as-dialog footer button{height:32px;padding:0 14px;border:1px solid var(--as-line);border-radius:8px;background:var(--as-paper);color:var(--as-ink);font-size:13px;cursor:pointer}
 .as-dialog footer button:hover{background:var(--as-hover)}

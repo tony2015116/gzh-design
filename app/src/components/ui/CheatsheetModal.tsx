@@ -85,7 +85,7 @@ export const CheatsheetModal: React.FC<CheatsheetModalProps> = ({ onClose, onIns
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm animate-in fade-in duration-150" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div data-ui-surface role="dialog" aria-modal="true" aria-labelledby="cheatsheet-title" className="flex h-[min(86vh,820px)] w-[min(1040px,100%)] flex-col overflow-hidden rounded-[20px] bg-white shadow-2xl ring-1 ring-black/5 animate-in zoom-in-95 duration-150">
+      <div data-ui-surface role="dialog" aria-modal="true" aria-labelledby="cheatsheet-title" className="flex h-[min(86vh,820px)] w-[min(1040px,100%)] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 animate-in zoom-in-95 duration-150">
         {/* 顶栏：标题、搜索、关闭 */}
         <header className="flex flex-none items-center gap-4 border-b border-gray-100 px-5 py-3">
           <h2 id="cheatsheet-title" className="shrink-0 text-[15px] font-bold text-gray-900">语法速查</h2>

@@ -10,7 +10,7 @@ interface IllustrationJobPanelProps {
 /** 最近一次配图结果。配图生成后已直接写入正文，这里只做查看，不再提供二次“应用”（那会用旧正文覆盖之后的编辑）。 */
 export function IllustrationJobPanel({ job, onClose }: IllustrationJobPanelProps) {
   return (
-    <div className="fixed bottom-6 right-6 z-40 w-[440px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_32px_80px_-28px_rgba(15,23,42,0.34)]">
+    <div className="fixed bottom-6 right-6 z-40 w-[440px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_32px_80px_-28px_rgba(15,23,42,0.34)]">
       <div className="border-b border-slate-100 bg-[radial-gradient(circle_at_top_left,_rgba(16,185,129,0.16),_transparent_42%),linear-gradient(135deg,#f8fffc,#ffffff_54%,#f6f8fb)] px-5 py-4">
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -39,7 +39,7 @@ export function IllustrationJobPanel({ job, onClose }: IllustrationJobPanelProps
 
       <div className="max-h-[420px] space-y-4 overflow-y-auto px-5 py-4">
         {job.items.map((item) => (
-          <div key={`${job.id}-${item.id}`} className="overflow-hidden rounded-[24px] border border-slate-200 bg-slate-50">
+          <div key={`${job.id}-${item.id}`} className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
             <div className="aspect-[16/9] overflow-hidden bg-slate-100">
               <img src={item.imageUrl} alt={item.alt} className="h-full w-full object-cover" />
             </div>

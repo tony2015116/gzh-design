@@ -16,7 +16,7 @@ export function SettingsDialog({ settings }: { settings: WorkbenchSettings }) {
   } = settings;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-md animate-in fade-in duration-200">
-      <div data-ui-surface role="dialog" aria-modal="true" aria-labelledby="workbench-settings-title" className="m-4 max-h-[calc(100dvh-2rem)] w-[480px] max-w-full overflow-y-auto rounded-[20px] bg-white/95 p-8 shadow-2xl ring-1 ring-black/5 animate-in zoom-in-95 duration-200">
+      <div data-ui-surface role="dialog" aria-modal="true" aria-labelledby="workbench-settings-title" className="m-4 max-h-[calc(100dvh-2rem)] w-[480px] max-w-full overflow-y-auto rounded-2xl bg-white/95 p-8 shadow-2xl ring-1 ring-black/5 animate-in zoom-in-95 duration-200">
         <div className="mb-6 flex items-center justify-between gap-3"><h3 id="workbench-settings-title" className="text-[15px] font-bold text-gray-900">工作台设置</h3><button type="button" aria-label="关闭工作台设置" onClick={() => setShowSettings(false)} className="grid h-7 w-7 place-items-center rounded-lg p-0 text-[15px] text-gray-500 hover:bg-gray-100">×</button></div>
 
         <UiSkinControl />
