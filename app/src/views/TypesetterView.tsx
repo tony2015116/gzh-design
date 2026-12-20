@@ -6,9 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   Bot,
-  FolderOpen,
   Images,
-  Globe,
   ImageDown,
   ClipboardCopy,
   Layers,
@@ -135,8 +133,8 @@ import { saveFile } from '../services/saveFile';
 const FORMAT_PREFERENCES_STORAGE_KEY = 'ai_format_preferences';
 const LINK_FOOTNOTES_KEY = 'gzh_link_footnotes';
 
-/** 预览区工具条放不下时逐级收起：先藏「预览」，再藏分组名，再只留图标，最后折成两行（实际量，见 useToolbarFit） */
-const STYLE_BAR_LEVELS = ['is-narrow', 'is-compact', 'is-tight', 'is-wrap'];
+/** 预览区工具条放不下时逐级收起：先藏分组名，再只留图标，最后折成两行（实际量，见 useToolbarFit） */
+const STYLE_BAR_LEVELS = ['is-compact', 'is-tight', 'is-wrap'];
 const FORMAT_CUSTOM_NOTE_STORAGE_KEY = 'ai_format_custom_note';
 /** 窄屏（和 library-sidebar.css 的断点一致）：文章栏浮在编辑区上 */
 const isNarrowScreen = () => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1100px)').matches;
@@ -1061,15 +1059,15 @@ function TypesetterView() {
               },
             ]}
           />
-          <div className="wb-split-button">
-            <button onClick={() => guardReview('推送', () => setShowDraftPush(true))} className="wb-button wb-primary-button" title={`图片自动上传，直接推进公众号草稿箱，不会群发（${shortcutHint('publish')}）`}>
+          <div className="wb-split-button wb-push-split">
+            <button onClick={() => guardReview('推送', () => setShowDraftPush(true))} className="wb-button" title={`图片自动上传，直接推进公众号草稿箱，不会群发（${shortcutHint('publish')}）`}>
               <Send className="h-4 w-4" />
               推草稿
             </button>
             <HeaderMenu
               label=""
               ariaLabel="草稿箱"
-              buttonClassName="wb-button wb-primary-button wb-split-toggle"
+              buttonClassName="wb-button wb-split-toggle"
               menuClassName="w-48"
               items={[
                 {
@@ -1081,6 +1079,16 @@ function TypesetterView() {
               ]}
             />
           </div>
+          {/* 最常用的一步：复制后直接粘进公众号后台。顶栏只有这一个实心按钮 */}
+          <button
+            type="button"
+            onClick={() => guardReview('复制', () => void handleCopy())}
+            className="wb-button wb-primary-button wb-copy-button"
+            title={`复制排好版的正文，到公众号后台粘贴（${shortcutHint('copy')}）`}
+          >
+            <ClipboardCopy className="h-4 w-4" />
+            复制到公众号
+          </button>
         </>)}
       >
 
@@ -1098,6 +1106,7 @@ function TypesetterView() {
           onCreate={(folderId) => void createArticle(folderId)}
           onCreateFolder={(parentId) => folderState.create(parentId).catch((e) => { pushToast('error', '新建文件夹失败', e instanceof Error ? e.message : String(e)); throw e; })}
           onImportUrl={(folderId) => { setUrlImportTarget({ folderId }); setShowUrlImport(true); }}
+          onOpenFile={() => fileInputRef.current?.click()}
           onRename={(id, title) => void libraryAction(() => library.rename(id, title), '重命名失败')}
           onRenameFolder={(id, name) => void libraryAction(() => folderState.rename(id, name), '文件夹改名失败')}
           onDuplicate={(id) => {
@@ -1136,29 +1145,13 @@ function TypesetterView() {
         style={{ gridTemplateColumns: `minmax(0, ${splitPane.split}fr) minmax(0, ${100 - splitPane.split}fr)` }}
       >
         <section className="wb-editor-pane" aria-label="正文编辑">
-          <div className="wb-pane-bar">
-            <div className="wb-bar-group">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".md,.markdown,.txt"
-                onChange={handleLocalFilePick}
-                className="hidden"
-              />
-              <button className="wb-bar-button" onClick={() => fileInputRef.current?.click()} title="打开本地 .md / .txt 文件">
-                <FolderOpen className="h-3.5 w-3.5" />打开
-              </button>
-              <button className="wb-bar-button" onClick={() => setShowUrlImport(true)} title="从网页链接导入文章（公众号文章、博客等）">
-                <Globe className="h-3.5 w-3.5" />链接
-              </button>
-              <ArticleImages markdown={markdown} onReplace={(expected,next)=>{
-                if(latestMarkdown.current!==expected)throw Error('正文已变化，请重新选择图片');
-                const snapshot={label:'替换文章图片',markdown:expected,savedAt:Date.now()};
-                cacheReplace(next,snapshot);
-                recordUndo(snapshot);setMarkdown(next);
-              }}/>
-            </div>
-          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".md,.markdown,.txt"
+            onChange={handleLocalFilePick}
+            className="hidden"
+          />
           {library.conflict && (
             <div className="wb-conflict-bar" role="alert">
               <span>「{library.conflict.title}」在别的程序里被改过，编辑器里也有没存进文件的改动。</span>
@@ -1171,6 +1164,12 @@ function TypesetterView() {
             onFormat={(action) => editorRef.current?.format(action)}
             lineNumbers={showLineNumbers}
             onLineNumbersChange={(value) => setLineNumberPref(value ? 'on' : 'off')}
+            trailing={<ArticleImages markdown={markdown} onReplace={(expected,next)=>{
+              if(latestMarkdown.current!==expected)throw Error('正文已变化，请重新选择图片');
+              const snapshot={label:'替换文章图片',markdown:expected,savedAt:Date.now()};
+              cacheReplace(next,snapshot);
+              recordUndo(snapshot);setMarkdown(next);
+            }}/>}
           />
           <div className="wb-editor-body">
             {agentReview && (
@@ -1283,15 +1282,6 @@ function TypesetterView() {
                 </button>
               </div>
             </div>
-            <span className="wb-bar-label wb-bar-label-end" aria-hidden="true">预览</span>
-            <div className="wb-segmented" role="group" aria-label="预览宽度">
-              <button aria-pressed={previewWidth === 375} onClick={() => setPreviewWidth(375)} title="手机 375px" aria-label="手机宽度预览"><Smartphone className="h-3.5 w-3.5" /></button>
-              <button aria-pressed={previewWidth === 677} onClick={() => setPreviewWidth(677)} title="宽屏 677px" aria-label="宽屏预览"><Monitor className="h-3.5 w-3.5" /></button>
-            </div>
-            <div className="wb-segmented wb-preview-mode" role="group" aria-label="预览颜色">
-              <button aria-pressed={!previewDark} onClick={() => setPreviewDark(false)} title="浅色" aria-label="浅色预览"><Sun className="h-3.5 w-3.5" /></button>
-              <button aria-pressed={previewDark} onClick={() => setPreviewDark(true)} title={'深色：读者开了微信深色模式时看到的样子\n只影响预览，复制、推送的还是原来的'} aria-label="深色预览（微信深色模式）"><Moon className="h-3.5 w-3.5" /></button>
-            </div>
           </div>
 
           {studio && (
@@ -1314,59 +1304,72 @@ function TypesetterView() {
               </span>
             </div>
           )}
-          {previewWidth === 375 ? (
-            <div className="wb-preview-scroll is-phone">
-              <PhoneFrame title={library.title} author={library.current?.meta.author} scrollRef={previewScrollRef} onScroll={handlePreviewScroll} dark={previewDark}>
-                <div data-preview-frame data-width={375} className="wb-preview-frame is-phone">
-              <Preview
-                markdown={markdown}
-                theme={activeTheme}
-                layoutStyle={activeLayoutStyle}
-                imageStyle={activeImageStyle}
-                emphasis={activeEmphasis}
-                typography={renderTypography}
-                componentStyle={activeComponentStyle}
-                elementStyle={activeElementStyle}
-                linkFootnotes={linkFootnotes}
-                sourceAnchors
-              />
-                </div>
-              </PhoneFrame>
+          <div className={`wb-preview-stage${previewWidth === 375 ? ' is-phone' : ''}`}>
+            {/* 看的方式（手机 / 宽屏、浅色 / 深色）不属于文章外观，浮在画布右上角，不和主题、版式挤在一条工具栏里 */}
+            <div className="wb-view-pill">
+              <div className="wb-segmented" role="group" aria-label="预览宽度">
+                <button aria-pressed={previewWidth === 375} onClick={() => setPreviewWidth(375)} title="手机 375px" aria-label="手机宽度预览"><Smartphone className="h-3.5 w-3.5" /></button>
+                <button aria-pressed={previewWidth === 677} onClick={() => setPreviewWidth(677)} title="宽屏 677px" aria-label="宽屏预览"><Monitor className="h-3.5 w-3.5" /></button>
+              </div>
+              <div className="wb-segmented wb-preview-mode" role="group" aria-label="预览颜色">
+                <button aria-pressed={!previewDark} onClick={() => setPreviewDark(false)} title="浅色" aria-label="浅色预览"><Sun className="h-3.5 w-3.5" /></button>
+                <button aria-pressed={previewDark} onClick={() => setPreviewDark(true)} title={'深色：读者开了微信深色模式时看到的样子\n只影响预览，复制、推送的还是原来的'} aria-label="深色预览（微信深色模式）"><Moon className="h-3.5 w-3.5" /></button>
+              </div>
             </div>
-          ) : (
-            <div
-              ref={previewScrollRef}
-              onScroll={handlePreviewScroll}
-              className={`wb-preview-scroll${previewDark ? ' is-dark' : ''}`}
-            >
-              <FitToWidth width={previewWidth}>
+            {previewWidth === 375 ? (
+              <div className="wb-preview-scroll is-phone">
+                <PhoneFrame title={library.title} author={library.current?.meta.author} scrollRef={previewScrollRef} onScroll={handlePreviewScroll} dark={previewDark}>
+                  <div data-preview-frame data-width={375} className="wb-preview-frame is-phone">
+                <Preview
+                  markdown={markdown}
+                  theme={activeTheme}
+                  layoutStyle={activeLayoutStyle}
+                  imageStyle={activeImageStyle}
+                  emphasis={activeEmphasis}
+                  typography={renderTypography}
+                  componentStyle={activeComponentStyle}
+                  elementStyle={activeElementStyle}
+                  linkFootnotes={linkFootnotes}
+                  sourceAnchors
+                />
+                  </div>
+                </PhoneFrame>
+              </div>
+            ) : (
               <div
-                style={{ width: `${previewWidth}px`, margin: '0 auto' }}
-                data-preview-frame
-                data-width={previewWidth}
-                className={`wb-preview-frame${previewDark ? ' is-dark' : ''}`}
+                ref={previewScrollRef}
+                onScroll={handlePreviewScroll}
+                className={`wb-preview-scroll${previewDark ? ' is-dark' : ''}`}
               >
-              <div className="wb-preview-content">
-              <div ref={wideBodyRef} className="wb-preview-body">
-              <Preview
-                markdown={markdown}
-                theme={activeTheme}
-                layoutStyle={activeLayoutStyle}
-                imageStyle={activeImageStyle}
-                emphasis={activeEmphasis}
-                typography={renderTypography}
-                componentStyle={activeComponentStyle}
-                elementStyle={activeElementStyle}
-                linkFootnotes={linkFootnotes}
-                sourceAnchors
-              />
+                <FitToWidth width={previewWidth}>
+                <div
+                  style={{ width: `${previewWidth}px`, margin: '0 auto' }}
+                  data-preview-frame
+                  data-width={previewWidth}
+                  className={`wb-preview-frame${previewDark ? ' is-dark' : ''}`}
+                >
+                <div className="wb-preview-content">
+                <div ref={wideBodyRef} className="wb-preview-body">
+                <Preview
+                  markdown={markdown}
+                  theme={activeTheme}
+                  layoutStyle={activeLayoutStyle}
+                  imageStyle={activeImageStyle}
+                  emphasis={activeEmphasis}
+                  typography={renderTypography}
+                  componentStyle={activeComponentStyle}
+                  elementStyle={activeElementStyle}
+                  linkFootnotes={linkFootnotes}
+                  sourceAnchors
+                />
+                </div>
+                {previewDark && <PreviewDarkLayer hostRef={wideBodyRef} />}
+                </div>
+                </div>
+                </FitToWidth>
               </div>
-              {previewDark && <PreviewDarkLayer hostRef={wideBodyRef} />}
-              </div>
-              </div>
-              </FitToWidth>
-            </div>
-          )}
+            )}
+          </div>
         </section>
       </main>
       {studio && (

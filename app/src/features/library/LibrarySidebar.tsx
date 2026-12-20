@@ -1,7 +1,7 @@
 /**
  * 左侧文章栏（参考 Mars）：文件夹 + 文章的目录树，常驻在编辑区左边。
  *
- * 右上角「+」：新建草稿、新建文件夹、从链接导入。行上悬停出现「⋯」，右键也行：
+ * 右上角「+」：新建草稿、新建文件夹、从链接导入、打开本地文件。行上悬停出现「⋯」，右键也行：
  * 重命名、移到别的文件夹、复制一份、下载 .md、删除。文章和文件夹都可以拖进别的文件夹，
  * 拖到空白处回到最外层。删文件夹时里面的文章上移一层，不会删掉任何文章。
  */
@@ -48,6 +48,8 @@ interface Props {
   /** 新建文件夹，返回新文件夹（马上进入重命名） */
   onCreateFolder: (parentId?: string) => Folder | Promise<Folder>;
   onImportUrl: (folderId?: string) => void;
+  /** 打开本地 .md / .txt 文件（「+」菜单里） */
+  onOpenFile?: () => void;
   onRename: (id: string, title: string) => void;
   onRenameFolder: (id: string, name: string) => void;
   onDuplicate: (id: string) => void;
@@ -267,6 +269,7 @@ export function LibrarySidebar(props: Props) {
         menuItem('new', <FilePlus2 size={15} />, '新建草稿', () => props.onCreate(), { hint: shortcutHint('newArticle') }),
         menuItem('folder', <FolderPlus size={15} />, '新建文件夹', () => newFolder()),
         menuItem('url', <Globe size={15} />, '从链接导入', () => props.onImportUrl()),
+        ...(props.onOpenFile ? [menuItem('open', <FolderOpen size={15} />, '打开本地文件', () => props.onOpenFile?.(), { hint: '.md / .txt' })] : []),
       ];
     }
     if (moving) return [<div key="h" className="lib-menu-title">移到…</div>, ...moveTargets(target)];
@@ -478,7 +481,7 @@ export function LibrarySidebar(props: Props) {
           aria-label="新建"
           aria-haspopup="menu"
           aria-expanded={Boolean(menu && !menu.target)}
-          title="新建草稿、新建文件夹、从链接导入"
+          title="新建草稿、新建文件夹、从链接导入、打开本地文件"
           onClick={(event) => fromButton(event)}
         >
           <Plus size={16} />
@@ -491,6 +494,8 @@ export function LibrarySidebar(props: Props) {
             const Icon = FILTER_ICON[id];
             const count = groupCounts[id];
             const on = filter === id;
+            // 没有文章的状态不显示：一排灰色的「0」只是噪音
+            if (!on && id !== 'all' && count === 0) return null;
             return (
               <button
                 key={id}
@@ -499,7 +504,6 @@ export function LibrarySidebar(props: Props) {
                 aria-checked={on}
                 aria-label={`${label} ${count} 篇`}
                 className={`lib-filter is-${id}${on ? ' is-on' : ''}`}
-                disabled={!on && id !== 'all' && count === 0}
                 title={`${label} · ${count} 篇`}
                 onClick={() => setFilter(on && id !== 'all' ? 'all' : id)}
               >
@@ -526,7 +530,7 @@ export function LibrarySidebar(props: Props) {
         {rows.map(renderRow)}
         {!rows.length && (
           <li className="lib-empty">
-            {query ? '没有找到匹配的文章' : filter !== 'all' ? <>没有「{FILTERS.find((item) => item.id === filter)?.label}」的文章 · <button type="button" className="lib-empty-link" onClick={() => setFilter('all')}>看全部</button></> : '还没有文章，点右上角「+」新建'}
+            {query ? '没有找到匹配的文章' : filter !== 'all' ? <>没有「{FILTERS.find((item) => item.id === filter)?.label}」的文章 · <button type="button" className="lib-empty-link" onClick={() => setFilter('all')}>看全部</button></> : <>还没有文章，点右上角「+」新建<br /><small>都保存在这台电脑上，可以拖进文件夹整理</small></>}
           </li>
         )}
       </ul>
@@ -538,9 +542,7 @@ export function LibrarySidebar(props: Props) {
           </button>
           <button type="button" className="lib-foot-switch" title="换一个工作区文件夹" aria-label="换一个工作区文件夹" onClick={props.workspace.onSwitch}><ArrowLeftRight size={12} /><span>切换</span></button>
         </footer>
-      ) : (
-        <footer className="lib-foot">都保存在这台电脑上 · 拖动可以放进文件夹</footer>
-      )}
+      ) : null}
 
       {menu && createPortal(
         <div
