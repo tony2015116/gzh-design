@@ -6,3 +6,22 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   background-color: #f3f4f6; /* Tailwind gray-100 */
 }
+
+/*
+ * 公众号预览（以及复制时临时挂到页面上的那份）按微信正文的基线渲染：
+ * Tailwind 的 preflight 会去掉列表符号、把图片改成 block，预览里看着正常，粘到公众号却是另一个样子。
+ * 这里只撤销和微信不一致的几条；用 :where 不加优先级，组件写的内联样式照样生效。
+ * 不撤销 margin:0 和 box-sizing:border-box：微信正文本身也是这样。
+ */
+:where(#wechat-article-preview, [data-wechat-copy-root], .wb-preview-dark-layer) :where(ul, ol) {
+  list-style: revert;
+  padding-left: 2em;
+}
+:where(#wechat-article-preview, [data-wechat-copy-root], .wb-preview-dark-layer) :where(img, video) {
+  display: revert;
+  vertical-align: revert;
+}
+:where(#wechat-article-preview, [data-wechat-copy-root], .wb-preview-dark-layer) :where(h1, h2, h3, h4, h5, h6) {
+  font-size: revert;
+  font-weight: revert;
+}

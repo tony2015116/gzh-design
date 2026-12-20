@@ -5,6 +5,7 @@ import { DEFAULT_LAYOUT_STYLE, DEFAULT_IMAGE_STYLE } from '../../core/style';
 import type { LayoutStyle, ImageStyle } from '../../core/style';
 import { DEFAULT_COMPONENT_STYLE_CONFIG, getFrameStyleOverrides } from '../../core/componentStyle';
 import { SWISS, swissLabel } from './swissTone';
+import { imageCaption } from './imageCaption';
 import type { ComponentStyleConfig } from '../../core/componentStyle';
 
 interface ImageItem {
@@ -110,8 +111,8 @@ export const ImageComponent: React.FC<ImageProps> = ({
     </section>
   );
   // 瑞士报刊：图下加等宽图注（有图片说明时）
-  const caption = alt?.trim();
-  if (layoutStyle.id === 'swiss' && imageStyle.id === 'default' && caption && caption !== 'image') {
+  const caption = imageCaption(alt);
+  if (layoutStyle.id === 'swiss' && imageStyle.id === 'default' && caption) {
     return (
       <section style={{ margin: '22px 0 24px' }}>
         <section style={{ textAlign: 'center', overflow: 'hidden', ...getStyle(), ...frameStyle }}>
@@ -121,5 +122,18 @@ export const ImageComponent: React.FC<ImageProps> = ({
       </section>
     );
   }
+  // 其他版式：有图片说明就在图下放一行居中小字
+  if (caption) {
+    const isDark = layoutStyle.id === 'dark';
+    return (
+      <section style={{ marginBottom: '16px' }}>
+        <section style={{ textAlign: 'center', marginBottom: 0, overflow: 'hidden', ...getStyle(), ...frameStyle }}>
+          <img src={src} alt={caption} style={{ maxWidth: '100%', width: 'auto', height: 'auto', display: 'block', margin: '0 auto', borderRadius: 'inherit' }} />
+        </section>
+        <p style={{ margin: '8px 0 0', textAlign: 'center', fontSize: '13px', lineHeight: 1.6, letterSpacing: '0.5px', color: isDark ? '#64748B' : '#9CA3AF' }}>{caption}</p>
+      </section>
+    );
+  }
   return image;
 };
+

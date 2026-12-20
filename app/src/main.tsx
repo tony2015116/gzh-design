@@ -5,6 +5,7 @@ import './styles/tokens.css'
 import './index.css'
 import './styles/ui-skin.css'
 import { initializeUiSkin } from './services/uiSkin'
+import { ErrorBoundary } from './components/ui/ErrorBoundary'
 
 /**
  * 启动出错时把原因直接显示在窗口里，而不是留一片空白（桌面版没有开发者工具可看）。
@@ -36,7 +37,20 @@ async function bootstrap() {
   initializeUiSkin()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App />
+      {/* 启动后的渲染错误：别让整个窗口白屏。正文已自动存进文章库和本机草稿，重新打开就能接着写 */}
+      <ErrorBoundary
+        onError={(error) => console.error('[界面出错]', error)}
+        fallback={(error) => (
+          <div style={{ margin: '40px', padding: '20px', font: '14px/1.7 system-ui, sans-serif', color: '#991b1b', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '12px' }}>
+            <strong>界面出错了</strong>
+            <p style={{ margin: '6px 0 12px' }}>编辑的内容会自动保存，重新载入后一般可以接着写。如果反复出现，请把下面的内容截图发给开发者。</p>
+            <pre style={{ whiteSpace: 'pre-wrap', fontSize: '12px', margin: '0 0 12px' }}>{error.message}</pre>
+            <button type="button" onClick={() => window.location.reload()} style={{ padding: '6px 14px', borderRadius: '8px', border: '1px solid #fca5a5', background: '#fff', cursor: 'pointer' }}>重新载入</button>
+          </div>
+        )}
+      >
+        <App />
+      </ErrorBoundary>
     </StrictMode>,
   )
 }

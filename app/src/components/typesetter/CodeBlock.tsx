@@ -60,7 +60,8 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
           {language && <span style={{ marginLeft: 'auto', fontSize: '10px', color: layoutStyle.id === 'tech' ? '#9CA3AF' : '#64748B', fontFamily: 'monospace' }}>{language}</span>}
         </section>
       )}
-      <section style={{ margin: 0, overflowX: 'auto', wordBreak: 'break-all', fontFamily: '"Fira Code", "Courier New", Courier, monospace', ...textStyle }}>
+      {/* 代码不自动折行，长行左右滑动看：折行会把对齐和缩进打乱。行与行之间是 <br/>，所以 nowrap 不影响换行 */}
+      <section style={{ margin: 0, overflowX: 'auto', whiteSpace: 'nowrap', fontFamily: '"Fira Code", "Courier New", Courier, monospace', ...textStyle }}>
         <span dangerouslySetInnerHTML={{ __html: content }} />
       </section>
     </section>

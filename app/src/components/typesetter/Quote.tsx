@@ -78,13 +78,13 @@ export const Quote: React.FC<QuoteProps> = ({
               负边距按本版式的内边距算，换了引用样式就不画角标 */}
           {componentStyle.quoteStyle === 'follow-layout' && (
             <section style={{ margin: '-22px -8px 4px', textAlign: 'left', lineHeight: 1 }}>
-              <span style={{ background: '#FFF', padding: '0 8px', color: theme.primary, fontSize: '18px' }}>『</span>
+              <span style={{ background: 'var(--paper, #FFFFFF)', padding: '0 8px', color: theme.primary, fontSize: '18px' }}>『</span>
             </section>
           )}
           <section style={{ fontSize: '15px', color: '#374151', margin: 0, lineHeight: 2, letterSpacing: '1px', ...customTextStyle }} dangerouslySetInnerHTML={{ __html: content }} />
           {componentStyle.quoteStyle === 'follow-layout' && (
             <section style={{ margin: '4px -8px -26px', textAlign: 'right', lineHeight: 1 }}>
-              <span style={{ background: '#FFF', padding: '0 8px', color: theme.primary, fontSize: '18px' }}>』</span>
+              <span style={{ background: 'var(--paper, #FFFFFF)', padding: '0 8px', color: theme.primary, fontSize: '18px' }}>』</span>
             </section>
           )}
         </section>
