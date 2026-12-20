@@ -378,7 +378,7 @@
 .lb-mars .scheme-confirm .row { display: flex; gap: 6px; }
 
 /* 排版跟着文章存：顶部说明 + 应用到其他文章 */
-.scheme-own { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 9px 10px 9px 12px; border-radius: 9px; background: var(--accent-softer); }
+.scheme-own { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 9px 10px 9px 12px; border-radius:var(--r-sm); background: var(--accent-softer); }
 .scheme-own p { flex: 1; margin: 0; font-size: 12px; line-height: 1.6; color: var(--text-2); }
 .scheme-own b { color: var(--text-1); font-weight: 600; }
 .scheme-own .m-btn { flex: none; white-space: nowrap; color: var(--accent); font-weight: 600; }

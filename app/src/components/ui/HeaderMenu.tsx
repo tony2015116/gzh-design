@@ -75,7 +75,7 @@ export function HeaderMenu({ label, icon, items, buttonClassName, menuClassName 
       </button>
 
       {open && (
-        <div data-ui-surface role="menu" className={`absolute right-0 z-50 mt-2 overflow-hidden rounded-xl border border-gray-100 bg-white py-1 shadow-lg ${menuClassName}`}>
+        <div data-ui-surface role="menu" className={`absolute right-0 z-50 mt-2 overflow-hidden rounded-xl border border-[var(--line)] bg-white py-1 shadow-[var(--shadow-3)] ${menuClassName}`}>
           {items.map((item) => isSection(item) ? (
             <div key={item.key} className="px-3 pb-1 pt-2.5 text-[11px] font-semibold tracking-[0.06em] text-gray-400 first:pt-1.5">{item.section}</div>
           ) : (

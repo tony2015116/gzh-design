@@ -229,7 +229,7 @@ export function SkillCenterModal({ skills, runningId, startWithCreate, onRun, on
 
   return (
     <div className="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/35 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="skill-center-title">
-      <div data-ui-surface className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-[28px] border border-white/70 bg-slate-50 shadow-[0_34px_90px_rgba(15,23,42,0.22)]">
+      <div data-ui-surface className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/70 bg-slate-50 shadow-[0_34px_90px_rgba(15,23,42,0.22)]">
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-6 py-5">
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-900 text-white"><Puzzle className="h-5 w-5" /></div>
