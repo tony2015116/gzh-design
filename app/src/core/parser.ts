@@ -405,6 +405,27 @@ function collectBlockquote(tokens: Token[], start: number, env: ParserEnv): { ht
   return { html: html.trim(), next: i + 1 };
 }
 
+/**
+ * 标题里的「A | B」分段（编号、标签、副标题）。这些 | 不算分隔符：
+ * 反斜杠转义的 \|、行内代码里的 |（如 `a | b`）、拆出来有一段是空的（如「A/B|」）。
+ * 不分段时返回只有原文一项的数组。
+ */
+export function splitHeadingParts(raw: string): string[] {
+  const parts: string[] = [];
+  let current = '';
+  let inCode = false;
+  for (let index = 0; index < raw.length; index++) {
+    const char = raw[index];
+    if (char === '\\' && raw[index + 1] === '|') { current += '\\|'; index++; continue; }
+    if (char === '`') inCode = !inCode;
+    if (char === '|' && !inCode) { parts.push(current); current = ''; continue; }
+    current += char;
+  }
+  parts.push(current);
+  const trimmed = parts.map((part) => part.trim());
+  return trimmed.length > 1 && trimmed.every(Boolean) ? trimmed : [raw];
+}
+
 function extractMarkdownImages(content: string, env: ParserEnv) {
   const images: Array<{ src: string; alt: string }> = [];
 
@@ -639,7 +660,7 @@ export const parseMarkdownToJSON = (
       const tag = token.tag;
       const contentToken = tokens[i + 1];
       const rawText = contentToken.content;
-      const parts = rawText.split('|').map(p => p.trim());
+      const parts = splitHeadingParts(rawText);
 
       // h3：小节标题，支持可选「标签 | 标题」
       if (tag === 'h3') {

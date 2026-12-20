@@ -79,7 +79,7 @@ test('列表组件按层级缩进并显示真实编号', () => {
     assert.doesNotMatch(html, /<(ul|ol|li)[\s>]/, layout.id);
     assert.match(html, layout.id === 'swiss' ? />03</ : />3\.</, layout.id);
     assert.match(html, layout.id === 'swiss' ? />04</ : />4\.</, layout.id);
-    assert.match(html, /padding-left:\s*(20|46)px/, `${layout.id} 子项要缩进`);
+    assert.match(html, /padding-left:\s*(42|46)px/, `${layout.id} 子项要缩进`);
   }
 });
 

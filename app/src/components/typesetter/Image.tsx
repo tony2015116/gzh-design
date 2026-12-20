@@ -96,7 +96,7 @@ export const ImageComponent: React.FC<ImageProps> = ({
             <img
               src={img.src}
               alt={img.alt || 'image'}
-              style={{ width: '100%', height: 'auto', display: 'block', borderRadius: 'inherit' }}
+              style={{ width: '100%', height: 'auto', display: 'block' }}
             />
           </section>
         ))}
@@ -107,7 +107,7 @@ export const ImageComponent: React.FC<ImageProps> = ({
   // Single image (default)：按图片自身尺寸显示、只限最大宽度，小图不会被拉伸变糊
   const image = (
     <section style={{ textAlign: 'center', marginBottom: '16px', overflow: 'hidden', ...getStyle(), ...frameStyle }}>
-      <img src={src} alt={alt || 'image'} style={{ maxWidth: '100%', width: 'auto', height: 'auto', display: 'block', margin: '0 auto', borderRadius: 'inherit' }} />
+      <img src={src} alt={alt || 'image'} style={{ maxWidth: '100%', width: 'auto', height: 'auto', display: 'block', margin: '0 auto' }} />
     </section>
   );
   // 瑞士报刊：图下加等宽图注（有图片说明时）
@@ -128,7 +128,7 @@ export const ImageComponent: React.FC<ImageProps> = ({
     return (
       <section style={{ marginBottom: '16px' }}>
         <section style={{ textAlign: 'center', marginBottom: 0, overflow: 'hidden', ...getStyle(), ...frameStyle }}>
-          <img src={src} alt={caption} style={{ maxWidth: '100%', width: 'auto', height: 'auto', display: 'block', margin: '0 auto', borderRadius: 'inherit' }} />
+          <img src={src} alt={caption} style={{ maxWidth: '100%', width: 'auto', height: 'auto', display: 'block', margin: '0 auto' }} />
         </section>
         <p style={{ margin: '8px 0 0', textAlign: 'center', fontSize: '13px', lineHeight: 1.6, letterSpacing: '0.5px', color: isDark ? '#64748B' : '#9CA3AF' }}>{caption}</p>
       </section>
