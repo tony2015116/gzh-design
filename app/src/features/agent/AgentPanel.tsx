@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { ArrowUp, BookUser, Bot, ChevronDown, ChevronRight, Check, Copy, FileText, Globe, Pencil, RefreshCw, RotateCcw, Search, Square, SquareTerminal, Wand2, Wrench, X, TerminalSquare, Plus, Star, Trash2, PenLine, Eraser, Scissors, Heading, AlignLeft, ShieldCheck, Workflow, Sparkles, Settings2, ImagePlus } from 'lucide-react';
+import { ArrowUp, BookUser, Bot, ChevronDown, ChevronRight, Check, Copy, FileText, Globe, Pencil, RefreshCw, RotateCcw, Search, Undo2, Square, SquareTerminal, Wand2, Wrench, X, TerminalSquare, Plus, Star, Trash2, PenLine, Eraser, Scissors, Heading, AlignLeft, ShieldCheck, Workflow, Sparkles, Settings2, ImagePlus } from 'lucide-react';
 
 import { getAgentBridge, type AgentInfo, type AgentKind, type AgentModelList, type AgentRawEvent } from './agentBridge';
 import { diagnose, interpret, type Beat, type Diagnosis, type ToolAct } from './agentEvents';
@@ -211,6 +211,8 @@ function AgentHome({ kind, flows, skills, running, onTask, onFlow, onTypeset }: 
   const [taskSkills, setTaskSkills] = useState(loadTaskSkills);
   const [taskNotes, setTaskNotes] = useState(loadTaskNotes);
   const [taskPrompts, setTaskPrompts] = useState(loadTaskPrompts);
+  /** 刚恢复默认的提示词：留着原文，旁边给一个「撤销」 */
+  const [resetPrompt, setResetPrompt] = useState<{ id: string; text: string } | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
   const [customTasks, setCustomTasks] = useState(loadCustomTasks);
   /** 正在新建（'new'）或修改哪个自定义任务 */
@@ -289,8 +291,13 @@ function AgentHome({ kind, flows, skills, running, onTask, onFlow, onTypeset }: 
                         <span className="ag-task-note-head">
                           <label htmlFor={`ag-prompt-${task.id}`}>提示词{edited && <em>已改</em>}</label>
                           {edited && (
-                            <button type="button" onClick={() => setTaskPrompts(setTaskPrompt(task.id, null))} title="改回萝卜自带的提示词">
+                            <button type="button" onClick={() => { setResetPrompt({ id: task.id, text: custom }); setTaskPrompts(setTaskPrompt(task.id, null)); }} title="改回萝卜自带的提示词">
                               <RotateCcw size={11} />恢复默认
+                            </button>
+                          )}
+                          {!edited && resetPrompt?.id === task.id && (
+                            <button type="button" onClick={() => { setTaskPrompts(setTaskPrompt(task.id, resetPrompt.text)); setResetPrompt(null); }} title="改回刚才自己写的提示词">
+                              <Undo2 size={11} />撤销
                             </button>
                           )}
                         </span>

@@ -10,6 +10,7 @@ import {
   type WriterProfileState,
 } from '../../profile/writerProfile';
 import { saveFile } from '../../services/saveFile';
+import { confirmDialog } from './confirm';
 
 interface WriterProfileModalProps {
   profile: WriterProfileState;
@@ -145,7 +146,7 @@ export function WriterProfileModal({ profile, learning, onRemember, onChanged, o
           </div>
           <div className="flex gap-2">
             {dirty && <button type="button" onClick={() => setDraft(profile.content)} className="rounded-full px-3 h-[30px] py-0 text-xs text-slate-500 hover:text-slate-800">撤销修改</button>}
-            <button type="button" onClick={() => { if (window.confirm('清空文风？清空前的版本会保留在历史里。')) { saveProfileContent(DEFAULT_PROFILE, '清空'); onChanged(); setDraft(DEFAULT_PROFILE); } }} className="rounded-full px-3 h-[30px] py-0 text-xs text-slate-500 hover:text-rose-600">清空</button>
+            <button type="button" onClick={async () => { if (await confirmDialog({ title: '清空文风？', message: '清空前的版本会保留在历史里。', confirmLabel: '清空', danger: true })) { saveProfileContent(DEFAULT_PROFILE, '清空'); onChanged(); setDraft(DEFAULT_PROFILE); } }} className="rounded-full px-3 h-[30px] py-0 text-xs text-slate-500 hover:text-rose-600">清空</button>
             <button type="button" disabled={!dirty} onClick={save} className="rounded-full bg-slate-900 px-4 h-[30px] py-0 text-xs font-medium text-white hover:bg-slate-700 disabled:bg-slate-300">保存</button>
           </div>
         </div>

@@ -22,3 +22,7 @@
 [data-app-skin="dark"] .ui-toast{--toast-accent:#34d399;--toast-paper:#1b2620;--toast-line:#2c3b32;--toast-title:#e6efe9;--toast-text:#a9bcb0;--toast-marker:#6d8577;--toast-close:#7d9286;--toast-close-hover:#26352c;box-shadow:0 12px 34px #0007}
 [data-app-skin="dark"] .ui-toast.is-info{--toast-accent:#38bdf8}
 [data-app-skin="dark"] .ui-toast.is-error{--toast-accent:#f87171}
+
+/* 提示条上的「撤销」：文字按钮，主题绿 */
+.ui-toast-action{flex:none;align-self:center;height:26px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--accent);font-size:13px;font-weight:600;cursor:pointer}
+.ui-toast-action:hover{background:var(--accent-softer)}

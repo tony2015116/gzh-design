@@ -108,7 +108,8 @@
 [data-app-skin="dark"] .wb-check-chip.is-ok .wb-check-badge{color:#7fdcb0;background:#1f3d2d}
 [data-app-skin="dark"] .wb-check-chip.is-warning .wb-check-badge{color:#f2c27a;background:#3b2f1a}
 [data-app-skin="dark"] .wb-check-chip.is-error .wb-check-badge{color:#f4a493;background:#3f2521}
-@media(max-width:1180px){.wb-check-stats{display:none}}
+/* 窄的时候字数优先：「可以发布」只留图标，有待检查项时仍然显示数量 */
+@media(max-width:1180px){.wb-check-chip.is-ok .wb-check-badge{font-size:0;gap:0;padding:2px 4px}}
 
 /* 顶栏里的文章标题 */
 .wb-title-button{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:min(360px,32vw);height:var(--h-icon);padding:0 8px;border-radius:7px;font-size:var(--fs-md);font-weight:650;color:var(--wb-ink)}
@@ -386,3 +387,25 @@
 .md-toolbar.is-compact .md-toolbar-btn-menu.has-text{gap:1px;padding:0 5px 0 7px}
 .md-toolbar.is-tight .md-toolbar-divider{margin:0 2px}
 .md-toolbar.is-tight{padding:0 6px}
+
+/* 问号菜单：图标 + 小箭头 */
+.wb-actions .wb-help-button{display:inline-flex;align-items:center;gap:1px;width:auto;padding:0 5px 0 6px}
+.wb-actions .wb-help-button svg:last-child{width:11px;height:11px;margin-left:0;opacity:.6}
+
+/* 窗口矮（< 820px）时去掉手机外框的装饰（状态栏、导航、Home 条），把高度留给正文 */
+@media(max-height:820px){
+  .wb-phone{width:375px;padding:0;border-radius:var(--r-md);background:none;box-shadow:var(--shadow-2)}
+  .wb-phone-screen{border-radius:var(--r-md)}
+  .wb-phone-status,.wb-phone-nav,.wb-phone-home{display:none}
+}
+
+/* 窄屏：编辑 / 预览两个标签，一次只放一栏，不再上下叠着出现两层滚动条 */
+.wb-narrow-tabs{display:none}
+@media(max-width:900px){
+  .workbench-shell{height:100dvh;min-height:0}
+  .wb-narrow-tabs{flex:none;display:flex;gap:2px;margin:8px 10px 0;padding:2px;border-radius:var(--r-sm);background:var(--sunken)}
+  .wb-narrow-tabs button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:var(--h-icon);border:0;border-radius:6px;background:transparent;color:var(--text-2);font-size:var(--fs-md);font-weight:500;cursor:pointer}
+  .wb-narrow-tabs button[aria-selected="true"]{background:var(--surface-2);color:var(--accent);box-shadow:var(--shadow-1)}
+  .wb-editor-grid .wb-editor-pane,.wb-editor-grid .wb-preview-pane{flex:1;height:auto;min-height:0;border-bottom:0}
+  .wb-editor-grid.show-preview .wb-editor-pane,.wb-editor-grid.show-edit .wb-preview-pane{display:none}
+}

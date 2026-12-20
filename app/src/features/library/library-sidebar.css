@@ -2,7 +2,7 @@
 .wb-body>.wb-editor-grid{flex:1;min-width:0}
 
 .lib-sidebar{position:relative;container-type:inline-size;flex:none;width:var(--lib-width,252px);display:flex;flex-direction:column;min-height:0;background:var(--wb-canvas);border-right:1px solid var(--wb-line);color:var(--wb-ink)}
-.lib-head{flex:none;display:flex;align-items:center;gap:4px;height:48px;padding:0 8px 0 14px}
+.lib-head{flex:none;display:flex;align-items:center;gap:4px;height:44px;padding:0 8px 0 14px}
 .lib-title{flex:1;min-width:0;display:flex;align-items:baseline;gap:6px;white-space:nowrap}
 .lib-title strong{font-size:var(--fs-md);font-weight:700;color:var(--wb-ink)}
 .lib-title span{font-size:var(--fs-sm);color:var(--wb-muted)}

@@ -127,7 +127,9 @@
 /* ---------- 主题色：增删 ---------- */
 .wb-theme-slot{position:relative;display:inline-flex}
 .wb-theme-x{position:absolute;top:-1px;right:-1px;z-index:2;display:grid;place-items:center;width:13px;height:13px;border-radius:50%;background:#4b5563;color:#fff;box-shadow:0 0 0 1.5px var(--wb-surface);opacity:0;transform:scale(.7);transition:opacity .12s,transform .12s;pointer-events:none}
-.wb-theme-slot:hover .wb-theme-x,.wb-theme-x:focus-visible{opacity:1;transform:none;pointer-events:auto}
+.wb-theme-dots.is-managing .wb-theme-x{opacity:1;transform:none;pointer-events:auto}
+.wb-theme-done{flex:none;height:22px;margin-left:4px;padding:0 8px;border:0;border-radius:6px;background:var(--accent-soft);color:var(--accent);font-size:var(--fs-sm);font-weight:600;cursor:pointer}
+.wb-theme-done:hover{background:var(--accent-ring)}
 .wb-theme-x:hover{background:#d9483b}
 .wb-theme-slot.is-unsaved .wb-theme-dot{outline:1.5px dashed #9fb3a6;outline-offset:-3px}
 .wb-theme-add{display:grid;place-items:center;width:var(--hit-min);height:var(--hit-min);padding:5px;border-radius:50%;color:var(--wb-muted)}

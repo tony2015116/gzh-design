@@ -14,6 +14,7 @@ import type { StudioSectionId } from '../../core/elementStyle';
 import type { StyleScheme } from '../../core/styleScheme';
 import { STUDIO_FIELDS, STUDIO_SECTIONS, changedFields, matchField, type StudioField, type StudioValue } from './studioFields';
 import './theme-studio.css';
+import { confirmDialog } from '../../components/ui/confirm';
 
 export interface ThemeStudioProps {
   value: StudioValue;
@@ -286,10 +287,10 @@ export function ThemeStudio(props: ThemeStudioProps) {
             className="ts-select"
             aria-label="从哪套方案开始改"
             value={props.startId ?? ''}
-            onChange={(event) => {
+            onChange={async (event) => {
               const scheme = [...props.schemes.featured, ...props.schemes.mine].find((item) => item.id === event.target.value);
               if (!scheme) return;
-              if (dirty && !window.confirm('换一个起点，现在没存的修改就没了。')) return;
+              if (dirty && !(await confirmDialog({ title: '换一个起点？', message: '现在没存的修改就没了。', confirmLabel: '换', danger: true }))) return;
               props.onStart(scheme);
             }}
           >

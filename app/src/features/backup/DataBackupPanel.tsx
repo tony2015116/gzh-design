@@ -7,6 +7,7 @@ import { canOpenSnapshotDir, listSnapshots, openSnapshotDir, snapshotLabel, KEEP
 import type { SnapshotInfo } from './snapshots';
 import { getLocalImagesBridge, imagesFolder } from '../images/localImages';
 import { getWorkspace, getWorkspaceBridge } from '../workspace/workspaceLibrary';
+import { confirmDialog } from '../../components/ui/confirm';
 
 const formatBytes = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
@@ -224,9 +225,9 @@ export function DataBackupPanel() {
     }
   });
 
-  const restore = (name: string) => {
+  const restore = async (name: string) => {
     const where = inWorkspace ? '留底里的文章会改回留底时的样子，那次导入新增的文章移到回收站；之后自己新建的文章不动。' : '文章库会整个换回留底时的样子。';
-    if (!window.confirm(`回到 ${snapshotLabel(name)} 导入前的样子？\n\n${where}设置也换回那时的。留底之后在这些文章里改过的内容会被换掉。`)) return;
+    if (!(await confirmDialog({ title: `回到 ${snapshotLabel(name)} 导入前的样子？`, message: `${where}设置也换回那时的。留底之后在这些文章里改过的内容会被换掉。`, confirmLabel: '回到这次留底', danger: true }))) return;
     void run('restore', async () => {
       const result = await restoreSnapshot(name);
       mustReload.current = true;
@@ -339,7 +340,7 @@ export function DataBackupPanel() {
             </div>
           </div>
         )}
-        {report && <ImportReportView report={report} busy={busy === 'restore'} onUndo={() => restore(report.snapshot)} />}
+        {report && <ImportReportView report={report} busy={busy === 'restore'} onUndo={() => void restore(report.snapshot)} />}
         {restored && (
           <div role="status" className={`space-y-2 rounded-lg border p-3 text-xs leading-5 ${restored.result.failed.length ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}>
             <p className="text-[13px] font-semibold">已回到 {snapshotLabel(restored.name)} 导入前的样子{restored.result.failed.length ? '，有几篇没改回去' : ''}</p>
@@ -360,7 +361,7 @@ export function DataBackupPanel() {
             {snapshots.map((item) => (
               <li key={item.name} className="flex items-center justify-between gap-2 py-1.5">
                 <span>{snapshotLabel(item.name)} 导入前 <span className="text-gray-400">· {formatBytes(item.bytes)}</span></span>
-                <button type="button" disabled={busy !== null} className="flex items-center gap-1 rounded-md px-2 py-0.5 text-emerald-700 hover:bg-emerald-50 disabled:opacity-40" onClick={() => restore(item.name)}><RotateCcw className="h-3.5 w-3.5" />恢复到这时</button>
+                <button type="button" disabled={busy !== null} className="flex items-center gap-1 rounded-md px-2 py-0.5 text-emerald-700 hover:bg-emerald-50 disabled:opacity-40" onClick={() => void restore(item.name)}><RotateCcw className="h-3.5 w-3.5" />恢复到这时</button>
               </li>
             ))}
           </ul>

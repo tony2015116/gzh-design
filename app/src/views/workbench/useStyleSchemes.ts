@@ -30,8 +30,10 @@ import type { CurrentStyleSelection, StyleScheme } from '../../core/styleScheme'
 import { DEFAULT_THEME, getTheme } from '../../core/theme';
 import type { Theme } from '../../core/theme';
 import { saveFile } from '../../services/saveFile';
+import { confirmDialog } from '../../components/ui/confirm';
+import type { ToastOptions } from './useToasts';
 
-type PushToast = (tone: ToastTone, title: string, message?: string) => void;
+type PushToast = (tone: ToastTone, title: string, message?: string, options?: ToastOptions) => unknown;
 
 /** 当前用的样式存在本机，下次打开还是这个样子 */
 const CURRENT_STYLE_KEY = 'gzh_current_style';
@@ -90,17 +92,21 @@ export function useStyleSchemes(pushToast: PushToast) {
     }));
   };
 
+  /** 整套换掉之后给一个「撤销」：换版式、套方案都会覆盖排版和组件里自己调过的设置 */
+  const offerUndo = (title: string) => {
+    const before = currentStyleSelection;
+    pushToast('success', title, undefined, { action: { label: '撤销', run: () => applySelection(before) } });
+  };
+
   const handleLayoutSelect = (layoutStyle: LayoutStyle) => {
+    offerUndo(`已换成「${layoutStyle.name}」版式`);
     setActiveLayoutStyle(layoutStyle);
     setActiveTypography(createTypographyConfigForLayout(layoutStyle.id));
     setActiveComponentStyle(DEFAULT_COMPONENT_STYLE_CONFIG);
   };
 
-  const handleApplyStyleScheme = (scheme: StyleScheme, keepEditing = false) => {
-    if (!keepEditing && editingSchemeId && editingDirty) {
-      const shouldDiscard = window.confirm('当前方案有未保存修改，确定放弃吗？');
-      if (!shouldDiscard) return;
-    }
+  const applyScheme = (scheme: StyleScheme, keepEditing: boolean) => {
+    if (!keepEditing) offerUndo(`已套用「${scheme.name}」`);
     setEditingSchemeId(keepEditing ? scheme.id : null);
     setActiveTheme(getTheme(scheme.themeId) || DEFAULT_THEME);
     setActiveLayoutStyle(LAYOUT_STYLES[scheme.layoutId] || DEFAULT_LAYOUT_STYLE);
@@ -109,6 +115,15 @@ export function useStyleSchemes(pushToast: PushToast) {
     setActiveTypography({ ...scheme.typography });
     setActiveComponentStyle({ ...scheme.componentStyle });
     setActiveElementStyle({ ...scheme.elementStyle });
+  };
+
+  const handleApplyStyleScheme = (scheme: StyleScheme, keepEditing = false) => {
+    if (!keepEditing && editingSchemeId && editingDirty) {
+      void confirmDialog({ title: '当前方案有未保存的修改，放弃吗？', confirmLabel: '放弃修改', danger: true })
+        .then((ok) => { if (ok) applyScheme(scheme, false); });
+      return;
+    }
+    applyScheme(scheme, keepEditing);
   };
 
   /** 直接换成某个组合（不动「正在编辑的方案」），「自己调」里放弃修改时用 */

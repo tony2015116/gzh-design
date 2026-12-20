@@ -3,6 +3,7 @@ import { CheckCircle2, KeyRound, Loader2 } from 'lucide-react';
 import { getWechatBridge, unwrap, type WechatCredentialsInfo } from '../../services/wechatDraft';
 import { IpWhitelistSection } from './IpWhitelistSection';
 import { WECHAT_CONSOLE_URL, ipFromError } from './wechatConsole';
+import { confirmDialog } from '../../components/ui/confirm';
 
 interface Props {
   /** 保存并测试通过后回调 */
@@ -66,7 +67,7 @@ export function WechatCredentialsForm({ onReady, compact }: Props) {
   };
 
   const clear = async () => {
-    if (!window.confirm('清除保存的 AppID 和 AppSecret？')) return;
+    if (!(await confirmDialog({ title: '清除保存的 AppID 和 AppSecret？', message: '清除后要重新填写才能推草稿。', confirmLabel: '清除', danger: true }))) return;
     const value = await unwrap(bridge.clearCredentials());
     setInfo(value);
     setAppId('');
