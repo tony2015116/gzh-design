@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { countChars, imageSources, runPublishChecks } from '../src/features/publish/publishChecks';
+import { defaultMarkdown } from '../src/views/workbench/defaultMarkdown';
 import { parseMarkdownToJSON } from '../src/core/parser';
 import { DEFAULT_THEME } from '../src/core/theme';
 import { DEFAULT_LAYOUT_STYLE } from '../src/core/style';
@@ -82,4 +83,58 @@ test('WeChat links, bare URLs and footnotes-off keep their original behaviour', 
 test('bundled demo images are not reported as local files', () => {
   assert.ok(!ids('![示例](/syntax-demo-jade.svg)', { title: 't' }).includes('image-local'));
   assert.ok(ids('![本机](/Users/me/a.png)', { title: 't' }).includes('image-local'));
+});
+
+const syntaxIssues = (markdown: string) => runPublishChecks(markdown, { title: 't', linkFootnotes: true }).issues.filter((issue) => issue.id.startsWith('syntax-'));
+const syntaxIds = (markdown: string) => syntaxIssues(markdown).map((issue) => issue.id.replace('syntax-', '')).sort();
+
+test('syntax that would show up as raw text blocks the "可以发布" state', () => {
+  const markdown = '# 测试\n\n公式 $E=mc^2$ 与 ==高亮==，脚注[^1]。\n\n$$\\int_0^1 x dx$$\n\n```mermaid\ngraph TD; A-->B\n```\n\n- [ ] 待办\n- [x] 完成\n\n[^1]: 说明';
+  const issues = syntaxIssues(markdown);
+  const byId = Object.fromEntries(issues.map((issue) => [issue.id.replace('syntax-', ''), issue]));
+  assert.deepEqual(Object.keys(byId).sort(), ['diagram', 'footnote', 'highlight', 'math', 'task-list']);
+  assert.ok(issues.every((issue) => issue.level === 'warning'));
+  assert.deepEqual([byId.math.line, byId.highlight.line, byId.footnote.line, byId.diagram.line, byId['task-list'].line], [3, 3, 3, 7, 11]);
+  assert.match(byId.math.title, /^2 处/);
+  assert.match(byId.footnote.title, /^1 处/);
+  assert.match(byId['task-list'].title, /^2 条/);
+});
+
+test('every reported syntax really is left as raw text by the parser', () => {
+  const cases: Array<[id: string, markdown: string, raw: string]> = [
+    ['math', '$a^2$', '$a^2$'],
+    ['highlight', '==亮==', '==亮=='],
+    ['task-list', '- [ ] 待办', '[ ]'],
+    ['alert', '> [!NOTE]\n> 内容', '[!NOTE]'],
+    ['wiki-link', '见 [[另一篇]]', '[[另一篇]]'],
+    ['toc', '[TOC]', '[TOC]'],
+    ['container', '::: tip\n内容\n:::', '::: tip'],
+    ['front-matter', '---\ntitle: 前言\n---\n\n正文', 'title: 前言'],
+  ];
+  for (const [id, markdown, raw] of cases) {
+    assert.deepEqual(syntaxIds(markdown), [id], markdown);
+    assert.ok(JSON.stringify(renderAll(markdown, true)).includes(raw), `${id} 现在能渲染了，检查规则该删掉`);
+  }
+});
+
+test('more ways to write formulas, and syntax inside quotes, tables and cards', () => {
+  for (const markdown of ['$x$', '$$\na+b\n$$', '```math\nx\n```', '行内\\(a^2\\)公式', '$\\text{速度}$']) assert.deepEqual(syntaxIds(markdown), ['math'], markdown);
+  assert.deepEqual(syntaxIds('> - [ ] 待办\n> ```mermaid\n> a\n> ```'), ['diagram', 'task-list']);
+  assert.deepEqual(syntaxIds('| a |\n|---|\n| ==亮== |'), ['highlight']);
+  assert.deepEqual(syntaxIds('<InfoCard title="卡">\n==亮==\n</InfoCard>'), ['highlight']);
+});
+
+test('ordinary text and code are not mistaken for unsupported syntax', () => {
+  for (const markdown of [
+    '从 $5 涨到 $10，再到 $20。', '$5-$10 一份，US$5 和 HK$8', '变量 $HOME/$PATH',
+    '判断 a==b==c，或者 a == b', '用 `==高亮==`、`$x^2$`、`[^1]` 和 ``- [ ]``', '\\$a^2\\$ 和 \\==不是\\==',
+    '[查询](https://example.com/?a==b==&c=$d=1$)', 'https://example.com/?q==abc==', '参考 [[1]](https://mp.weixin.qq.com/s/x) 和 [[2]]',
+    '标题\n===\n\n---\n\n正文', '---\n\n正文: 一\n\n---', '![图](https://x/a.png) [链接](https://mp.weixin.qq.com/s/x)',
+    '```md\n==亮== $x^2$\n- [ ] 待办\n```', '````md\n```mermaid\na\n```\n$x^2$\n````', '> ```\n> $x^2$\n> ```',
+    '转义 \\(注\\) 括号',
+  ]) assert.deepEqual(syntaxIds(markdown), [], markdown);
+});
+
+test('the built-in demo article stays clean', () => {
+  assert.deepEqual(syntaxIds(defaultMarkdown), []);
 });
