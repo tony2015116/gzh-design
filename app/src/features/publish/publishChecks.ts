@@ -1,4 +1,5 @@
 import { isExternalLink } from '../../core/parser';
+import { findUnsupportedSyntax, type CodeFence, type TextLine } from './unsupportedSyntax';
 
 export type CheckLevel = 'error' | 'warning' | 'info';
 
@@ -50,25 +51,29 @@ const IMAGE_RE = /!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g;
 const LINK_RE = /(?<!!)\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g;
 const SRC_ATTR_RE = /<img\b[^>]*\bsrc=["']([^"']+)["']/gi;
 
-interface Line {
-  text: string;
-  number: number;
-}
-
-/** 去掉代码块后的正文行（代码里的词和链接不检查） */
-function proseLines(markdown: string): Line[] {
-  const lines: Line[] = [];
-  let fence: string | null = null;
+/** 拆成正文行和代码块（代码里的词和链接不检查）；引用里的代码块也认 */
+function splitLines(markdown: string): { lines: TextLine[]; fences: CodeFence[] } {
+  const lines: TextLine[] = [];
+  const fences: CodeFence[] = [];
+  let open: { marker: string; quoted: boolean } | null = null;
   markdown.split('\n').forEach((text, index) => {
-    const marker = text.trim().match(/^(`{3,}|~{3,})/)?.[1];
-    if (marker) {
-      if (!fence) fence = marker[0];
-      else if (marker[0] === fence) fence = null;
+    const quoted = /^\s*>/.test(text);
+    // 引用结束了，里面没收尾的代码块也跟着结束
+    if (open?.quoted && !quoted) open = null;
+    const [, marker, info] = text.match(/^\s*(?:>\s?)*\s*(`{3,}|~{3,})(.*)$/) ?? [];
+    if (open) {
+      // 收尾的围栏要同一种符号、不能更短，后面也不能再有字
+      if (marker && marker[0] === open.marker[0] && marker.length >= open.marker.length && !info.trim()) open = null;
       return;
     }
-    if (!fence) lines.push({ text, number: index + 1 });
+    if (marker && !(marker[0] === '`' && info.includes('`'))) {
+      open = { marker, quoted };
+      fences.push({ lang: info.trim().split(/[\s{]/)[0].toLowerCase(), number: index + 1 });
+      return;
+    }
+    lines.push({ text, number: index + 1 });
   });
-  return lines;
+  return { lines, fences };
 }
 
 /** 粗略的纯文本：去掉图片、链接地址、HTML 标签和行首的 Markdown 符号 */
@@ -102,7 +107,7 @@ const lineLabel = (line?: number) => (line ? `第 ${line} 行` : '');
 
 export function runPublishChecks(markdown: string, meta: PublishMeta = {}): PublishReport {
   const issues: PublishIssue[] = [];
-  const lines = proseLines(markdown);
+  const { lines, fences } = splitLines(markdown);
   const chars = countChars(markdown);
 
   // —— 基本信息 ——
@@ -159,6 +164,9 @@ export function runPublishChecks(markdown: string, meta: PublishMeta = {}): Publ
     issues.push({ id: 'links-external', level: 'warning', title: `${external.length} 个外部链接在公众号里点不开`, detail: '可以在预览区「组件 → 外部链接」里改成「转为文末注释」。', line: external[0].line });
   }
 
+  // —— 不会渲染的语法 ——
+  for (const syntax of findUnsupportedSyntax(markdown, lines, fences)) issues.push({ ...syntax, level: 'warning' });
+
   // —— 用词 ——
   const prose = lines.map((line) => ({ ...line, text: line.text.replace(/`[^`]*`/g, '').replace(LINK_RE, '$1').replace(IMAGE_RE, '') }));
   for (const word of RISKY_WORDS) {
@@ -188,7 +196,7 @@ export function runPublishChecks(markdown: string, meta: PublishMeta = {}): Publ
 /** 正文里所有图片的地址（按出现顺序去重），用来选封面 */
 export function imageSources(markdown: string): string[] {
   const sources: string[] = [];
-  for (const { text } of proseLines(markdown)) {
+  for (const { text } of splitLines(markdown).lines) {
     for (const match of text.matchAll(IMAGE_RE)) sources.push(match[2]);
     for (const match of text.matchAll(SRC_ATTR_RE)) sources.push(match[1]);
   }
